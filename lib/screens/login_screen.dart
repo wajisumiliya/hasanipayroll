@@ -12,6 +12,7 @@ import '../services/app_service.dart';
 import '../services/notification_service.dart';
 import '../services/login_habitat_scene.dart';
 import '../theme/daily_portal_theme.dart';
+import '../widgets/animated_waterfall_scene.dart';
 import 'admin_dashboard.dart';
 import 'branch_dashboard.dart';
 import 'employee_portal.dart';
@@ -771,12 +772,9 @@ class _LoginScreenState extends State<LoginScreen>
       body: Stack(
         children: [
           Positioned.fill(
-            child: Image.asset(
-              scene.asset,
+            child: AnimatedWaterfallScene(
+              scene: scene,
               alignment: Alignment.bottomLeft,
-              gaplessPlayback: true,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.high,
               errorBuilder: (_, __, ___) => DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(

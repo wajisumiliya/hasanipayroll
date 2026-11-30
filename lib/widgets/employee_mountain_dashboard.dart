@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/payroll.dart';
 import '../services/login_habitat_scene.dart';
+import 'animated_waterfall_scene.dart';
 import 'employee_identity_card.dart';
 
 /// Employee dashboard presentation. All payroll, privacy and navigation values
@@ -205,9 +206,8 @@ class EmployeeMountainDashboard extends StatelessWidget {
                               borderRadius: BorderRadius.circular(18)),
                           child: Stack(children: [
                             Positioned.fill(
-                                child: Image.asset(
-                                    loginHabitatScene(instant: now).asset,
-                                    fit: BoxFit.cover,
+                                child: AnimatedWaterfallScene(
+                                    scene: loginHabitatScene(instant: now),
                                     alignment: const Alignment(0, -.25))),
                             Positioned.fill(
                                 child: DecoratedBox(
