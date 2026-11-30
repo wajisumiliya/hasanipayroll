@@ -15,6 +15,7 @@ import 'branch_ot_requests_page.dart';
 import 'leave_requests_approval_page.dart';
 import 'daily_report_page.dart';
 import '../widgets/app_reload_button.dart';
+import '../widgets/branch_nature_components.dart';
 import '../widgets/employee_photo.dart';
 import '../widgets/employee_profile_details.dart';
 import '../widgets/garden_ambience.dart';
@@ -277,40 +278,48 @@ class _BranchPortalState extends State<BranchPortal>
   }
 
   Widget _portalPage(Widget child) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const DecoratedBox(
-          decoration: BoxDecoration(color: Color(0xFFF7F8FC)),
-        ),
-        Center(
-          child: IgnorePointer(
-            child: Opacity(
-              opacity: .025,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Image(
-                    image: AssetImage('assets/hasani_books_logo.jpg'),
-                    width: 540,
-                  ),
-                  SizedBox(height: 16),
-                  Text(
-                    branchDisplayName.toUpperCase(),
-                    style: const TextStyle(
-                      color: Color(0xFF243B8F),
-                      fontSize: 42,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        Positioned.fill(child: child),
-      ],
+    final base = Theme.of(context);
+    return Theme(
+      data: base.copyWith(
+        colorScheme: base.colorScheme.copyWith(
+            primary: branchNatureBlue,
+            onPrimary: Colors.white,
+            surface: Colors.white,
+            onSurface: branchNatureInk),
+        textTheme: base.textTheme
+            .apply(bodyColor: branchNatureInk, displayColor: branchNatureInk),
+        filledButtonTheme: FilledButtonThemeData(
+            style: FilledButton.styleFrom(
+                backgroundColor: branchNatureBlue,
+                foregroundColor: Colors.white,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)))),
+        inputDecorationTheme: InputDecorationTheme(
+            filled: true,
+            fillColor: Colors.white.withValues(alpha: .9),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+            enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFD6E7F5))),
+            focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: branchNatureBlue))),
+      ),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+            gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+              Color(0xFFF5FAFF),
+              Color(0xFFE7F3FC),
+              Color(0xFFF4F8FD)
+            ])),
+        child: child,
+      ),
     );
   }
 
@@ -324,7 +333,8 @@ class _BranchPortalState extends State<BranchPortal>
         foregroundColor: Colors.white,
         flexibleSpace: DecoratedBox(
           decoration: BoxDecoration(
-            gradient: LinearGradient(colors: _portalTheme.header),
+            gradient: const LinearGradient(
+                colors: [Color(0xFF102B50), Color(0xFF1764D5)]),
           ),
         ),
         title: Text(_pageTitle()),
@@ -336,55 +346,7 @@ class _BranchPortalState extends State<BranchPortal>
           ),
         ],
       ),
-      drawer: Drawer(
-        child: SafeArea(
-          child: Column(
-            children: [
-              _mobileHeader(),
-              Expanded(
-                child: ListView(
-                  children: [
-                    _drawerItem(
-                      'Dashboard',
-                      Icons.dashboard_outlined,
-                      0,
-                    ),
-                    _drawerItem(
-                      'Attendance',
-                      Icons.fact_check_outlined,
-                      1,
-                    ),
-                    _drawerItem(
-                      'Employees',
-                      Icons.people_outline,
-                      2,
-                    ),
-                    _drawerItem('OT Requests', Icons.more_time_outlined, 3),
-                    _drawerItem(
-                        'Leave Requests', Icons.flight_takeoff_outlined, 4),
-                    _drawerItem('Daily Report', Icons.assignment_outlined, 5),
-                  ],
-                ),
-              ),
-              const Divider(),
-              ListTile(
-                leading: const Icon(
-                  Icons.logout,
-                  color: Colors.red,
-                ),
-                title: const Text(
-                  'Logout',
-                  style: TextStyle(
-                    color: Colors.red,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                onTap: logout,
-              ),
-            ],
-          ),
-        ),
-      ),
+      drawer: Drawer(child: _sidebar(closeDrawer: true)),
       body: _portalPage(_currentPage()),
     );
   }
@@ -393,16 +355,20 @@ class _BranchPortalState extends State<BranchPortal>
   // SIDEBAR
   // ==========================================================================
 
-  Widget _sidebar() {
+  Widget _sidebar({bool closeDrawer = false}) {
     PremiumPortalSidebarItem item(String label, IconData icon, int page) =>
         PremiumPortalSidebarItem(
           label: label,
           icon: icon,
           selected: selectedPage == page,
-          onTap: () => setState(() => selectedPage = page),
+          onTap: () {
+            setState(() => selectedPage = page);
+            if (closeDrawer) Navigator.pop(context);
+          },
         );
     return PremiumPortalSidebar(
       portalLabel: 'Branch Portal',
+      mountainStyle: true,
       profileName: branchDisplayName,
       profileDetail: service.currentUser?.displayName ?? 'Branch account',
       profileIcon: Icons.storefront_rounded,
@@ -743,85 +709,58 @@ class _BranchPortalState extends State<BranchPortal>
   // ==========================================================================
 
   Widget _topBar() {
-    final theme = _portalTheme;
     return Container(
-      height: 78,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          stops: [0, .48, .58, 1],
-          colors: [
-            Color(0xFF123C8C),
-            Color(0xFF2368C4),
-            Color(0xFF72C7FF),
-            Color(0xFF2D8FE8),
-          ],
-        ),
-        boxShadow: [
-          const BoxShadow(
-            color: Color(0x22000000),
-            blurRadius: 22,
-            offset: Offset(0, 8),
-          ),
-        ],
-        border: Border(
-          bottom: const BorderSide(color: Color(0x22FFFFFF)),
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: 28,
-      ),
-      child: Row(
-        children: [
-          Text(
-            _pageTitle().toUpperCase(),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.4,
-            ),
-          ),
-          const Spacer(),
-          const AppReloadButton(color: Colors.white),
-          const SizedBox(width: 8),
-          PortalDayIndicator(theme: theme),
-          const SizedBox(width: 24),
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: theme.accent.withValues(alpha: .16),
-            child: Icon(
-              Icons.business,
-              color: theme.accent,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                branchDisplayName,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                branchId,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: theme.mutedText,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 20),
-          IconButton(
+      height: 76,
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(bottom: BorderSide(color: Color(0xFFDCE8F4)))),
+      child: Row(children: [
+        Expanded(
+            child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+              Text(_pageTitle(),
+                  style: const TextStyle(
+                      color: branchNatureInk,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800)),
+              const SizedBox(height: 3),
+              const Text('BRANCH PORTAL',
+                  style: TextStyle(
+                      color: Color(0xFF637B95),
+                      fontSize: 10,
+                      letterSpacing: 1.6)),
+            ])),
+        const AppReloadButton(color: branchNatureInk),
+        const SizedBox(width: 18),
+        const CircleAvatar(
+            backgroundColor: Color(0xFFE8F3FF),
+            foregroundColor: branchNatureBlue,
+            child: Icon(Icons.storefront_outlined)),
+        const SizedBox(width: 10),
+        ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 200),
+            child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(branchDisplayName,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: branchNatureInk, fontWeight: FontWeight.w700)),
+                  Text(branchId,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Color(0xFF637B95), fontSize: 11)),
+                ])),
+        const SizedBox(width: 10),
+        IconButton(
+            tooltip: 'Logout',
             onPressed: logout,
-            icon: Icon(Icons.logout, color: theme.mutedText),
-          ),
-        ],
-      ),
+            icon: const Icon(Icons.logout, color: branchNatureInk)),
+      ]),
     );
   }
 
@@ -898,9 +837,21 @@ class _BranchPortalState extends State<BranchPortal>
             monthlyAbsent: absentRecords,
           ),
           const SizedBox(height: 24),
-          _branchCelebrationPanels(),
-          const SizedBox(height: 24),
-          _dashboardAttendanceRegister(),
+          LayoutBuilder(builder: (context, constraints) {
+            if (constraints.maxWidth < 1200) {
+              return Column(children: [
+                _dashboardAttendanceRegister(),
+                const SizedBox(height: 20),
+                _branchCelebrationPanels(),
+              ]);
+            }
+            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: _dashboardAttendanceRegister()),
+              const SizedBox(width: 20),
+              SizedBox(
+                  width: 285, child: _branchCelebrationPanels(vertical: true)),
+            ]);
+          }),
         ],
       ),
     );
@@ -938,150 +889,93 @@ class _BranchPortalState extends State<BranchPortal>
     final healthScore =
         ((attendanceRate * .65 + punctualityRate * .35) * 100).round();
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF101F39), Color(0xFF193C64)],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x22000000), blurRadius: 18, offset: Offset(0, 8)),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('BRANCH COMMAND CENTRE',
-                      style: TextStyle(
-                          color: Color(0xFFFFD56A),
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.1)),
-                  Text(
-                      '$branchDisplayName · Live operations and payroll readiness',
-                      style:
-                          const TextStyle(color: Colors.white70, fontSize: 12)),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .1),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white24),
-              ),
-              child: Column(children: [
-                Text('$healthScore%',
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900)),
-                const Text('HEALTH SCORE',
-                    style: TextStyle(color: Colors.white60, fontSize: 9)),
-              ]),
-            ),
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      BranchNatureBanner(branchName: branchDisplayName, now: DateTime.now()),
+      const SizedBox(height: 22),
+      Wrap(
+          spacing: 24,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const Text('Branch overview',
+                style: TextStyle(
+                    color: branchNatureInk,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800)),
+            _branchPeriodSelector(),
           ]),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
+      const SizedBox(height: 16),
+      LayoutBuilder(builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 1000
+            ? 4
+            : constraints.maxWidth >= 450
+                ? 2
+                : 1;
+        final width = (constraints.maxWidth - (columns - 1) * 14) / columns;
+        return Wrap(spacing: 14, runSpacing: 14, children: [
+          for (final metric in [
+            (
+              Icons.how_to_reg_outlined,
+              '${presentIds.length}',
+              'Present today',
+              const Color(0xFF168653)
             ),
-            child: _branchPeriodSelector(),
-          ),
-          const SizedBox(height: 16),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            _commandMetric(Icons.how_to_reg_rounded, '${presentIds.length}',
-                'Present today', const Color(0xFF59D39B)),
-            _commandMetric(Icons.schedule_rounded, '$late', 'Late today',
-                const Color(0xFFFFBC55)),
-            _commandMetric(Icons.person_off_outlined, '$absent', 'Not in yet',
-                const Color(0xFFFF7185)),
-            _commandMetric(Icons.verified_outlined, '$payrollReady / $total',
-                'Payroll ready', const Color(0xFF79A9FF)),
-          ]),
-          const SizedBox(height: 14),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: LinearProgressIndicator(
-              value: healthScore / 100,
-              minHeight: 7,
-              color: const Color(0xFFFFD56A),
-              backgroundColor: Colors.white12,
+            (
+              Icons.schedule_outlined,
+              '$late',
+              'Late today',
+              const Color(0xFFB77908)
             ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(spacing: 9, runSpacing: 9, children: [
+            (
+              Icons.person_off_outlined,
+              '$absent',
+              'Not checked in',
+              const Color(0xFFD15068)
+            ),
+            (
+              Icons.verified_outlined,
+              '$payrollReady / $total',
+              'Payroll ready',
+              branchNatureBlue
+            ),
+          ])
+            SizedBox(
+                width: width,
+                child: BranchNatureMetric(
+                    icon: metric.$1,
+                    value: metric.$2,
+                    label: metric.$3,
+                    color: metric.$4)),
+        ]);
+      }),
+      const SizedBox(height: 14),
+      Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
             OutlinedButton.icon(
-              onPressed: monthlyLate.isEmpty
-                  ? null
-                  : () => _showMonthlyAttendanceDetails(
+                onPressed: monthlyLate.isEmpty
+                    ? null
+                    : () => _showMonthlyAttendanceDetails(
                         title: 'Late Employees',
                         records: monthlyLate,
-                        late: true,
-                      ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFFFD56A),
-                side: const BorderSide(color: Colors.white24),
-              ),
-              icon: const Icon(Icons.schedule_rounded, size: 17),
-              label: Text('Monthly late ${monthlyLate.length}'),
-            ),
+                        late: true),
+                icon: const Icon(Icons.schedule_rounded, size: 17),
+                label: Text('Monthly late ${monthlyLate.length}')),
             OutlinedButton.icon(
-              onPressed: monthlyAbsent.isEmpty
-                  ? null
-                  : () => _showMonthlyAttendanceDetails(
+                onPressed: monthlyAbsent.isEmpty
+                    ? null
+                    : () => _showMonthlyAttendanceDetails(
                         title: 'Absent Employees',
                         records: monthlyAbsent,
-                        late: false,
-                      ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFFF8B9B),
-                side: const BorderSide(color: Colors.white24),
-              ),
-              icon: const Icon(Icons.person_off_outlined, size: 17),
-              label: Text('Monthly absent ${monthlyAbsent.length}'),
-            ),
+                        late: false),
+                icon: const Icon(Icons.person_off_outlined, size: 17),
+                label: Text('Monthly absent ${monthlyAbsent.length}')),
+            Text('Health score $healthScore%',
+                style: const TextStyle(color: Color(0xFF637B95), fontSize: 12)),
           ]),
-        ],
-      ),
-    );
-  }
-
-  Widget _commandMetric(
-      IconData icon, String value, String label, Color color) {
-    return Container(
-      width: 168,
-      padding: const EdgeInsets.all(11),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .07),
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Row(children: [
-        Icon(icon, color: color, size: 21),
-        const SizedBox(width: 9),
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(value,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900)),
-          Text(label,
-              style: const TextStyle(color: Colors.white60, fontSize: 10)),
-        ]),
-      ]),
-    );
+    ]);
   }
 
   Widget _branchBotanicalPark() {
@@ -1459,11 +1353,11 @@ class _BranchPortalState extends State<BranchPortal>
     return events;
   }
 
-  Widget _branchCelebrationPanels() {
+  Widget _branchCelebrationPanels({bool vertical = false}) {
     final birthdays = _branchUpcomingEvents(birthday: true);
     final anniversaries = _branchUpcomingEvents(birthday: false);
     return LayoutBuilder(builder: (context, constraints) {
-      final stacked = constraints.maxWidth < 760;
+      final stacked = vertical || constraints.maxWidth < 760;
       final birthdayPanel = _celebrationPanel(
         title: 'Upcoming Birthdays',
         subtitle: 'Celebrations in the next 3 days',
@@ -1513,7 +1407,7 @@ class _BranchPortalState extends State<BranchPortal>
           colors: [Colors.white, color.withValues(alpha: .07)],
         ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: .45), width: 1.3),
+        border: Border.all(color: const Color(0xFFD6E7F5), width: 1),
         boxShadow: const [
           BoxShadow(
               color: Color(0x0D000000), blurRadius: 14, offset: Offset(0, 5)),
@@ -1875,6 +1769,7 @@ class _BranchPortalState extends State<BranchPortal>
         SizedBox(
           width: 170,
           child: DropdownButtonFormField<int>(
+            isExpanded: true,
             initialValue: attendanceMonth.month,
             decoration: const InputDecoration(
               labelText: 'Month',
@@ -1900,6 +1795,7 @@ class _BranchPortalState extends State<BranchPortal>
         SizedBox(
           width: 130,
           child: DropdownButtonFormField<int>(
+            isExpanded: true,
             initialValue: attendanceMonth.year,
             decoration: const InputDecoration(
               labelText: 'Year',
@@ -2189,20 +2085,22 @@ class _BranchPortalState extends State<BranchPortal>
             {bool header = false, Color? color}) =>
         Container(
             width: width,
-            height: header ? 43 : 34,
+            height: header ? 48 : 42,
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 2),
             decoration: BoxDecoration(
-                color: header ? const Color(0xFFF0F1F3) : Colors.white,
+                color: header
+                    ? const Color(0xFFEAF3FD)
+                    : (color?.withValues(alpha: .06) ?? Colors.white),
                 border: const Border(
-                    right: BorderSide(color: Colors.black54, width: .5),
-                    bottom: BorderSide(color: Colors.black54, width: .5))),
+                    right: BorderSide(color: Color(0xFFDCE8F4), width: .5),
+                    bottom: BorderSide(color: Color(0xFFDCE8F4), width: .5))),
             child: Text(value,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    fontSize: header ? 8 : 9,
+                    fontSize: header ? 10 : 11,
                     fontWeight: header ? FontWeight.w800 : FontWeight.w700,
                     color: color)));
     final header = Row(mainAxisSize: MainAxisSize.min, children: [
@@ -2220,7 +2118,8 @@ class _BranchPortalState extends State<BranchPortal>
       cell('DS', 30, header: true)
     ]);
     return Container(
-        decoration: BoxDecoration(border: Border.all(color: Colors.black87)),
+        decoration:
+            BoxDecoration(border: Border.all(color: const Color(0xFFDCE8F4))),
         child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: SizedBox(
@@ -2408,7 +2307,10 @@ class _BranchPortalState extends State<BranchPortal>
                 ),
               ),
               const SizedBox(height: 20),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   const Text(
                     'Attendance Month: ',
@@ -2449,7 +2351,10 @@ class _BranchPortalState extends State<BranchPortal>
                 ],
               ),
               const SizedBox(height: 12),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   const Text(
                     'Daily Summary: ',
@@ -2513,75 +2418,22 @@ class _BranchPortalState extends State<BranchPortal>
                           '$branchId',
                         ),
                       )
-                    : Column(
-                        children: liveEmployees.map(
-                          (employee) {
-                            final name =
-                                employee['name']?.toString() ?? 'Employee';
-
-                            final id = _liveEmployeeId(
-                              employee,
-                            );
-
-                            final department =
-                                employee['department']?.toString() ?? '';
-
-                            final active = _liveIsActive(
-                              employee,
-                            );
-
-                            return ListTile(
-                              leading: EmployeePhoto(
-                                name: name,
-                                photoUrl: employee['photo_url']?.toString(),
-                                radius: 20,
-                                backgroundColor: const Color(0xFFE7F7EF),
-                                foregroundColor: const Color(0xFF15965D),
-                              ),
-                              title: Text(
-                                name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              subtitle: Text(
-                                [
-                                  id,
-                                  department,
-                                ]
-                                    .where(
-                                      (v) => v.isNotEmpty,
-                                    )
-                                    .join(' • '),
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Chip(
-                                    label: Text(
-                                      active ? 'Active' : 'Inactive',
-                                    ),
-                                    backgroundColor: active
-                                        ? const Color(
-                                            0xFFE7F7EF,
-                                          )
-                                        : Colors.black12,
-                                  ),
-                                  const SizedBox(
-                                    width: 8,
-                                  ),
-                                  const Icon(
-                                    Icons.edit_calendar_outlined,
-                                  ),
-                                ],
-                              ),
-                              onTap: () => _openAttendanceSheet(
-                                employee,
-                              ),
-                            );
-                          },
-                        ).toList(),
-                      ),
+                    : BranchStaffTable(attendance: true, entries: [
+                        for (final employee in liveEmployees)
+                          BranchStaffEntry(
+                            name: employee['name']?.toString() ?? 'Employee',
+                            id: _liveEmployeeId(employee),
+                            department:
+                                employee['department']?.toString() ?? '',
+                            photoUrl: employee['photo_url']?.toString(),
+                            status:
+                                _liveIsActive(employee) ? 'Active' : 'Inactive',
+                            statusColor: _liveIsActive(employee)
+                                ? const Color(0xFF168653)
+                                : const Color(0xFF637B95),
+                            onView: () => _openAttendanceSheet(employee),
+                          ),
+                      ]),
               ),
             ],
           ),
@@ -2628,18 +2480,39 @@ class _BranchPortalState extends State<BranchPortal>
         final activeCount = employees.where(_liveIsActive).length;
         final absent = (activeCount - presentIds.length - lateIds.length)
             .clamp(0, activeCount);
-        return Row(
-          children: [
-            Expanded(
-                child: _summaryCard(
-                    'Present', presentIds.length, const Color(0xFF15965D))),
-            const SizedBox(width: 10),
-            Expanded(child: _summaryCard('Absent', absent, Colors.red)),
-            const SizedBox(width: 10),
-            Expanded(
-                child: _summaryCard('Late', lateIds.length, Colors.orange)),
-          ],
-        );
+        return LayoutBuilder(builder: (context, constraints) {
+          final columns = constraints.maxWidth < 650 ? 1 : 3;
+          final width = (constraints.maxWidth - (columns - 1) * 14) / columns;
+          return Wrap(spacing: 14, runSpacing: 14, children: [
+            for (final metric in [
+              (
+                Icons.how_to_reg_outlined,
+                '${presentIds.length}',
+                'Present',
+                const Color(0xFF168653)
+              ),
+              (
+                Icons.person_off_outlined,
+                '$absent',
+                'Absent',
+                const Color(0xFFD15068)
+              ),
+              (
+                Icons.schedule_outlined,
+                '${lateIds.length}',
+                'Late',
+                const Color(0xFFB77908)
+              ),
+            ])
+              SizedBox(
+                  width: width,
+                  child: BranchNatureMetric(
+                      icon: metric.$1,
+                      value: metric.$2,
+                      label: metric.$3,
+                      color: metric.$4)),
+          ]);
+        });
       },
     );
   }
@@ -2976,82 +2849,26 @@ class _BranchPortalState extends State<BranchPortal>
                           ),
                         ),
                       )
-                    : Column(
-                        children: liveEmployees.map(
-                          (employee) {
-                            final name =
-                                employee['name']?.toString() ?? 'Employee';
-
-                            final id = _liveEmployeeId(
-                              employee,
-                            );
-
-                            final department =
-                                employee['department']?.toString() ?? '';
-
-                            final status = _liveEmploymentStatus(employee);
-                            final statusColor = switch (status) {
-                              'vacation' => const Color(0xFFE08A00),
-                              'transferred' => const Color(0xFF3567B7),
+                    : BranchStaffTable(entries: [
+                        for (final employee in liveEmployees)
+                          BranchStaffEntry(
+                            name: employee['name']?.toString() ?? 'Employee',
+                            id: _liveEmployeeId(employee),
+                            department:
+                                employee['department']?.toString() ?? '',
+                            photoUrl: employee['photo_url']?.toString(),
+                            status: _liveEmploymentStatusLabel(employee),
+                            statusColor: switch (
+                                _liveEmploymentStatus(employee)) {
+                              'vacation' => const Color(0xFFB77908),
+                              'transferred' => branchNatureBlue,
                               'resigned' => const Color(0xFFC13B3B),
                               _ => const Color(0xFF168653),
-                            };
-
-                            return ListTile(
-                              leading: EmployeePhoto(
-                                name: name,
-                                photoUrl: employee['photo_url']?.toString(),
-                                radius: 20,
-                                backgroundColor: const Color(0xFFE7F7EF),
-                                foregroundColor: const Color(0xFF15965D),
-                              ),
-                              title: Text(
-                                name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              subtitle: Text(
-                                [
-                                  id,
-                                  department,
-                                ]
-                                    .where(
-                                      (v) => v.isNotEmpty,
-                                    )
-                                    .join(' • '),
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Chip(
-                                    label: Text(
-                                        _liveEmploymentStatusLabel(employee)),
-                                    labelStyle: TextStyle(color: statusColor),
-                                    backgroundColor:
-                                        statusColor.withValues(alpha: .10),
-                                    side: BorderSide(
-                                      color: statusColor.withValues(alpha: .35),
-                                    ),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'View employee identity',
-                                    onPressed: () =>
-                                        _showBranchEmployeeIdentity(employee),
-                                    icon: const Icon(Icons.visibility_outlined),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Edit employee',
-                                    onPressed: () =>
-                                        _showEditBranchEmployee(employee),
-                                    icon: const Icon(Icons.edit_outlined),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ).toList(),
-                      ),
+                            },
+                            onView: () => _showBranchEmployeeIdentity(employee),
+                            onEdit: () => _showEditBranchEmployee(employee),
+                          ),
+                      ]),
               ),
             ],
           ),
@@ -3774,132 +3591,17 @@ class _BranchPortalState extends State<BranchPortal>
   // PANEL
   // ==========================================================================
 
-  Widget _panel(
-    String title,
-    Widget child,
-  ) {
-    return Container(
-      width: double.infinity,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Colors.white, Color(0xFFF8FAFF)],
-        ),
-        borderRadius: BorderRadius.circular(18),
-        border:
-            Border.all(color: const Color(0xFF243B8F).withValues(alpha: .3)),
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x0D000000), blurRadius: 14, offset: Offset(0, 5)),
-        ],
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: 32,
-            top: 34,
-            bottom: 34,
-            child: Opacity(
-              opacity: .035,
-              child: Image.asset(
-                'assets/hasani_books_logo.jpg',
-                width: 420,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-              ),
-            ),
-          ),
-          Positioned(
-            right: 24,
-            bottom: 10,
-            child: IgnorePointer(
-              child: Text(
-                branchDisplayName.toUpperCase(),
-                style: const TextStyle(
-                  color: Color(0x0D243B8F),
-                  fontSize: 34,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 2.5,
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 5,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0xFF243B8F), Color(0xFF69BFFF)],
-                        ),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: Color(0xFF20242D),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF243B8F).withValues(alpha: .07),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 27,
-                            height: 22,
-                            padding: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Image.asset(
-                                'assets/hasani_books_payslip_logo.jpeg',
-                                fit: BoxFit.contain),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            branchDisplayName,
-                            style: const TextStyle(
-                              color: Color(0xFF243B8F),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                child,
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _panel(String title, Widget child) => BranchNatureSurface(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title,
+              style: const TextStyle(
+                  color: branchNatureInk,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800)),
+          const SizedBox(height: 18),
+          child,
+        ]),
+      );
 
   // ==========================================================================
   // ACTION BUTTON

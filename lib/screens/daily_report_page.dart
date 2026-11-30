@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 
 import '../services/app_service.dart';
+import '../widgets/branch_nature_components.dart';
 import '../services/daily_report_pdf_service.dart';
 import 'supabase_service.dart';
 
@@ -171,12 +172,10 @@ class _DailyReportPageState extends State<DailyReportPage> {
   @override
   Widget build(BuildContext context) {
     if (!widget.adminMode && !_unlocked) {
-      return Center(
-        child: FilledButton.icon(
-          onPressed: _unlocking ? null : _unlock,
-          icon: const Icon(Icons.lock_outline),
-          label: Text(_unlocking ? 'Checking PIN...' : 'Unlock Daily Report'),
-        ),
+      return BranchDailyReportLock(
+        branchName: widget.branchId ?? 'Branch portal',
+        unlocking: _unlocking,
+        onUnlock: _unlock,
       );
     }
     return ListView(
