@@ -27,6 +27,39 @@ void main() {
     });
   }
 
+  testWidgets('Android uses the mountain scene and glass sign-in controls',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.android),
+        home: const LoginScreen(showThemePreview: false)));
+    await tester.pump(const Duration(seconds: 2));
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage)
+                .assetName
+                .startsWith('assets/login_mountains/')),
+        findsOneWidget);
+    expect(find.text('Welcome Back'), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(2));
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField).last).obscureText,
+        isFalse);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump();
+    await tester.ensureVisible(find.text('SIGN IN'));
+    expect(tester.takeException(), isNull);
+    tester.view.resetViewInsets();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
       'narrow desktop/web login cycles seven scenes and keeps logo above fields',
       (tester) async {
@@ -60,7 +93,7 @@ void main() {
               widget.image is AssetImage &&
               (widget.image as AssetImage)
                   .assetName
-                  .startsWith('assets/login_habitats/${day}_')),
+                  .endsWith('assets/login_mountains/$day.jpg')),
           findsOneWidget);
       final logo = find.byWidgetPredicate((widget) =>
           widget is Image &&

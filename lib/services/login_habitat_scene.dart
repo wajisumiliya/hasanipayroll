@@ -15,7 +15,7 @@ class LoginHabitatScene {
     'saturday',
     'sunday',
   ];
-  String get asset => 'assets/login_habitats/${days[weekday - 1]}_$period.png';
+  String get asset => 'assets/login_mountains/${days[weekday - 1]}.jpg';
 }
 
 LoginHabitatScene loginHabitatScene({

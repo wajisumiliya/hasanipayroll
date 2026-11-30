@@ -4,15 +4,14 @@ import 'package:hasani_payroll_portal/services/login_habitat_scene.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('all 28 habitat images are included in the application asset bundle',
+  test(
+      'all seven mountain and waterfall images are included in the application asset bundle',
       () async {
     for (var weekday = 1; weekday <= 7; weekday++) {
-      for (final period in ['morning', 'afternoon', 'evening', 'night']) {
-        final data =
-            await rootBundle.load(LoginHabitatScene(weekday, period).asset);
-        expect(data.lengthInBytes, greaterThan(8));
-        expect(data.getUint32(0), 0x89504e47); // PNG signature
-      }
+      final data =
+          await rootBundle.load(LoginHabitatScene(weekday, 'morning').asset);
+      expect(data.lengthInBytes, greaterThan(8));
+      expect(data.getUint16(0), 0xffd8); // JPEG signature
     }
   });
 
@@ -40,7 +39,9 @@ void main() {
         DateTime.saturday);
   });
 
-  test('the seven days and four periods select 28 distinct assets', () {
+  test(
+      'the seven days select seven unique scenes consistently throughout each day',
+      () {
     final assets = <String>{};
     for (var day = 0; day < 7; day++) {
       for (final utcHour in [0, 5, 10, 13]) {
@@ -49,8 +50,19 @@ void main() {
         assets.add(scene.asset);
       }
     }
-    expect(assets.length, 28);
-    expect(assets, contains('assets/login_habitats/friday_evening.png'));
-    expect(assets, contains('assets/login_habitats/sunday_night.png'));
+    expect(assets.length, 7);
+    expect(assets, contains('assets/login_mountains/friday.jpg'));
+    expect(assets, contains('assets/login_mountains/sunday.jpg'));
+  });
+  test('scene switches at Malaysia midnight, independent of device timezone',
+      () {
+    expect(
+        loginHabitatScene(instant: DateTime.parse('2026-11-30T15:59:59Z'))
+            .asset,
+        'assets/login_mountains/monday.jpg');
+    expect(
+        loginHabitatScene(instant: DateTime.parse('2026-11-30T16:00:00Z'))
+            .asset,
+        'assets/login_mountains/tuesday.jpg');
   });
 }

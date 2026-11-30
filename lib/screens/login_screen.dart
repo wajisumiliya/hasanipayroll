@@ -12,7 +12,6 @@ import '../services/app_service.dart';
 import '../services/notification_service.dart';
 import '../services/login_habitat_scene.dart';
 import '../theme/daily_portal_theme.dart';
-import '../widgets/mobile_reference_login.dart';
 import 'admin_dashboard.dart';
 import 'branch_dashboard.dart';
 import 'employee_portal.dart';
@@ -149,10 +148,6 @@ class _LoginScreenState extends State<LoginScreen>
     if (_loginImagesPrecached) return;
     _loginImagesPrecached = true;
     precacheImage(AssetImage(_habitatScene.asset), context);
-    precacheImage(
-      AssetImage(LoginHabitatScene(_habitatScene.weekday, 'evening').asset),
-      context,
-    );
   }
 
   Future<void> _restoreSession() async {
@@ -764,24 +759,6 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   Widget build(BuildContext context) {
-    final platform = Theme.of(context).platform;
-    final nativePhone = !kIsWeb &&
-        (platform == TargetPlatform.android ||
-            platform == TargetPlatform.iOS) &&
-        MediaQuery.sizeOf(context).shortestSide < 600;
-    if (nativePhone) {
-      return MobileReferenceLogin(
-        usernameController: usernameController,
-        passwordController: passwordController,
-        obscurePassword: obscurePassword,
-        loading: loading,
-        errorMessage: errorMessage,
-        onTogglePassword: () =>
-            setState(() => obscurePassword = !obscurePassword),
-        onSignIn: _login,
-        onForgotPassword: _showForgotPasswordDialog,
-      );
-    }
     return _sevenDayLoginPage(context);
   }
 
@@ -873,11 +850,11 @@ class _LoginScreenState extends State<LoginScreen>
                 return Row(
                   children: [
                     Expanded(
-                      flex: theme.day == 'Thursday' ? 12 : 11,
+                      flex: 11,
                       child: _sevenDayVisual(theme),
                     ),
                     Expanded(
-                      flex: theme.day == 'Thursday' ? 8 : 9,
+                      flex: 9,
                       child: Container(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
@@ -902,7 +879,14 @@ class _LoginScreenState extends State<LoginScreen>
                         ),
                         child: Column(
                           children: [
-                            _sevenDayTopbar(theme),
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: .82),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: _sevenDayTopbar(theme, compact: true),
+                            ),
                             const SizedBox(height: 18),
                             Expanded(
                               child: Center(
@@ -1101,7 +1085,7 @@ class _LoginScreenState extends State<LoginScreen>
                 ),
               ),
               Text(
-                '${DateFormat('dd MMMM yyyy').format(_displayNow)}  •  ${DateFormat('hh:mm:ss a').format(_displayNow)}',
+                '${DateFormat(compact ? 'dd MMM yyyy' : 'dd MMMM yyyy').format(_displayNow)}  •  ${DateFormat('hh:mm:ss a').format(_displayNow)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -1192,11 +1176,7 @@ class _LoginScreenState extends State<LoginScreen>
       return InputDecoration(
         hintText: label,
         hintStyle: TextStyle(color: fieldText.withValues(alpha: .80)),
-        prefixIcon: Icon(icon,
-            color: compact
-                ? const Color(0xFF195BD7)
-                : Color.lerp(theme.accent1, const Color(0xFF9EB9CE), .45)!,
-            size: 20),
+        prefixIcon: Icon(icon, color: theme.buttonStart, size: 20),
         filled: true,
         fillColor: fieldColor,
         contentPadding: const EdgeInsets.symmetric(vertical: 17),
@@ -1225,8 +1205,8 @@ class _LoginScreenState extends State<LoginScreen>
                     ]
                   : theme.isLight
                       ? [
-                          Colors.white.withValues(alpha: .80),
-                          Colors.white.withValues(alpha: .18),
+                          Colors.white.withValues(alpha: .86),
+                          Colors.white.withValues(alpha: .66),
                         ]
                       : [
                           const Color(0xFF24384D).withValues(alpha: .82),
@@ -1346,14 +1326,7 @@ class _LoginScreenState extends State<LoginScreen>
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(12),
                     gradient: LinearGradient(
-                      colors: compact
-                          ? const [Color(0xFF247CFF), Color(0xFF1252CD)]
-                          : [
-                              Color.lerp(theme.buttonStart,
-                                  const Color(0xFF27465F), .45)!,
-                              Color.lerp(theme.buttonEnd,
-                                  const Color(0xFF263B54), .55)!
-                            ],
+                      colors: [theme.buttonStart, theme.buttonEnd],
                     ),
                   ),
                   child: ElevatedButton(
@@ -1390,6 +1363,14 @@ class _LoginScreenState extends State<LoginScreen>
                   ),
                 ),
               ),
+              if (compact) ...[
+                const SizedBox(height: 18),
+                Text('People  •  Payroll  •  Progress',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        color: foreground.withValues(alpha: .65),
+                        fontSize: 10)),
+              ],
               if (!compact) ...[
                 const SizedBox(height: 21),
                 Row(
@@ -2373,7 +2354,7 @@ class _LoginScreenState extends State<LoginScreen>
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${DateFormat('dd MMMM yyyy').format(_displayNow)}  •  '
+                  '${DateFormat(compact ? 'dd MMM yyyy' : 'dd MMMM yyyy').format(_displayNow)}  •  '
                   '${DateFormat('hh:mm:ss a').format(_displayNow)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -2726,11 +2707,7 @@ class _DailyLoginTheme {
   final Color buttonStart;
   final Color buttonEnd;
 
-  bool get isLight =>
-      day == 'Monday' ||
-      day == 'Tuesday' ||
-      day == 'Thursday' ||
-      day == 'Friday';
+  bool get isLight => true;
 
   Color get foreground => isLight ? const Color(0xFF10294D) : Colors.white;
 
@@ -2738,24 +2715,7 @@ class _DailyLoginTheme {
 
   String get backgroundAsset => 'assets/login_days/${day.toLowerCase()}.png';
 
-  Color get pageBackground {
-    switch (day) {
-      case 'Monday':
-        return const Color(0xFFDCEAF4);
-      case 'Tuesday':
-        return const Color(0xFFF5F7FB);
-      case 'Thursday':
-        return const Color(0xFFF4F7FB);
-      case 'Friday':
-        return const Color(0xFFEDF5F3);
-      case 'Saturday':
-        return const Color(0xFF100D22);
-      case 'Wednesday':
-        return const Color(0xFF080807);
-      default:
-        return const Color(0xFF08111F);
-    }
-  }
+  Color get pageBackground => const Color(0xFFEAF2F5);
 
   Color get panelBackground => pageBackground.withValues(alpha: .97);
 
@@ -2763,24 +2723,10 @@ class _DailyLoginTheme {
       ? Colors.white.withValues(alpha: day == 'Monday' ? .58 : .92)
       : const Color(0xFF121722).withValues(alpha: day == 'Sunday' ? .86 : .91);
 
-  List<Color> get pageGradient {
-    switch (day) {
-      case 'Monday':
-        return const [Color(0xFFC9E0F0), Color(0xFFEDF6FB)];
-      case 'Tuesday':
-        return const [Color(0xFFF8FAFC), Color(0xFFE8EDF4)];
-      case 'Wednesday':
-        return const [Color(0xFF050505), Color(0xFF211C13)];
-      case 'Thursday':
-        return const [Color(0xFF062C54), Color(0xFFF5F8FC)];
-      case 'Friday':
-        return const [Color(0xFFD7E9E3), Color(0xFFF5FAF8)];
-      case 'Saturday':
-        return const [Color(0xFF0B1023), Color(0xFF2B1742)];
-      default:
-        return const [Color(0xFF071525), Color(0xFF17273A)];
-    }
-  }
+  List<Color> get pageGradient => [
+        const Color(0xFFEAF2F5),
+        Color.lerp(Colors.white, buttonStart, .14)!,
+      ];
 
   List<Color> get visualGradient {
     switch (day) {
@@ -2825,7 +2771,7 @@ class _DailyLoginTheme {
       case DateTime.monday:
         return const _DailyLoginTheme(
           day: 'Monday',
-          headline: 'Focused Minds\nBuild Great Weeks',
+          headline: 'A Fresh Week,\nA Higher Climb.',
           message: 'A focused mind creates extraordinary days.',
           cardMessage: 'Start strong. Your week begins here.',
           footer: 'FOCUS  •  PEOPLE  •  PROGRESS',
@@ -2834,15 +2780,15 @@ class _DailyLoginTheme {
             Color(0xFF35204D),
             Color(0xFF24162F),
           ],
-          accent1: Color(0xFFF0D28B),
-          accent2: Color(0xFF2A86FF),
-          buttonStart: Color(0xFF2A86FF),
-          buttonEnd: Color(0xFF0B67F5),
+          accent1: Color(0xFF005A9C),
+          accent2: Color(0xFFA4D1E8),
+          buttonStart: Color(0xFF005A9C),
+          buttonEnd: Color(0xFF003F78),
         );
       case DateTime.tuesday:
         return const _DailyLoginTheme(
           day: 'Tuesday',
-          headline: 'Kind Energy,\nClear Progress',
+          headline: 'Build Momentum\nThis Week.',
           message: 'Small steps create great progress.',
           cardMessage: 'Welcome back. Keep your momentum moving.',
           footer: 'KINDNESS  •  CLARITY  •  ACTION',
@@ -2851,15 +2797,15 @@ class _DailyLoginTheme {
             Color(0xFF38203E),
             Color(0xFF4B213E),
           ],
-          accent1: Color(0xFF0C2C59),
-          accent2: Color(0xFF58789E),
-          buttonStart: Color(0xFF183F74),
-          buttonEnd: Color(0xFF0C2C59),
+          accent1: Color(0xFF007B7B),
+          accent2: Color(0xFFA6D8CC),
+          buttonStart: Color(0xFF007B7B),
+          buttonEnd: Color(0xFF005A60),
         );
       case DateTime.wednesday:
         return const _DailyLoginTheme(
           day: 'Wednesday',
-          headline: 'Progress Looks\nGood on You',
+          headline: 'Stay Focused,\nKeep Advancing.',
           message: 'Halfway there. Keep moving forward.',
           cardMessage: 'Your consistent effort is making a difference.',
           footer: 'GROWTH  •  BALANCE  •  PROGRESS',
@@ -2868,15 +2814,15 @@ class _DailyLoginTheme {
             Color(0xFF233D43),
             Color(0xFF171D2D),
           ],
-          accent1: Color(0xFFE7C77E),
-          accent2: Color(0xFF668A91),
-          buttonStart: Color(0xFFDDBB68),
-          buttonEnd: Color(0xFF476A70),
+          accent1: Color(0xFF486B85),
+          accent2: Color(0xFFB4C8D2),
+          buttonStart: Color(0xFF486B85),
+          buttonEnd: Color(0xFF29465E),
         );
       case DateTime.thursday:
         return const _DailyLoginTheme(
           day: 'Thursday',
-          headline: 'Consistency\nCreates Results',
+          headline: 'Turn Effort\nInto Progress.',
           message: 'Better days are built by consistent effort.',
           cardMessage: 'Stay steady. Achievement is getting closer.',
           footer: 'CONSISTENCY  •  PURPOSE  •  RESULTS',
@@ -2885,15 +2831,15 @@ class _DailyLoginTheme {
             Color(0xFF43254E),
             Color(0xFF291531),
           ],
-          accent1: Color(0xFF1E8CFF),
-          accent2: Color(0xFF0866F5),
-          buttonStart: Color(0xFF1E8CFF),
-          buttonEnd: Color(0xFF0866F5),
+          accent1: Color(0xFFA9700A),
+          accent2: Color(0xFFE4C77D),
+          buttonStart: Color(0xFFA9700A),
+          buttonEnd: Color(0xFF7D5000),
         );
       case DateTime.friday:
         return const _DailyLoginTheme(
           day: 'Friday',
-          headline: 'Finish Strong,\nFinish Proud',
+          headline: 'Finish Strong,\nCreate Lasting Results.',
           message: 'Finish strong. You make it happen.',
           cardMessage: 'One final push toward a rewarding week.',
           footer: 'PURPOSE  •  PRIDE  •  ACHIEVEMENT',
@@ -2902,15 +2848,15 @@ class _DailyLoginTheme {
             Color(0xFF382C1D),
             Color(0xFF18121E),
           ],
-          accent1: Color(0xFF12A06F),
-          accent2: Color(0xFF087D58),
-          buttonStart: Color(0xFF12A06F),
-          buttonEnd: Color(0xFF087D58),
+          accent1: Color(0xFF007760),
+          accent2: Color(0xFFA3D4BE),
+          buttonStart: Color(0xFF007760),
+          buttonEnd: Color(0xFF00533E),
         );
       case DateTime.saturday:
         return const _DailyLoginTheme(
           day: 'Saturday',
-          headline: 'Bright Energy,\nFresh Opportunity',
+          headline: 'Recharge Today,\nCome Back Stronger.',
           message: 'Good energy brings great opportunities.',
           cardMessage: 'Balance your work. Enjoy your journey.',
           footer: 'ENERGY  •  BALANCE  •  OPPORTUNITY',
@@ -2919,15 +2865,15 @@ class _DailyLoginTheme {
             Color(0xFF263858),
             Color(0xFF171F35),
           ],
-          accent1: Color(0xFFCA4BF0),
-          accent2: Color(0xFF6748FF),
-          buttonStart: Color(0xFF6748FF),
-          buttonEnd: Color(0xFFE04AEF),
+          accent1: Color(0xFF255DA6),
+          accent2: Color(0xFFB4CEE8),
+          buttonStart: Color(0xFF255DA6),
+          buttonEnd: Color(0xFF153B76),
         );
       default:
         return const _DailyLoginTheme(
           day: 'Sunday',
-          headline: 'Rest, Reset,\nRise Again',
+          headline: 'Reflect, Rebalance,\nPrepare for a Greater Week.',
           message: 'A calm mind is a powerful mind.',
           cardMessage: 'Rest, reset, and prepare to shine.',
           footer: 'REFLECT  •  RECHARGE  •  RENEW',
@@ -2936,10 +2882,10 @@ class _DailyLoginTheme {
             Color(0xFF2D2942),
             Color(0xFF191525),
           ],
-          accent1: Color(0xFFF5CF75),
-          accent2: Color(0xFFD9AD55),
-          buttonStart: Color(0xFFF5CF75),
-          buttonEnd: Color(0xFFD9AD55),
+          accent1: Color(0xFF6C449F),
+          accent2: Color(0xFFCFB9E2),
+          buttonStart: Color(0xFF6C449F),
+          buttonEnd: Color(0xFF47296F),
         );
     }
   }
