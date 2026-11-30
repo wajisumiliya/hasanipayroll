@@ -1,3 +1,5 @@
+import '../widgets/employee_mountain_dashboard.dart';
+import '../services/login_habitat_scene.dart';
 import '../services/notification_service.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -17,10 +19,8 @@ import 'login_screen.dart';
 import 'supabase_service.dart';
 import 'ea_forms_page.dart';
 import '../widgets/employee_photo.dart';
-import '../widgets/annual_leave_balance_card.dart';
 import '../widgets/payroll_year_summary.dart';
 import '../widgets/app_reload_button.dart';
-import '../widgets/employee_identity_card.dart';
 import '../widgets/premium_portal_sidebar.dart';
 import '../utils/app_reload.dart';
 
@@ -649,6 +649,7 @@ class _EmployeePortalState extends State<EmployeePortal>
         );
     return PremiumPortalSidebar(
       portalLabel: 'Employee Portal',
+      mountainStyle: true,
       profileName:
           employee?.name ?? service.currentUser?.displayName ?? 'Employee',
       profileDetail: employeeId.isEmpty ? 'Employee account' : employeeId,
@@ -782,23 +783,22 @@ class _EmployeePortalState extends State<EmployeePortal>
       child: Row(
         children: [
           Expanded(
-            child: Container(
-              height: 44,
-              constraints: const BoxConstraints(maxWidth: 700),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF0F5FC),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const TextField(
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  prefixIcon: Icon(Icons.search, color: Color(0xFF7890B5)),
-                  hintText: 'Search anything...',
-                  hintStyle: TextStyle(color: Color(0xFF9AAECD)),
-                ),
-              ),
-            ),
-          ),
+              child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(
+                    '${malaysiaTime(DateTime.now()).hour < 12 ? 'Good morning' : malaysiaTime(DateTime.now()).hour < 18 ? 'Good afternoon' : 'Good evening'}, ${employee!.name}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: Color(0xFF102B50),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                const Text('Employee Portal',
+                    style: TextStyle(color: Color(0xFF65758B), fontSize: 11)),
+              ])),
           const SizedBox(width: 22),
           _notificationButton(),
           _financialVisibilityButton(color: const Color(0xFF08255F)),
@@ -813,23 +813,30 @@ class _EmployeePortalState extends State<EmployeePortal>
             foregroundColor: const Color(0xFF08255F),
           ),
           const SizedBox(width: 10),
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                employee!.name,
-                style: const TextStyle(
-                  color: Color(0xFF08255F),
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                employee!.employeeId,
-                style: const TextStyle(fontSize: 11, color: Color(0xFF60759B)),
-              ),
-            ],
-          ),
+          SizedBox(
+              width: MediaQuery.sizeOf(context).width < 1250 ? 140 : 200,
+              child: Tooltip(
+                  message: employee!.name,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        employee!.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF08255F),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        employee!.employeeId,
+                        style: const TextStyle(
+                            fontSize: 11, color: Color(0xFF60759B)),
+                      ),
+                    ],
+                  ))),
           const SizedBox(width: 20),
           IconButton(
             onPressed: logout,
@@ -1118,235 +1125,43 @@ class _EmployeePortalState extends State<EmployeePortal>
   // =============================================================
 
   Widget _dashboard() {
-    if (records.isEmpty) {
-      return SingleChildScrollView(
-        padding: EdgeInsets.all(
-          MediaQuery.sizeOf(context).width < 600 ? 12 : 24,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _welcome(),
-            const SizedBox(height: 16),
-            AnnualLeaveBalanceCard(balance: employee?.annualLeaveBalance),
-            const SizedBox(height: 16),
-            _myWorkdayCard(),
-            const SizedBox(height: 16),
-            _emptyPayroll(),
-            const SizedBox(height: 16),
-          ],
-        ),
-      );
-    }
-
-    final payroll = records.first;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 760;
-        return SingleChildScrollView(
-          padding: EdgeInsets.all(compact ? 12 : 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (compact) ...[
-                _welcome(),
-                const SizedBox(height: 12),
-                AnnualLeaveBalanceCard(balance: employee?.annualLeaveBalance),
-                const SizedBox(height: 12),
-                _salary(payroll),
-                const SizedBox(height: 12),
-                _quickAccessPanel(),
-                const SizedBox(height: 12),
-                _myWorkdayCard(),
-                const SizedBox(height: 16),
-              ] else ...[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.topLeft,
-                        child: _welcome(),
-                      ),
-                    ),
-                    const SizedBox(width: 20),
-                    Expanded(
-                      child: Column(
-                        children: [
-                          _salary(payroll),
-                          const SizedBox(height: 16),
-                          _quickAccessPanel(),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                AnnualLeaveBalanceCard(balance: employee?.annualLeaveBalance),
-                const SizedBox(height: 16),
-                _myWorkdayCard(),
-                const SizedBox(height: 16),
-              ],
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _myWorkdayCard() {
     final now = DateTime.now();
-    final attendance = service.employeeAttendance(employeeId);
-    AttendanceRecord? today;
-    for (final record in attendance) {
-      if (record.date.year == now.year &&
-          record.date.month == now.month &&
-          record.date.day == now.day) {
-        today = record;
-        break;
-      }
-    }
+    final local = malaysiaTime(now);
+    final today = service
+        .employeeAttendance(employeeId)
+        .where((row) =>
+            row.date.year == local.year &&
+            row.date.month == local.month &&
+            row.date.day == local.day)
+        .firstOrNull;
     final checkedIn = today?.effectiveCheckIn.trim().isNotEmpty == true;
     final checkedOut = today?.effectiveCheckOut.trim().isNotEmpty == true;
-    final status = checkedOut
-        ? 'Workday completed'
-        : checkedIn
-            ? 'Currently at work'
-            : 'Not checked in';
-    final statusColor = checkedOut
-        ? const Color(0xFF19764A)
-        : checkedIn
-            ? const Color(0xFF2463C7)
-            : const Color(0xFFB76A13);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF102B4A), Color(0xFF183F67)],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x22000000),
-            blurRadius: 16,
-            offset: Offset(0, 7),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'MY WORKDAY',
-                      style: TextStyle(
-                        color: Color(0xFFFFD56A),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.1,
-                      ),
-                    ),
-                    Text(
-                      'Today at a glance',
-                      style: TextStyle(color: Colors.white70, fontSize: 11),
-                    ),
-                  ],
-                ),
-              ),
-              FilledButton.icon(
-                onPressed: () => _selectTab(2),
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: const Color(0xFF102B4A),
-                ),
-                icon: const Icon(Icons.schedule_rounded, size: 18),
-                label: const Text('Attendance'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 9,
-            runSpacing: 9,
-            children: [
-              _workdayMetric(Icons.circle, status, 'Status', statusColor),
-              _workdayMetric(
-                Icons.login_rounded,
-                today?.effectiveCheckIn.trim().isNotEmpty == true
-                    ? today!.effectiveCheckIn
-                    : '--:--',
-                'Check in',
-                const Color(0xFF56C596),
-              ),
-              _workdayMetric(
-                Icons.logout_rounded,
-                today?.effectiveCheckOut.trim().isNotEmpty == true
-                    ? today!.effectiveCheckOut
-                    : '--:--',
-                'Check out',
-                const Color(0xFFFFBE55),
-              ),
-              _workdayMetric(
-                Icons.notifications_active_outlined,
-                '$_unreadNotificationCount',
-                'Unread',
-                const Color(0xFFEE7890),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _workdayMetric(
-    IconData icon,
-    String value,
-    String label,
-    Color color,
-  ) {
-    return Container(
-      width: 142,
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: color, size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  label,
-                  style: const TextStyle(color: Colors.white60, fontSize: 9),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    final payroll = records.firstOrNull;
+    return EmployeeMountainDashboard(
+      employee: employee!,
+      now: now,
+      period: payroll == null
+          ? 'Salary Overview'
+          : DateFormat('MMMM yyyy').format(payroll.period),
+      gross: payroll == null ? '—' : _moneyText(payroll.totalEarnings),
+      deductions: payroll == null ? '—' : _moneyText(payroll.totalDeductions),
+      net: payroll == null ? '—' : _moneyText(payroll.netPay),
+      status: checkedOut
+          ? 'Workday completed'
+          : checkedIn
+              ? 'Currently at work'
+              : 'Not checked in',
+      statusColor: checkedOut
+          ? const Color(0xFF19764A)
+          : checkedIn
+              ? const Color(0xFF2463C7)
+              : const Color(0xFFB76A13),
+      checkIn: checkedIn ? today!.effectiveCheckIn : '--:--',
+      checkOut: checkedOut ? today!.effectiveCheckOut : '--:--',
+      unread: _unreadNotificationCount,
+      isLocal: _isLocalEmployee,
+      onNavigate: _selectTab,
+      onPayslip: payroll == null ? null : () => _pdf(payroll),
     );
   }
 
@@ -1377,193 +1192,6 @@ class _EmployeePortalState extends State<EmployeePortal>
   // =============================================================
   // WELCOME
   // =============================================================
-
-  Widget _welcome() {
-    return EmployeeIdentityCard(employee: employee!);
-    /*
-    final dailyTheme = _dailyTheme;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 520;
-        return Container(
-          width: double.infinity,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: const Color(0xFF092E6E), width: 1.4),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF08255F).withValues(alpha: .20),
-                blurRadius: 32,
-                offset: const Offset(0, 16),
-              ),
-              BoxShadow(
-                color: const Color(0xFFED1C24).withValues(alpha: .08),
-                blurRadius: 18,
-                offset: const Offset(-8, 5),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Colors.white, Color(0xFFF4F8FF)],
-                  ),
-                  border: Border(
-                    bottom: BorderSide(color: Color(0xFFD7E2F2)),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Image.asset(
-                      'assets/hasani_books_payslip_logo.jpeg',
-                      width: compact ? 105 : 150,
-                      height: 46,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const Text(
-                        'hasani BOOKS',
-                        style: TextStyle(
-                          color: Color(0xFF08255F),
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            'EMPLOYEE CARD',
-                            textAlign: TextAlign.right,
-                            style: TextStyle(
-                              color: Color(0xFF08255F),
-                              fontSize: 15,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 3,
-                            ),
-                          ),
-                          Text(
-                            'PEOPLE  •  KNOWLEDGE  •  PROGRESS',
-                            style: TextStyle(
-                              color: Color(0xFF526A96),
-                              fontSize: 8,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.4,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                width: double.infinity,
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFEAF3FF), Color(0xFFFCFDFF), Color(0xFFE7F0FC)],
-                  ),
-                  border: Border(
-                    bottom: BorderSide(color: Color(0xFFED1C24), width: 5),
-                  ),
-                ),
-                child: Stack(
-                  children: [
-                    Positioned(
-                      top: -72,
-                      right: -38,
-                      child: Transform.rotate(
-                        angle: -.35,
-                        child: Container(
-                          width: compact ? 150 : 270,
-                          height: 115,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFF083E91), Color(0xFF031D4B)],
-                            ),
-                            borderRadius: BorderRadius.circular(28),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      top: -48,
-                      right: compact ? 44 : 105,
-                      child: Transform.rotate(
-                        angle: -.35,
-                        child: Container(
-                          width: compact ? 62 : 100,
-                          height: 105,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFED1C24),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: -54,
-                      bottom: -68,
-                      child: Container(
-                        width: 150,
-                        height: 150,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: const Color(0xFF0B57B7).withValues(alpha: .13),
-                            width: 22,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: Opacity(
-                          opacity: .035,
-                          child: FittedBox(
-                            fit: BoxFit.contain,
-                            child: Icon(
-                              Icons.menu_book_rounded,
-                              color: const Color(0xFF08255F),
-                              size: compact ? 210 : 320,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.all(compact ? 14 : 24),
-                      child: compact
-                          ? _mobileIdentityCard(dailyTheme)
-                          : Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                _identityPhoto(dailyTheme),
-                                const SizedBox(width: 24),
-                                Expanded(child: _identityInformation(dailyTheme)),
-                                const SizedBox(width: 20),
-                                _identityVerification(),
-                              ],
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-    */
-  }
 
   Widget _dashboardIntro() {
     final hour = DateTime.now().hour;
@@ -1958,216 +1586,6 @@ class _EmployeePortalState extends State<EmployeePortal>
 
   // =============================================================
   // SALARY
-  // =============================================================
-
-  Widget _salary(PayrollRecord payroll) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 380;
-        final metrics = [
-          _metric(
-            'Gross Earnings',
-            payroll.totalEarnings,
-            const Color(0xFF08255F),
-          ),
-          _metric('Total Deductions', payroll.totalDeductions, Colors.red),
-          _metric(
-            'Net Pay',
-            payroll.netPay,
-            const Color(0xFF13B66B),
-            big: true,
-          ),
-        ];
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: tab == 0
-                ? Border.all(color: _dailyTheme.accent.withValues(alpha: .38))
-                : null,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 15,
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      DateFormat('MMMM yyyy').format(payroll.period),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ),
-                  FilledButton.tonal(
-                    onPressed: () => _pdf(payroll),
-                    child: const Text(
-                      'View Payslip',
-                      style: TextStyle(fontSize: 11),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              if (compact)
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 12,
-                  children: metrics
-                      .map(
-                        (metric) => SizedBox(
-                          width: (constraints.maxWidth - 42) / 2,
-                          child: metric,
-                        ),
-                      )
-                      .toList(),
-                )
-              else
-                Row(
-                  children:
-                      metrics.map((metric) => Expanded(child: metric)).toList(),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _metric(String title, double value, Color color, {bool big = false}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(color: Colors.black54, fontSize: 12),
-        ),
-        const SizedBox(height: 4),
-        SizedBox(
-          width: double.infinity,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              _moneyText(value),
-              style: TextStyle(
-                fontSize: big ? 22 : 17,
-                fontWeight: FontWeight.w800,
-                color: color,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // =============================================================
-  // QUICK ACCESS
-  // =============================================================
-
-  Widget _quickAccessPanel() {
-    final actions = <({String title, IconData icon, int page})>[
-      (title: 'Payslips', icon: Icons.description_outlined, page: 1),
-      (title: 'Attendance', icon: Icons.calendar_month_outlined, page: 2),
-      (title: 'OT Request', icon: Icons.more_time_outlined, page: 6),
-      if (_isLocalEmployee)
-        (title: 'Leave', icon: Icons.flight_takeoff_outlined, page: 3),
-      (title: 'Bank Info', icon: Icons.account_balance_outlined, page: 4),
-      (title: 'Password', icon: Icons.lock_outline, page: 5),
-    ];
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _dailyTheme.accent.withValues(alpha: .38)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Quick Access',
-            style: TextStyle(
-              color: Color(0xFF08255F),
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 8),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 390 ? 3 : 2;
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: actions.length,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: columns,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                  mainAxisExtent: 62,
-                ),
-                itemBuilder: (context, index) {
-                  final action = actions[index];
-                  return _quick(
-                    action.title,
-                    action.icon,
-                    () => _selectTab(action.page),
-                  );
-                },
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _quick(String title, IconData icon, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF2F7FF),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: _dailyTheme.accent.withValues(alpha: .30)),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 20, color: _dailyTheme.accent),
-            const SizedBox(height: 3),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xFF08255F),
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // =============================================================
-  // PAYSLIP MONTH CARD
   // =============================================================
 
   Widget _recentPayslipTile(PayrollRecord payroll) {

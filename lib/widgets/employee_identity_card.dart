@@ -7,8 +7,10 @@ import 'employee_photo.dart';
 
 class EmployeeIdentityCard extends StatefulWidget {
   final Employee employee;
+  final bool mountainStyle;
 
-  const EmployeeIdentityCard({super.key, required this.employee});
+  const EmployeeIdentityCard(
+      {super.key, required this.employee, this.mountainStyle = false});
 
   @override
   State<EmployeeIdentityCard> createState() => _EmployeeIdentityCardState();
@@ -81,6 +83,7 @@ class _EmployeeIdentityCardState extends State<EmployeeIdentityCard> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.mountainStyle) return _mountainCard();
     return LayoutBuilder(builder: (context, constraints) {
       final cardWidth = constraints.maxWidth.clamp(0.0, 460.0);
       return Center(
@@ -91,6 +94,105 @@ class _EmployeeIdentityCardState extends State<EmployeeIdentityCard> {
       );
     });
   }
+
+  Color get _mountainStatusColor => switch (employee.employmentStatus) {
+        'vacation' => const Color(0xFF92400E),
+        'transferred' => const Color(0xFF1D4ED8),
+        'resigned' => const Color(0xFFB91C1C),
+        _ =>
+          employee.isActive ? const Color(0xFF166534) : const Color(0xFF475569),
+      };
+
+  Widget _mountainCard() => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+            gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Colors.white, Color(0xFFEAF4FF)]),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFD6E5F5)),
+            boxShadow: const [
+              BoxShadow(
+                  color: Color(0x0B123D70),
+                  blurRadius: 14,
+                  offset: Offset(0, 4))
+            ]),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Employee Identity',
+              style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF102B50))),
+          const SizedBox(height: 20),
+          LayoutBuilder(
+              builder: (context, box) =>
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    EmployeePhoto(
+                        name: employee.name,
+                        photoUrl: employee.photoUrl,
+                        radius: box.maxWidth < 340 ? 32 : 46,
+                        backgroundColor: const Color(0xFFD7E8FA),
+                        foregroundColor: const Color(0xFF1764D5)),
+                    const SizedBox(width: 16),
+                    Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          Text(employee.name,
+                              style: const TextStyle(
+                                  fontSize: 17,
+                                  color: Color(0xFF102B50),
+                                  fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 7),
+                          Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(
+                                  color: _mountainStatusColor.withValues(
+                                      alpha: .12),
+                                  borderRadius: BorderRadius.circular(20)),
+                              child: Text(_statusLabel,
+                                  style: TextStyle(
+                                      color: _mountainStatusColor,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800))),
+                          const SizedBox(height: 10),
+                          for (final detail in [
+                            ('Employee ID', employee.employeeId),
+                            ('Designation', employee.designation),
+                            ('Department', employee.department),
+                            ('Branch', _branch)
+                          ])
+                            Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 4),
+                                child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      SizedBox(
+                                          width: 82,
+                                          child: Text(detail.$1,
+                                              style: const TextStyle(
+                                                  color: Color(0xFF65758B),
+                                                  fontSize: 11))),
+                                      Expanded(
+                                          child: Text(
+                                              detail.$2.isEmpty
+                                                  ? '-'
+                                                  : detail.$2,
+                                              style: const TextStyle(
+                                                  color: Color(0xFF102B50),
+                                                  fontSize: 12,
+                                                  fontWeight:
+                                                      FontWeight.w600))),
+                                    ])),
+                        ])),
+                  ])),
+        ]),
+      );
 
   Widget _horizontalPremiumCard() => AspectRatio(
         aspectRatio: 1.64,

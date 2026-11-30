@@ -26,6 +26,7 @@ class PremiumPortalSidebar extends StatelessWidget {
     required this.items,
     required this.onLogout,
     this.referenceDashboardStyle = false,
+    this.mountainStyle = false,
   });
 
   final String portalLabel;
@@ -36,6 +37,8 @@ class PremiumPortalSidebar extends StatelessWidget {
   final List<PremiumPortalSidebarItem> items;
   final VoidCallback onLogout;
   final bool referenceDashboardStyle;
+  final bool mountainStyle;
+  bool get _compactNavigation => referenceDashboardStyle || mountainStyle;
 
   static const _navy = Color(0xFF08111F);
   static const _navyLight = Color(0xFF111D2E);
@@ -45,7 +48,11 @@ class PremiumPortalSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: referenceDashboardStyle ? 210 : 265,
+      width: mountainStyle
+          ? 235
+          : _compactNavigation
+              ? 210
+              : 265,
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -55,27 +62,28 @@ class PremiumPortalSidebar extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          const Positioned(
-            top: 0,
-            right: 0,
-            child: IgnorePointer(
-              child: CustomPaint(
-                size: Size(100, 205),
-                painter: _GoldAccentPainter(),
+          if (!mountainStyle)
+            const Positioned(
+              top: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: CustomPaint(
+                  size: Size(100, 205),
+                  painter: _GoldAccentPainter(),
+                ),
               ),
             ),
-          ),
           SafeArea(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                  referenceDashboardStyle ? 10 : 18,
-                  referenceDashboardStyle ? 14 : 22,
-                  referenceDashboardStyle ? 10 : 18,
+                  _compactNavigation ? 10 : 18,
+                  _compactNavigation ? 14 : 22,
+                  _compactNavigation ? 10 : 18,
                   14),
               child: Column(
                 children: [
                   _logo(),
-                  SizedBox(height: referenceDashboardStyle ? 14 : 25),
+                  SizedBox(height: _compactNavigation ? 14 : 25),
                   Expanded(
                     child: ListView.separated(
                       padding: EdgeInsets.zero,
@@ -85,19 +93,21 @@ class PremiumPortalSidebar extends StatelessWidget {
                       itemBuilder: (_, index) => _menuItem(items[index]),
                     ),
                   ),
-                  if (!referenceDashboardStyle) _profile(),
+                  if (!_compactNavigation) _profile(),
                   const SizedBox(height: 14),
                   SizedBox(
                     width: double.infinity,
-                    height: referenceDashboardStyle ? 40 : 46,
+                    height: _compactNavigation ? 40 : 46,
                     child: OutlinedButton.icon(
                       onPressed: onLogout,
                       icon: const Icon(Icons.logout_rounded, size: 19),
                       label: const Text('Logout',
                           style: TextStyle(fontWeight: FontWeight.w800)),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: _gold,
-                        side: const BorderSide(color: _goldDark, width: 1.2),
+                        foregroundColor: mountainStyle ? Colors.white : _gold,
+                        side: BorderSide(
+                            color: mountainStyle ? Colors.white30 : _goldDark,
+                            width: 1.2),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12)),
                       ),
@@ -115,13 +125,15 @@ class PremiumPortalSidebar extends StatelessWidget {
   Widget _logo() => Column(
         children: [
           Container(
-            padding: EdgeInsets.all(referenceDashboardStyle ? 5 : 9),
+            padding: EdgeInsets.all(_compactNavigation ? 5 : 9),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Image.asset('assets/hasani_books_logo.jpg',
-                width: referenceDashboardStyle ? 170 : 176,
+                height: mountainStyle ? 44 : null,
+                fit: BoxFit.contain,
+                width: _compactNavigation ? 170 : 176,
                 errorBuilder: (context, error, stackTrace) => const Text(
                     'HASANI BOOKS',
                     style: TextStyle(
@@ -129,15 +141,15 @@ class PremiumPortalSidebar extends StatelessWidget {
                         fontWeight: FontWeight.w900,
                         fontSize: 18))),
           ),
-          SizedBox(height: referenceDashboardStyle ? 5 : 10),
+          SizedBox(height: _compactNavigation ? 5 : 10),
           Text(
-              referenceDashboardStyle
+              _compactNavigation && !mountainStyle
                   ? 'PEOPLE  •  PAYROLL  •  PROGRESS'
                   : portalLabel.toUpperCase(),
               style: TextStyle(
-                  color: _gold,
+                  color: mountainStyle ? Colors.white70 : _gold,
                   fontSize: 8,
-                  letterSpacing: referenceDashboardStyle ? .7 : 2.2,
+                  letterSpacing: _compactNavigation ? .7 : 2.2,
                   fontWeight: FontWeight.w800)),
         ],
       );
@@ -149,28 +161,28 @@ class PremiumPortalSidebar extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            height: referenceDashboardStyle ? 42 : 48,
-            padding: EdgeInsets.symmetric(
-                horizontal: referenceDashboardStyle ? 11 : 14),
+            height: _compactNavigation ? 42 : 48,
+            padding:
+                EdgeInsets.symmetric(horizontal: _compactNavigation ? 11 : 14),
             decoration: BoxDecoration(
               gradient: item.selected
-                  ? (referenceDashboardStyle
+                  ? (_compactNavigation
                       ? const LinearGradient(
                           colors: [Color(0xFF2382F7), Color(0xFF075DCE)])
                       : const LinearGradient(colors: [_gold, _goldDark]))
                   : null,
               borderRadius: BorderRadius.circular(12),
-              boxShadow: item.selected
+              boxShadow: item.selected && !mountainStyle
                   ? const [BoxShadow(color: Color(0x35F5C451), blurRadius: 14)]
                   : null,
             ),
             child: Row(children: [
               SizedBox(
-                  width: referenceDashboardStyle ? 22 : 32,
-                  height: referenceDashboardStyle ? 22 : 32,
+                  width: _compactNavigation ? 22 : 32,
+                  height: _compactNavigation ? 22 : 32,
                   child: Container(
                     decoration: BoxDecoration(
-                      gradient: referenceDashboardStyle
+                      gradient: _compactNavigation
                           ? null
                           : item.selected
                               ? const LinearGradient(
@@ -193,20 +205,22 @@ class PremiumPortalSidebar extends StatelessWidget {
                             ? const Color(0x66FFFFFF)
                             : const Color(0x554EDBFF),
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: item.selected
-                              ? const Color(0x55F5C451)
-                              : const Color(0x660A78FF),
-                          blurRadius: item.selected ? 8 : 11,
-                          spreadRadius: item.selected ? 0 : 1,
-                        ),
-                      ],
+                      boxShadow: mountainStyle
+                          ? []
+                          : [
+                              BoxShadow(
+                                color: item.selected
+                                    ? const Color(0x55F5C451)
+                                    : const Color(0x660A78FF),
+                                blurRadius: item.selected ? 8 : 11,
+                                spreadRadius: item.selected ? 0 : 1,
+                              ),
+                            ],
                     ),
                     child: Icon(
                       item.icon,
                       color: Colors.white,
-                      size: referenceDashboardStyle ? 18 : 20,
+                      size: _compactNavigation ? 18 : 20,
                     ),
                   )),
               const SizedBox(width: 11),
