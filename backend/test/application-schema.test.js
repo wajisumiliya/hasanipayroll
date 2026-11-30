@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ensureApplicationSchema } from '../src/application-schema.js';
 
-test('application startup applies the penguin migration once and records it', async () => {
+test('application startup applies payroll migrations once without retired companion operations', async () => {
   const applied = new Set();
   const executed = [];
   const client = {
@@ -36,13 +36,9 @@ test('application startup applies the penguin migration once and records it', as
   assert.ok(executed.some(sql=>sql.includes("DATE '2026-10-01'")));
   assert.ok(executed.some(sql => sql.includes('annual_leave_balance numeric(6,2)')));
   assert.ok(executed.some(sql => sql.includes('CREATE TABLE IF NOT EXISTS app_private.late_report_reviews')));
-  const penguinVersion = '20261021_employee_penguin_pet_v1';
-  assert.ok(applied.has(penguinVersion));
-  assert.ok(executed.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS app_private.employee_penguin_pets')));
+  assert.ok(!executed.some((sql) => /employee_penguin_pets|mystery_egg_campaign|mystery_egg_reminders/.test(sql)));
   assert.ok(applied.has('20261023_birthday_wishes_v1'));
   assert.ok(applied.has('20261023_anniversary_wishes_v1'));
-  assert.ok(applied.has('20261023_mystery_egg_reveal_hour_v1'));
-  assert.ok(executed.some((sql) => sql.includes("timestamptz '2026-10-23 07:39:11+00'")));
   assert.ok(executed.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS app_private.anniversary_wishes')));
   assert.ok(executed.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS app_private.birthday_wishes')));
 

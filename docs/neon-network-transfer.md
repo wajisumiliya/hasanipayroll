@@ -43,9 +43,3 @@ bootstrap database tests enabled (169 tests, zero failures/skips).
 Deployment: deploy the updated Node backend. No migration or Flutter rebuild is
 required for these optimizations. Neon usage already recorded is not reset;
 compare subsequent transfer rates after deployment, allowing for metric delays.
-
-A parallel full-suite repeat encountered pre-existing fixture cleanup errors
-(`terminating connection due to administrator command`) in the mystery-egg
-reminder/payroll increment database tests. The final serial run with
-BOOTSTRAP_TEST_DATABASE_URL enabled passed all 169 tests, with no skips. No
-reminder or increment fixture code was changed by this optimization.

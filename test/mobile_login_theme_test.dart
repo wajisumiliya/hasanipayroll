@@ -1,55 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:hasani_payroll_portal/services/mystery_egg_hatch_controller.dart';
 import 'package:hasani_payroll_portal/screens/login_screen.dart';
-import 'package:hasani_payroll_portal/widgets/mystery_egg_teaser.dart';
 
 void main() {
   for (final width in [390.0, 1600.0]) {
     testWidgets(
-        'login at width $width follows reveal and night without reopening',
+        'login fields remain usable without a companion at width $width',
         (tester) async {
       tester.view.physicalSize = Size(width, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       SharedPreferences.setMockInitialValues({});
-      final hatch = DateTime.parse('2026-10-23T07:39:11Z');
-      var now = hatch.subtract(const Duration(seconds: 5));
-      final controller = MysteryEggHatchController(
-          load: () async => {
-                'hatchAt': hatch.toIso8601String(),
-                'serverNow': now.toIso8601String(),
-                'stage': now.isBefore(hatch) ? 'egg' : 'chick',
-              });
-      Finder image(String asset) => find.byWidgetPredicate((widget) =>
-          widget is Image &&
-          widget.image is AssetImage &&
-          (widget.image as AssetImage).assetName == asset);
       await tester.pumpWidget(MaterialApp(
           theme: ThemeData(platform: TargetPlatform.windows),
-          home: LoginScreen(hatchController: controller)));
-      await tester.pump(const Duration(seconds: 1));
-      expect(image('assets/login_habitats/friday_afternoon.png'),
-          findsNWidgets(2));
-      now = hatch;
-      await controller.refresh();
-      await tester.pump();
-      expect(
-          image('assets/login_habitats/friday_evening.png'), findsNWidgets(2));
-      now = DateTime.parse('2026-10-23T12:00:00Z');
-      await controller.refresh();
-      await tester.pump();
-      expect(image('assets/login_habitats/friday_night.png'), findsNWidgets(2));
-      now = DateTime.parse('2026-10-24T02:00:00Z');
-      await controller.refresh();
-      await tester.pump();
-      expect(image('assets/login_habitats/saturday_morning.png'),
-          findsNWidgets(2));
+          home: const LoginScreen(showThemePreview: false)));
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byType(TextField), findsNWidgets(2));
+      await tester.enterText(find.byType(TextField).first, 'sample-user');
+      await tester.enterText(find.byType(TextField).last, 'sample-password');
+      await tester.ensureVisible(find.text('SIGN IN'));
+      expect(find.text('SIGN IN'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
-      controller.dispose();
     });
   }
 
@@ -87,7 +61,7 @@ void main() {
               (widget.image as AssetImage)
                   .assetName
                   .startsWith('assets/login_habitats/${day}_')),
-          findsNWidgets(2));
+          findsOneWidget);
       final logo = find.byWidgetPredicate((widget) =>
           widget is Image &&
           widget.image is ResizeImage &&
@@ -99,7 +73,6 @@ void main() {
           lessThan(tester.getCenter(find.byType(TextField).first).dy));
       expect(tester.getCenter(logo).dx,
           closeTo(tester.getCenter(find.byType(TextField).first).dx, 1));
-      expect(find.byType(MysteryEggTeaser), findsNothing);
       expect(tester.takeException(), isNull);
     }
     // The keyboard must leave the form scrollable instead of hiding sign in.

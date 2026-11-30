@@ -17,7 +17,6 @@ The existing `assets/login_days/<weekday>.png` mapping supplies the desktop logi
 Each day has a distinct location, palette, and viewpoint while retaining the
 cloudy, rainy-season theme.
 
-The backgrounds contain scenery only. The Hasani Books logo, sign-in form,
-golden mystery egg, hatch countdown, and penguin growth remain rendered by the
-app in their existing positions. Images are bundled locally and need no image
+The backgrounds contain scenery only. The Hasani Books logo and sign-in form
+remain rendered by the app. Images are bundled locally and need no image
 hosting service.

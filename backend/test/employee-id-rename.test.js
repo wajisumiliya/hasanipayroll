@@ -24,6 +24,7 @@ test('employee ID maintenance preserves linked history and restores schema guard
   try {
     await client.query(await readFile(new URL('./fixtures/neon-schema.sql',import.meta.url),'utf8'));
     await ensureApplicationSchema(pool);
+    await client.query(await readFile(new URL('../migrations/20261021_employee_penguin_pet.sql',import.meta.url),'utf8'));
     await client.query(`ALTER TABLE public.attendance ADD CONSTRAINT attendance_employee_fk FOREIGN KEY(employee_id) REFERENCES employees(employee_id) ON UPDATE CASCADE ON DELETE CASCADE;
       ALTER TABLE public.employee_salary_defaults ADD CONSTRAINT employee_salary_defaults_employee_fk FOREIGN KEY(employee_id) REFERENCES employees(employee_id) ON UPDATE CASCADE ON DELETE CASCADE;
       ALTER TABLE public.app_user ADD CONSTRAINT app_users_employee_fk FOREIGN KEY(employee_id) REFERENCES employees(employee_id) ON UPDATE CASCADE ON DELETE SET NULL;
