@@ -83,7 +83,7 @@ class _EmployeeIdentityCardState extends State<EmployeeIdentityCard> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.mountainStyle) return _mountainCard();
+    if (widget.mountainStyle) return _corporateIdCard();
     return LayoutBuilder(builder: (context, constraints) {
       final cardWidth = constraints.maxWidth.clamp(0.0, 460.0);
       return Center(
@@ -103,96 +103,200 @@ class _EmployeeIdentityCardState extends State<EmployeeIdentityCard> {
           employee.isActive ? const Color(0xFF166534) : const Color(0xFF475569),
       };
 
-  Widget _mountainCard() => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-            gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Colors.white, Color(0xFFEAF4FF)]),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFD6E5F5)),
-            boxShadow: const [
-              BoxShadow(
-                  color: Color(0x0B123D70),
-                  blurRadius: 14,
-                  offset: Offset(0, 4))
-            ]),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Employee Identity',
-              style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF102B50))),
-          const SizedBox(height: 20),
-          LayoutBuilder(
-              builder: (context, box) =>
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    EmployeePhoto(
-                        name: employee.name,
-                        photoUrl: employee.photoUrl,
-                        radius: box.maxWidth < 340 ? 32 : 46,
-                        backgroundColor: const Color(0xFFD7E8FA),
-                        foregroundColor: const Color(0xFF1764D5)),
-                    const SizedBox(width: 16),
-                    Expanded(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                          Text(employee.name,
-                              style: const TextStyle(
-                                  fontSize: 17,
-                                  color: Color(0xFF102B50),
-                                  fontWeight: FontWeight.w800)),
-                          const SizedBox(height: 7),
-                          Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 9, vertical: 4),
-                              decoration: BoxDecoration(
-                                  color: _mountainStatusColor.withValues(
-                                      alpha: .12),
-                                  borderRadius: BorderRadius.circular(20)),
-                              child: Text(_statusLabel,
-                                  style: TextStyle(
-                                      color: _mountainStatusColor,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w800))),
-                          const SizedBox(height: 10),
-                          for (final detail in [
-                            ('Employee ID', employee.employeeId),
-                            ('Designation', employee.designation),
-                            ('Department', employee.department),
-                            ('Branch', _branch)
-                          ])
-                            Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 4),
-                                child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      SizedBox(
-                                          width: 82,
-                                          child: Text(detail.$1,
-                                              style: const TextStyle(
-                                                  color: Color(0xFF65758B),
-                                                  fontSize: 11))),
-                                      Expanded(
+  Widget _corporateIdCard() => LayoutBuilder(builder: (context, box) {
+        final compact = box.maxWidth < 460;
+        final padding = compact ? 14.0 : 20.0;
+        final portraitWidth = (box.maxWidth * .25).clamp(82.0, 150.0);
+        final portraitHeight = portraitWidth * 1.22;
+        final details = [
+          ('Employee ID', employee.employeeId),
+          ('Designation', employee.designation),
+          ('Department', employee.department),
+          ('Branch', _branch)
+        ];
+        return Container(
+          width: double.infinity,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFAFC8E2)),
+              boxShadow: const [
+                BoxShadow(
+                    color: Color(0x18183F67),
+                    blurRadius: 16,
+                    offset: Offset(0, 5))
+              ]),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(
+                decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                        colors: [Color(0xFF071D40), Color(0xFF073F76)])),
+                child: Stack(children: [
+                  const Positioned.fill(
+                      child: IgnorePointer(
+                          child: CustomPaint(
+                              painter: _CorporateIdHeaderPainter()))),
+                  Padding(
+                      padding: EdgeInsets.symmetric(
+                          horizontal: padding, vertical: 12),
+                      child: Row(children: [
+                        Expanded(
+                            flex: 5,
+                            child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 5, vertical: 4),
+                                    decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(5)),
+                                    child: Image.asset(
+                                        'assets/hasani_books_logo.jpg',
+                                        height: compact ? 26 : 32,
+                                        fit: BoxFit.contain)))),
+                        const SizedBox(width: 12),
+                        Container(width: 1, height: 28, color: Colors.white38),
+                        const SizedBox(width: 12),
+                        Expanded(
+                            flex: 6,
+                            child: Text('EMPLOYEE IDENTITY',
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: compact ? 10 : 13,
+                                    letterSpacing: .7,
+                                    fontWeight: FontWeight.w800))),
+                      ])),
+                ])),
+            Padding(
+                padding: EdgeInsets.all(padding),
+                child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: SizedBox(
+                              key: const ValueKey('corporate-id-portrait'),
+                              width: portraitWidth,
+                              height: portraitHeight,
+                              child: EmployeePhotoImage(
+                                  photoUrl: employee.photoUrl,
+                                  fit: BoxFit.cover,
+                                  alignment: Alignment.topCenter,
+                                  fallbackBuilder: (_) => ColoredBox(
+                                      color: const Color(0xFFE6EDF4),
+                                      child: Center(
                                           child: Text(
-                                              detail.$2.isEmpty
-                                                  ? '-'
-                                                  : detail.$2,
-                                              style: const TextStyle(
-                                                  color: Color(0xFF102B50),
-                                                  fontSize: 12,
-                                                  fontWeight:
-                                                      FontWeight.w600))),
-                                    ])),
-                        ])),
-                  ])),
-        ]),
-      );
+                                              employee.name.trim().isEmpty
+                                                  ? '?'
+                                                  : employee.name
+                                                      .trim()[0]
+                                                      .toUpperCase(),
+                                              style: TextStyle(
+                                                  fontSize: portraitWidth * .45,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: const Color(
+                                                      0xFF174CA4)))))))),
+                      SizedBox(width: compact ? 12 : 18),
+                      Expanded(
+                          child: Container(
+                              padding: EdgeInsets.only(left: compact ? 12 : 18),
+                              decoration: const BoxDecoration(
+                                  border: Border(
+                                      left: BorderSide(
+                                          color: Color(0xFFC5D3E3)))),
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(employee.name.toUpperCase(),
+                                        style: TextStyle(
+                                            color: const Color(0xFF071D40),
+                                            fontSize: compact ? 16 : 21,
+                                            height: 1.15,
+                                            fontWeight: FontWeight.w900)),
+                                    const SizedBox(height: 10),
+                                    for (var i = 0; i < details.length; i++)
+                                      Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              vertical: 7),
+                                          decoration: BoxDecoration(
+                                              border: i == details.length - 1
+                                                  ? null
+                                                  : const Border(
+                                                      bottom: BorderSide(
+                                                          color: Color(
+                                                              0xFFCED9E5)))),
+                                          child: Row(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                SizedBox(
+                                                    width: compact ? 68 : 88,
+                                                    child: Text(details[i].$1,
+                                                        style: TextStyle(
+                                                            fontSize: compact
+                                                                ? 10
+                                                                : 12,
+                                                            color: const Color(
+                                                                0xFF31435C)))),
+                                                const Text(':',
+                                                    style: TextStyle(
+                                                        color:
+                                                            Color(0xFF31435C),
+                                                        fontSize: 12)),
+                                                const SizedBox(width: 7),
+                                                Expanded(
+                                                    child: Text(
+                                                        details[i].$2.isEmpty
+                                                            ? '-'
+                                                            : details[i].$2,
+                                                        style: TextStyle(
+                                                            fontSize: compact
+                                                                ? 12
+                                                                : 14,
+                                                            height: 1.2,
+                                                            color: const Color(
+                                                                0xFF071D40),
+                                                            fontWeight: i == 0
+                                                                ? FontWeight
+                                                                    .w900
+                                                                : FontWeight
+                                                                    .w600))),
+                                              ])),
+                                    const SizedBox(height: 10),
+                                    Center(
+                                        child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 20, vertical: 6),
+                                            decoration: BoxDecoration(
+                                                color: _mountainStatusColor,
+                                                borderRadius:
+                                                    BorderRadius.circular(20)),
+                                            child: Text(_statusLabel,
+                                                style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w800,
+                                                    letterSpacing: .5)))),
+                                  ]))),
+                    ])),
+            Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                        colors: [Color(0xFF06447D), Color(0xFF126AC5)])),
+                child: Text('PEOPLE  •  PAYROLL  •  PROGRESS',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: compact ? 8 : 10,
+                        letterSpacing: compact ? 1 : 1.7))),
+          ]),
+        );
+      });
 
   Widget _horizontalPremiumCard() => AspectRatio(
         aspectRatio: 1.64,
@@ -1340,4 +1444,25 @@ class _IdentityBackBackground extends StatelessWidget {
           ),
         ),
       ]);
+}
+
+class _CorporateIdHeaderPainter extends CustomPainter {
+  const _CorporateIdHeaderPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFF126AC5).withValues(alpha: .55);
+    final path = Path()
+      ..moveTo(size.width - 44, 0)
+      ..lineTo(size.width - 20, 0)
+      ..lineTo(size.width - 64, size.height)
+      ..lineTo(size.width - 88, size.height)
+      ..close();
+    canvas.drawPath(path, paint);
+    canvas.drawPath(path.shift(const Offset(28, 0)),
+        paint..color = const Color(0xFF2790E8).withValues(alpha: .32));
+  }
+
+  @override
+  bool shouldRepaint(covariant _CorporateIdHeaderPainter oldDelegate) => false;
 }

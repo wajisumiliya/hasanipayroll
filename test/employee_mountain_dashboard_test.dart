@@ -53,7 +53,7 @@ void main() {
                   onPayslip: () => payslips++))));
       await tester.pump();
       expect(find.text('RM ••••••'), findsNWidgets(3));
-      expect(find.text('Employee Identity'), findsOneWidget);
+      expect(find.text('EMPLOYEE IDENTITY'), findsOneWidget);
       expect(find.text('Not set'), findsOneWidget);
       expect(find.text('5 unread'), findsOneWidget);
       expect(calls, contains('enableSecureScreen'));

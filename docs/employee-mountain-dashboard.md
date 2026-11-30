@@ -13,3 +13,8 @@ Payslip, attendance, OT, bank information, password, logout, notifications and
 refresh actions keep their existing handlers. Local employees retain leave
 navigation. Administrators and branch portals keep their existing sidebar style;
 only the employee portal enables the new Mountain Glass navigation option.
+
+The identity panel uses the approved Corporate ID (E) credential: navy branded
+header, a rectangular portrait, ruled employee details, status badge and a blue
+footer. Long names and fields wrap on narrow screens; the protected-card lifecycle
+and authenticated employee-photo loader remain shared with the identity widget.
