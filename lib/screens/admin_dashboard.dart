@@ -59,6 +59,7 @@ import '../widgets/employee_photo.dart';
 import '../widgets/employee_profile_details.dart';
 import '../widgets/app_reload_button.dart';
 import '../widgets/premium_portal_sidebar.dart';
+import '../widgets/super_admin_workspace.dart';
 import '../widgets/modern_admin_overview.dart';
 import '../widgets/admin_analytics.dart';
 import '../dashboard_brand_logos.dart';
@@ -101,7 +102,9 @@ class _DashboardHeaderPainter extends CustomPainter {
 }
 
 class AdminDashboard extends StatefulWidget {
-  const AdminDashboard({super.key});
+  const AdminDashboard({super.key, this.superAdmin = false});
+
+  final bool superAdmin;
 
   @override
   State<AdminDashboard> createState() => _AdminDashboardState();
@@ -400,6 +403,7 @@ class _AdminDashboardState extends State<AdminDashboard>
     setState(() {
       _adminEmployeesFuture = null;
       _employeeRowsAt = null;
+      _ownerOverview = null;
       _dashboardDataFuture = null;
       _dashboardDataFutureKey = null;
       _dashboardActivityFuture = null;
@@ -858,8 +862,94 @@ class _AdminDashboardState extends State<AdminDashboard>
   // BUILD
   // ===========================================================================
 
+  late final _ownerMonth = DateTime.now().toUtc().add(const Duration(hours: 8));
+  Future<Map<String, dynamic>>? _ownerOverview;
+
+  void _navigateOwner(int page) {
+    if (selectedPage == 0) {
+      if (page == 3) selectedAttendanceMonth = _ownerMonth;
+      if (page == 2 || page == 21 || page == 22) selectedPayrollMonth = _ownerMonth;
+    }
+    if (page == 21) {
+      _showEditPayrollDialog();
+    } else if (page == 22) {
+      _showGenerateAttendancePayrollDialog();
+    } else {
+      changePage(page);
+    }
+  }
+
+  Widget _ownerPage(app_user user) {
+    if (selectedPage == 0) {
+      return SuperAdminOverview(
+        month: _ownerMonth,
+        data: _ownerOverview ??= service.loadNeonAdminDashboard(_ownerMonth),
+        onRefresh: () => setState(() {
+          _ownerOverview = service.loadNeonAdminDashboard(_ownerMonth);
+        }),
+        onNavigate: _navigateOwner,
+      );
+    }
+    if (selectedPage == 23) {
+      return ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Card(child: ListTile(
+            leading: const Icon(Icons.person_outline),
+            title: Text(user.displayName ?? user.username),
+            subtitle: Text('${user.username} · Super Admin'),
+          )),
+        ],
+      );
+    }
+    if (selectedPage == 7) {
+      return ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Card(child: ListTile(
+            leading: const Icon(Icons.groups_outlined),
+            title: const Text('Employee salary defaults'),
+            subtitle: const Text('Select an employee to review their pay settings.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => changePage(1),
+          )),
+          Card(child: ListTile(
+            leading: const Icon(Icons.payments_outlined),
+            title: const Text('Allowances, bonuses, and payroll adjustments'),
+            subtitle: const Text('Open payroll and choose an action for the selected month.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => changePage(2),
+          )),
+          Card(child: ListTile(
+            leading: const Icon(Icons.table_chart_outlined),
+            title: const Text('Salary report branch assignments'),
+            subtitle: const Text('Review payroll reporting assignments in Salary Report.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => changePage(20),
+          )),
+        ],
+      );
+    }
+    return _currentPage();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final user = service.currentUser;
+    if (widget.superAdmin && user != null && user.isSuperAdmin) {
+      return Theme(
+        data: _adminThemeData(context),
+        child: SuperAdminWorkspace(
+          selected: selectedPage,
+          ownerName: user.displayName?.trim().isNotEmpty == true
+              ? user.displayName!
+              : user.username,
+          onNavigate: _navigateOwner,
+          onLogout: logout,
+          page: _ownerPage(user),
+        ),
+      );
+    }
     return Theme(
       data: _adminThemeData(context),
       child: Scaffold(
