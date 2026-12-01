@@ -28,6 +28,7 @@ class app_user {
   final String? displayName;
   final String? staffScope;
   final bool isReviewer;
+  final bool isSuperAdmin;
 
   const app_user({
     required this.username,
@@ -37,6 +38,7 @@ class app_user {
     this.displayName,
     this.staffScope,
     this.isReviewer = false,
+    this.isSuperAdmin = false,
   });
 
   String get _normalizedRole => role.trim().toLowerCase();
@@ -77,6 +79,7 @@ class app_user {
       'display_name': displayName,
       'staff_scope': staffScope,
       'is_reviewer': isReviewer,
+      'is_super_admin': isSuperAdmin,
     };
   }
 
@@ -93,6 +96,7 @@ class app_user {
           json['display_name']?.toString() ?? json['displayName']?.toString(),
       staffScope:
           json['staff_scope']?.toString() ?? json['staffScope']?.toString(),
+      isSuperAdmin: json['isSuperAdmin'] == true || json['is_super_admin'] == true,
       isReviewer: json['is_reviewer'] == true || json['isReviewer'] == true,
     );
   }
@@ -1223,6 +1227,7 @@ class AppService extends ChangeNotifier {
               verified['staff_scope']?.toString() ??
               _currentUser!.staffScope,
           isReviewer: verified['isReviewer'] == true,
+          isSuperAdmin: verified['isSuperAdmin'] == true,
         );
         await _persistCurrentUser();
       } catch (_) {
@@ -2080,6 +2085,7 @@ class AppService extends ChangeNotifier {
         staffScope: userData['staffScope']?.toString() ??
             userData['staff_scope']?.toString(),
         isReviewer: isReviewer,
+        isSuperAdmin: userData['isSuperAdmin'] == true,
       );
       _accessToken = data['accessToken']?.toString();
       if (_accessToken == null || _accessToken!.isEmpty) {
@@ -2279,6 +2285,7 @@ class AppService extends ChangeNotifier {
         staffScope: userData['staffScope']?.toString() ??
             userData['staff_scope']?.toString(),
         isReviewer: isReviewer,
+        isSuperAdmin: userData['isSuperAdmin'] == true,
       );
       _accessToken = data['accessToken']?.toString();
       if (_accessToken == null || _accessToken!.isEmpty) {

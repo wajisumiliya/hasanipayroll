@@ -61,3 +61,23 @@ not exposed as generic tables. Existing dedicated Neon APIs remain in place.
 
 CI checks the migration against a schema-only local Postgres fixture, including
 cross-employee/branch access denial, and builds the Flutter web client.
+
+
+## Create the first Super Admin
+
+From the Hasani Payroll project root, install backend dependencies and point
+`DATABASE_URL` at the Hasani Payroll Neon database before running these commands:
+
+```powershell
+npm --prefix backend ci
+npm --prefix backend run db:migrate-administration
+if ($LASTEXITCODE -ne 0) { throw 'Administration migration failed.' }
+npm --prefix backend run admin:create-superadmin
+```
+
+The last command prompts for the username, email, and password. Use a unique
+login and a password of at least 16 characters and at most 72 bytes. Sign in
+through the regular login screen to open the Super Admin dashboard. The account
+retains the existing administrator permissions for payroll operations. Keep the
+password in your password manager. The employee IC recovery flow is disabled for
+this account.

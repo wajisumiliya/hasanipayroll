@@ -17,6 +17,7 @@ import 'admin_dashboard.dart';
 import 'branch_dashboard.dart';
 import 'employee_portal.dart';
 import 'request_admin_dashboard.dart';
+import 'super_admin_dashboard.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.showThemePreview = true});
@@ -696,8 +697,15 @@ class _LoginScreenState extends State<LoginScreen>
   // PORTAL ROUTING
   // ============================================================
 
-  void _openCorrectPortal(dynamic user) {
+  void _openCorrectPortal(app_user user) {
     if (!mounted) return;
+
+    if (user.isSuperAdmin) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const SuperAdminDashboard()),
+      );
+      return;
+    }
 
     if (user.isAdmin) {
       Navigator.of(context).pushReplacement(
