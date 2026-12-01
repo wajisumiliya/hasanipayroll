@@ -52,12 +52,16 @@ export async function provisionEmployeeAccount(pool, { employeeId, email, isActi
   } finally {client.release();}
 }
 
-export async function saveAccountPassword(pool, username, passwordHash, { firstLoginOnly=false }={}) {
+export async function saveAccountPassword(pool, username, passwordHash, {
+  firstLoginOnly = false,
+  sessionVersion = null,
+} = {}) {
   const result=await pool.query(`UPDATE public.app_user SET "passwordHash"=$1,
     must_change_password=FALSE,first_login=FALSE,password_changed_at=NOW(),updated_at=NOW(),
     "otpHash"=NULL,"otpExpiresAt"=NULL,"otpAttempts"=0,"otpLastSentAt"=NULL,"otpVerifiedAt"=NULL
-    WHERE username=$2 AND (NOT $3::boolean OR must_change_password=TRUE)
-    RETURNING *`,[passwordHash,username,firstLoginOnly]);
+    WHERE username=$2 AND (NOT $3::boolean OR (must_change_password=TRUE AND is_active=TRUE))
+      AND ($4::integer IS NULL OR $4=COALESCE((to_jsonb(app_user)->>'admin_session_version')::integer, 0))
+    RETURNING *`,[passwordHash,username,firstLoginOnly,sessionVersion]);
   return normalizeAccount(result.rows[0]);
 }
 

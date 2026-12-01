@@ -81,3 +81,12 @@ through the regular login screen to open the Super Admin dashboard. The account
 retains the existing administrator permissions for payroll operations. Keep the
 password in your password manager. The employee IC recovery flow is disabled for
 this account.
+
+
+## Admin User Management
+
+For an existing installation, rerun `npm --prefix backend run db:migrate-administration`
+against the Hasani Payroll database before opening **Admin User Management** from
+the Super Admin sidebar. The existing Super Admin account is retained.
+Administrators created here must replace their temporary passwords at first sign-in.
+The built-in administrator and its legacy sign-in aliases are managed separately.

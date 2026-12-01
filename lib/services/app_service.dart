@@ -2016,7 +2016,7 @@ class AppService extends ChangeNotifier {
       final role =
           userData['role']?.toString().trim().toLowerCase() ?? 'employee';
 
-      if (role == 'employee' && firstLogin) {
+      if (firstLogin && (role == 'employee' || data['requiresPasswordChange'] == true)) {
         _firstLoginOtpState = FirstLoginOtpState(
           employeeId: employeeId,
           email: email,
@@ -2247,7 +2247,9 @@ class AppService extends ChangeNotifier {
           ? Map<String, dynamic>.from(data['user'])
           : <String, dynamic>{};
 
-      final employeeId = userData['employeeId']?.toString() ?? state.employeeId;
+      final role = userData['role']?.toString() ?? 'employee';
+      final employeeId = userData['employeeId']?.toString() ??
+          (role == 'employee' ? state.employeeId : null);
       final isReviewer = userData['isReviewer'] == true;
 
       final employee = userData['employee'] is Map
@@ -2257,9 +2259,9 @@ class AppService extends ChangeNotifier {
       String? branchId =
           employee['branchId']?.toString() ?? employee['branch_id']?.toString();
 
-      String? displayName = employee['name']?.toString();
+      String? displayName = employee['name']?.toString() ?? userData['displayName']?.toString();
 
-      if (!isReviewer) {
+      if (!isReviewer && employeeId != null) {
         try {
           if (!_employeesLoaded) {
             await loadEmployeesFromSupabase();
@@ -2277,8 +2279,8 @@ class AppService extends ChangeNotifier {
       _currentUser = app_user(
         username: userData['username']?.toString() ??
             userData['email']?.toString() ??
-            employeeId,
-        role: userData['role']?.toString() ?? 'employee',
+            state.username,
+        role: role,
         branchId: branchId,
         employeeId: employeeId,
         displayName: displayName ?? userData['email']?.toString(),

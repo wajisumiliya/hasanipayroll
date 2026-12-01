@@ -60,6 +60,7 @@ import '../widgets/employee_profile_details.dart';
 import '../widgets/app_reload_button.dart';
 import '../widgets/premium_portal_sidebar.dart';
 import '../widgets/super_admin_workspace.dart';
+import 'admin_user_management.dart';
 import '../widgets/modern_admin_overview.dart';
 import '../widgets/admin_analytics.dart';
 import '../dashboard_brand_logos.dart';
@@ -890,6 +891,7 @@ class _AdminDashboardState extends State<AdminDashboard>
         onNavigate: _navigateOwner,
       );
     }
+    if (selectedPage == 24) return const AdminUserManagement();
     if (selectedPage == 23) {
       return ListView(
         padding: const EdgeInsets.all(24),

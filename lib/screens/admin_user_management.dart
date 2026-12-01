@@ -1,0 +1,212 @@
+import 'package:flutter/material.dart';
+
+import '../services/neon_api.dart';
+
+class AdminUserManagement extends StatefulWidget {
+  const AdminUserManagement({super.key});
+
+  @override
+  State<AdminUserManagement> createState() => _AdminUserManagementState();
+}
+
+class _AdminUserManagementState extends State<AdminUserManagement> {
+  static const _endpoint = '/api/administration/admins';
+  late var _accounts = _load();
+  bool _saving = false;
+
+  Future<List<Map<String, dynamic>>> _load() async {
+    final response = await NeonApi.jsonRequest(_endpoint, method: 'GET');
+    return (response['admins'] as List).cast<Map<String, dynamic>>();
+  }
+
+  void _reload() => setState(() => _accounts = _load());
+
+  Future<void> _save(String path, String method, [Map<String, dynamic>? body]) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await NeonApi.jsonRequest(path, method: method, body: body);
+      if (mounted) _reload();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _edit([Map<String, dynamic>? account]) async {
+    final values = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => _AdminEditor(account: account),
+    );
+    if (values == null || !mounted) return;
+    if (account == null) {
+      await _save(_endpoint, 'POST', values);
+    } else {
+      await _save('$_endpoint/${Uri.encodeComponent(account['username'] as String)}', 'PATCH', values);
+    }
+  }
+
+  Future<void> _revoke(String username) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Revoke active sessions for $username?'),
+        content: const Text('This administrator will need to sign in again.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Revoke sessions')),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _save('$_endpoint/${Uri.encodeComponent(username)}/revoke', 'POST');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Map<String, dynamic>>>(
+    future: _accounts,
+    builder: (context, snapshot) => ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(onPressed: _saving ? null : _reload,
+              icon: const Icon(Icons.refresh), label: const Text('Refresh')),
+            FilledButton.icon(onPressed: _saving ? null : () => _edit(),
+              icon: const Icon(Icons.add), label: const Text('Add')),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_saving || snapshot.connectionState != ConnectionState.done)
+          const LinearProgressIndicator(),
+        if (snapshot.hasError)
+          Card(child: ListTile(
+            leading: const Icon(Icons.error_outline),
+            title: const Text('Could not load administrators'),
+            subtitle: Text('${snapshot.error}'),
+          )),
+        if (snapshot.data?.isEmpty == true)
+          const Card(child: ListTile(
+            leading: Icon(Icons.inbox_outlined),
+            title: Text('No administrators to display'),
+          )),
+        for (final account in snapshot.data ?? <Map<String, dynamic>>[])
+          Card(child: ListTile(
+            leading: const Icon(Icons.manage_accounts_outlined),
+            title: Text("${account['display_name']} (${account['username']})"),
+            subtitle: Text("${account['is_active'] == true ? 'Active' : 'Inactive'} · Last sign-in ${account['last_login'] ?? 'not recorded'}"),
+            onTap: _saving ? null : () => _edit(account),
+            trailing: PopupMenuButton<String>(
+              enabled: !_saving,
+              onSelected: (_) => _revoke(account['username'] as String),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'revoke', child: Text('Revoke sessions')),
+              ],
+            ),
+          )),
+      ],
+    ),
+  );
+}
+
+class _AdminEditor extends StatefulWidget {
+  const _AdminEditor({required this.account});
+
+  final Map<String, dynamic>? account;
+
+  @override
+  State<_AdminEditor> createState() => _AdminEditorState();
+}
+
+class _AdminEditorState extends State<_AdminEditor> {
+  final _form = GlobalKey<FormState>();
+  late final _username = TextEditingController(text: widget.account?['username']?.toString());
+  late final _name = TextEditingController(text: widget.account?['display_name']?.toString());
+  late final _email = TextEditingController(text: widget.account?['email']?.toString());
+  final _password = TextEditingController();
+  late bool _active = widget.account?['is_active'] != false;
+
+  @override
+  void dispose() {
+    _username.dispose();
+    _name.dispose();
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_form.currentState!.validate()) return;
+    Navigator.pop(context, {
+      'username': _username.text.trim(),
+      'display_name': _name.text.trim(),
+      'email': _email.text.trim(),
+      'password': _password.text,
+      'is_active': _active,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final creating = widget.account == null;
+    return AlertDialog(
+      title: Text(creating ? 'Create administrator' : 'Edit administrator'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (creating) TextFormField(
+                  controller: _username,
+                  decoration: const InputDecoration(labelText: 'Username'),
+                  validator: (value) => RegExp(r'^[a-zA-Z][a-zA-Z0-9_.-]{3,39}$')
+                    .hasMatch(value?.trim() ?? '') ? null : 'Enter a valid username.',
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _name,
+                  decoration: const InputDecoration(labelText: 'Display name'),
+                  validator: (value) => value?.trim().isNotEmpty == true ? null : 'Enter a display name.',
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(labelText: 'Email'),
+                  validator: (value) => value?.contains('@') == true ? null : 'Enter a valid email.',
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _password,
+                  obscureText: true,
+                  decoration: InputDecoration(labelText: creating
+                    ? 'Temporary password' : 'New temporary password (optional)'),
+                  validator: (value) => (!creating && (value ?? '').isEmpty) ||
+                    (value ?? '').length >= 16 ? null : 'Use at least 16 characters.',
+                ),
+                SwitchListTile(
+                  title: const Text('Active'),
+                  value: _active,
+                  onChanged: (value) => setState(() => _active = value),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: _submit, child: const Text('Save')),
+      ],
+    );
+  }
+}

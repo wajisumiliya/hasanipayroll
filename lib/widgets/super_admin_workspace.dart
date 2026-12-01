@@ -31,6 +31,7 @@ const _sections = <String, List<_Page>>{
     (4, 'Import Attendance', Icons.file_upload_outlined),
   ],
   'People and settings': [
+    (24, 'Admin User Management', Icons.manage_accounts_outlined),
     (1, 'Employees', Icons.groups_outlined),
     (17, 'Branch Passwords', Icons.key_outlined),
     (9, 'Branch Activity Logs', Icons.history),
@@ -274,6 +275,7 @@ class SuperAdminOverview extends StatelessWidget {
             _counts(),
             const SizedBox(height: 16),
             _panel('Manage the system', [
+              _link((24, 'Manage administrators', Icons.manage_accounts_outlined)),
               _link((1, 'Manage employees', Icons.groups_outlined)),
               _link((7, 'Payroll settings', Icons.settings_outlined)),
               _link((17, 'Manage branch passwords', Icons.key_outlined)),

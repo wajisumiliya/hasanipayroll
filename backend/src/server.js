@@ -1,3 +1,4 @@
+import { installAdminManagement } from './admin-management.js';
 import {installEmployeeWelfareApi} from './employee-welfare.js';
 import {installSalaryReportTemporaryApi} from './salary-report-temporary.js';
 import {installSalaryReportAssignmentsApi} from './salary-report-assignments.js';
@@ -470,6 +471,7 @@ function createAccessToken(
         user.employeeId ||
         null,
 
+      adminSessionVersion: user.admin_session_version ?? 0,
       type: "access",
     },
 
@@ -573,6 +575,7 @@ function createFirstLoginPasswordToken(
       sub: String(user.id),
       employeeId: user.employeeId || null,
       type: "first-login-password",
+      adminSessionVersion: user.admin_session_version ?? 0,
       nonce: generateRandomToken(16),
     },
     JWT_SECRET,
@@ -684,7 +687,7 @@ async function authenticate(
     // relying on the legacy Prisma app_user model.
     const user = await findAppUser(String(payload.sub));
 
-    if (!user) {
+    if (!user || (user.admin_session_version ?? 0) !== (payload.adminSessionVersion ?? 0)) {
       return res.status(401).json({
         ok: false,
         message:
@@ -1140,6 +1143,11 @@ app.post(
         });
       }
 
+      if (Object.hasOwn(user, 'admin_last_login') &&
+          String(user.role).toLowerCase() === 'admin') {
+        await pool.query('UPDATE public.app_user SET admin_last_login=now() WHERE username=$1', [user.username]);
+      }
+
       const accessToken =
         createAccessToken(
           user,
@@ -1303,7 +1311,7 @@ app.post(
         username,
       );
 
-      if (user?.isActive === true && user.is_super_admin !== true && recoveryEmployeeId) {
+      if (user?.isActive === true && String(user.role).toLowerCase() !== 'admin' && recoveryEmployeeId) {
         // Employee profile data is stored in the Supabase-style `employees`
         // table. Do not use Prisma's legacy `Employee` model here: it maps to
         // a different table and includes identity columns that do not exist in
@@ -1391,7 +1399,7 @@ app.post(
       const currentVersion = user?.passwordChangedAt
         ? new Date(user.passwordChangedAt).toISOString()
         : null;
-      if (!user || user.isActive !== true || user.is_super_admin === true || payload.passwordVersion !== currentVersion) {
+      if (!user || user.isActive !== true || String(user.role).toLowerCase() === 'admin' || payload.passwordVersion !== currentVersion) {
         return res.status(401).json({
           ok: false,
           message: "The password reset session is invalid or has already been used.",
@@ -3945,6 +3953,7 @@ app.post(
 
       if (
         !user ||
+        (user.admin_session_version ?? 0) !== (session.adminSessionVersion ?? 0) ||
         user.isActive !==
           true
       ) {
@@ -3963,6 +3972,14 @@ app.post(
           ok: false,
           message:
             "Password setup is not required.",
+        });
+      }
+
+      if (String(user.role).toLowerCase() === 'admin' &&
+          (newPassword.length < 16 || Buffer.byteLength(newPassword) > 72)) {
+        return res.status(400).json({
+          ok: false,
+          message: "Administrator passwords must contain at least 16 characters and fit within 72 bytes.",
         });
       }
 
@@ -4015,7 +4032,10 @@ app.post(
           12,
         );
 
-      const updatedUser = await saveAccountPassword(pool, user.username, passwordHash, {firstLoginOnly:true});
+      const updatedUser = await saveAccountPassword(pool, user.username, passwordHash, {
+        firstLoginOnly: true,
+        sessionVersion: session.adminSessionVersion ?? 0,
+      });
       if (!updatedUser) {
         return res.status(403).json({ok:false,message:'Password setup session has already been used.'});
       }
@@ -4336,6 +4356,8 @@ installSalaryReportApi(app, { pool, authenticate });
 installEmployeeWelfareApi(app, { pool, authenticate });
 installSalaryReportAssignmentsApi(app, { pool, authenticate });
 installSalaryReportTemporaryApi(app, { pool, authenticate });
+
+installAdminManagement(app, { pool, authenticate });
 
 app.get('/api/admin/users', authenticate, requireAdmin, async (req,res) => {
   try {
