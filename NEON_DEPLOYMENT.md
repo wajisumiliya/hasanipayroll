@@ -90,3 +90,17 @@ against the Hasani Payroll database before opening **Admin User Management** fro
 the Super Admin sidebar. The existing Super Admin account is retained.
 Administrators created here must replace their temporary passwords at first sign-in.
 The built-in administrator and its legacy sign-in aliases are managed separately.
+
+
+Use **Operational access** to choose Branch Management, Attendance Review, and
+Payroll Review for an administrator. Restricting operations routes the account
+to its assigned tools. Branch Management edits assigned branch details.
+Attendance and payroll reviews show records for the selected month.
+Branch-restricted payroll review requires a recorded payroll branch.
+Payroll created for the current or a future month records its assigned branch
+when possible. Older payroll with no recorded branch is visible in all-branch review.
+
+Use **Configuration permissions** to delegate Login and access settings or
+Payroll controls. These settings apply across the company, including when the
+administrator's operational access is restricted by branch. Changes to an
+administrator's access take effect at the next sign-in.

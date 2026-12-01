@@ -13,6 +13,7 @@ const _sections = <String, List<_Page>>{
   'Workspace': [(0, 'System Dashboard', Icons.dashboard_outlined)],
   'Payroll': [
     (2, 'Payroll', Icons.payments_outlined),
+    (29, 'Payroll Review', Icons.verified_outlined),
     (22, 'Generate Payroll', Icons.calculate_outlined),
     (21, 'Edit Payroll', Icons.edit_outlined),
     (20, 'Salary Report', Icons.table_chart_outlined),
@@ -23,6 +24,7 @@ const _sections = <String, List<_Page>>{
   ],
   'Attendance and requests': [
     (3, 'Attendance', Icons.fact_check_outlined),
+    (28, 'Attendance Review', Icons.fact_check_outlined),
     (11, 'Overtime Requests', Icons.more_time_outlined),
     (13, 'Leave Requests', Icons.event_available_outlined),
     (10, 'Employee Requests', Icons.approval_outlined),
@@ -32,6 +34,9 @@ const _sections = <String, List<_Page>>{
   ],
   'People and settings': [
     (24, 'Admin User Management', Icons.manage_accounts_outlined),
+    (27, 'Branch Management', Icons.business_outlined),
+    (25, 'Login and Access Control', Icons.lock_outline),
+    (26, 'Payroll Controls', Icons.tune_outlined),
     (1, 'Employees', Icons.groups_outlined),
     (17, 'Branch Passwords', Icons.key_outlined),
     (9, 'Branch Activity Logs', Icons.history),

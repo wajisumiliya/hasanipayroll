@@ -61,6 +61,7 @@ import '../widgets/app_reload_button.dart';
 import '../widgets/premium_portal_sidebar.dart';
 import '../widgets/super_admin_workspace.dart';
 import 'admin_user_management.dart';
+import 'scoped_administration.dart';
 import '../widgets/modern_admin_overview.dart';
 import '../widgets/admin_analytics.dart';
 import '../dashboard_brand_logos.dart';
@@ -892,6 +893,11 @@ class _AdminDashboardState extends State<AdminDashboard>
       );
     }
     if (selectedPage == 24) return const AdminUserManagement();
+    if (selectedPage == 25) return const DelegatedSettings(group: 'access_settings');
+    if (selectedPage == 26) return const DelegatedSettings(group: 'payroll_controls');
+    if (selectedPage == 27) return const AdministrationRecords(resource: 'branches');
+    if (selectedPage == 28) return const AdministrationRecords(resource: 'attendance-review');
+    if (selectedPage == 29) return const AdministrationRecords(resource: 'payroll-review');
     if (selectedPage == 23) {
       return ListView(
         padding: const EdgeInsets.all(24),

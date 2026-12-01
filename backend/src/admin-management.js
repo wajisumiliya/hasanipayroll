@@ -1,8 +1,9 @@
+import { operations, delegations } from './admin-permissions.js';
 import bcrypt from 'bcryptjs';
 
 const route = '/api/administration/admins';
 const reserved = ['admin', 'adminloc', 'adminfrn', 'hbreq', 'account', 'account@attendance.local'];
-const fields = 'username, display_name, email, is_active, admin_last_login AS last_login';
+const fields = 'username, display_name, email, is_active, admin_last_login AS last_login, admin_scope AS operational_scope, admin_delegations AS delegations';
 const manageable = "lower(role) = 'admin' AND NOT is_super_admin AND employee_id IS NULL AND lower(trim(username)) <> ALL($1::text[])";
 
 function invalid(message, status = 400) {
@@ -95,6 +96,39 @@ export function installAdminManagement(app, { pool, authenticate }) {
     );
     if (!result.rowCount) throw invalid('The account is protected, missing, or the email is already registered.', 409);
     return { admin: result.rows[0] };
+  }));
+
+  app.patch(route + '/:username/scope', authenticate, requireOwner, respond(async ({ params, body }) => {
+    const scope = body?.scope;
+    if (scope !== null &&
+        (!scope || !Array.isArray(scope.permissions) || !scope.permissions.length ||
+         scope.permissions.some(permission => !operations.includes(permission)) ||
+         !(scope.branch_ids === null || (Array.isArray(scope.branch_ids) &&
+           scope.branch_ids.length && scope.branch_ids.every(id => typeof id === 'string' && id.length <= 120))))) {
+      throw invalid('Select at least one operation and choose the branches it applies to.');
+    }
+    if (scope?.branch_ids) {
+      const ids = [...new Set(scope.branch_ids)];
+      const matched = await pool.query('SELECT id FROM public.branches WHERE id=ANY($1::text[])', [ids]);
+      if (matched.rowCount !== ids.length) throw invalid('One or more branches no longer exist.');
+    }
+    const result = await pool.query(
+      `UPDATE public.app_user SET admin_scope=$3::jsonb,admin_session_version=admin_session_version+1
+       WHERE ${manageable} AND username=$2`, [reserved, params.username, scope === null ? null : JSON.stringify(scope)],
+    );
+    if (!result.rowCount) throw invalid('Administrator account not found.', 404);
+  }));
+
+  app.patch(route + '/:username/delegations', authenticate, requireOwner, respond(async ({ params, body }) => {
+    const values = body?.delegations;
+    if (!Array.isArray(values) || values.some(value => !delegations.includes(value))) {
+      throw invalid('Choose valid configuration permissions.');
+    }
+    const result = await pool.query(
+      `UPDATE public.app_user SET admin_delegations=$3::text[],admin_session_version=admin_session_version+1
+       WHERE ${manageable} AND username=$2`, [reserved, params.username, [...new Set(values)]],
+    );
+    if (!result.rowCount) throw invalid('Administrator account not found.', 404);
   }));
 
   app.post(route + '/:username/revoke', authenticate, requireOwner, respond(async ({ params }) => {

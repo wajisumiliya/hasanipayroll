@@ -1,3 +1,4 @@
+import { allowsScopedRequest, installAdminPermissions, isScopedAdmin, loginAllowed } from './admin-permissions.js';
 import { installAdminManagement } from './admin-management.js';
 import {installEmployeeWelfareApi} from './employee-welfare.js';
 import {installSalaryReportTemporaryApi} from './salary-report-temporary.js';
@@ -494,7 +495,7 @@ function createDataApiAccessToken(
   user,
   staffScope = null,
 ) {
-  if (!dataApiJwtPrivateKey) return null;
+  if (isScopedAdmin(user) || !dataApiJwtPrivateKey) return null;
 
   const login = String(user.username || user.email || "").trim().toUpperCase();
   const baseLogin = login.endsWith("FRN") ? login.slice(0, -3) : login;
@@ -716,6 +717,9 @@ async function authenticate(
 
     req.auth = payload;
 
+    if (isScopedAdmin(user) && !allowsScopedRequest(req.method, req.path)) {
+      return res.status(403).json({ ok: false, message: "This operation is outside your access." });
+    }
     next();
   } catch {
     return res.status(401).json({
@@ -884,6 +888,8 @@ async function publicAppUser(
     employee,
     isAdmin: role === "admin",
     isSuperAdmin: role === "admin" && staffScope == null && user.is_super_admin === true,
+    adminScoped: staffScope == null && isScopedAdmin(user),
+    adminDelegations: role === "admin" && staffScope == null ? (user.admin_delegations ?? []) : [],
     isBranch: role === "branch",
     isEmployee: role === "employee",
     isReviewer: reviewer,
@@ -1101,6 +1107,10 @@ app.post(
           message:
             "Invalid username or password.",
         });
+      }
+
+      if (!await loginAllowed(pool, String(user.role).toLowerCase())) {
+        return res.status(403).json({ ok: false, message: "Sign-in is disabled for this account type." });
       }
 
       const safeUser =
@@ -4032,6 +4042,10 @@ app.post(
           12,
         );
 
+      if (!await loginAllowed(pool, String(user.role).toLowerCase())) {
+        return res.status(403).json({ ok: false, message: "Sign-in is disabled for this account type." });
+      }
+
       const updatedUser = await saveAccountPassword(pool, user.username, passwordHash, {
         firstLoginOnly: true,
         sessionVersion: session.adminSessionVersion ?? 0,
@@ -4358,6 +4372,7 @@ installSalaryReportAssignmentsApi(app, { pool, authenticate });
 installSalaryReportTemporaryApi(app, { pool, authenticate });
 
 installAdminManagement(app, { pool, authenticate });
+installAdminPermissions(app, { pool, authenticate });
 
 app.get('/api/admin/users', authenticate, requireAdmin, async (req,res) => {
   try {

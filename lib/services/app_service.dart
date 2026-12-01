@@ -29,6 +29,8 @@ class app_user {
   final String? staffScope;
   final bool isReviewer;
   final bool isSuperAdmin;
+  final bool adminScoped;
+  final List<String> adminDelegations;
 
   const app_user({
     required this.username,
@@ -39,6 +41,8 @@ class app_user {
     this.staffScope,
     this.isReviewer = false,
     this.isSuperAdmin = false,
+    this.adminScoped = false,
+    this.adminDelegations = const [],
   });
 
   String get _normalizedRole => role.trim().toLowerCase();
@@ -80,8 +84,13 @@ class app_user {
       'staff_scope': staffScope,
       'is_reviewer': isReviewer,
       'is_super_admin': isSuperAdmin,
+      'adminScoped': adminScoped,
+      'adminDelegations': adminDelegations,
     };
   }
+
+  static List<String> readAdminDelegations(Object? value) =>
+      value is List ? value.whereType<String>().toList() : const [];
 
   factory app_user.fromJson(
     Map<String, dynamic> json,
@@ -97,6 +106,8 @@ class app_user {
       staffScope:
           json['staff_scope']?.toString() ?? json['staffScope']?.toString(),
       isSuperAdmin: json['isSuperAdmin'] == true || json['is_super_admin'] == true,
+      adminScoped: json['adminScoped'] == true,
+      adminDelegations: app_user.readAdminDelegations(json['adminDelegations']),
       isReviewer: json['is_reviewer'] == true || json['isReviewer'] == true,
     );
   }
@@ -1228,6 +1239,8 @@ class AppService extends ChangeNotifier {
               _currentUser!.staffScope,
           isReviewer: verified['isReviewer'] == true,
           isSuperAdmin: verified['isSuperAdmin'] == true,
+          adminScoped: verified['adminScoped'] == true,
+          adminDelegations: app_user.readAdminDelegations(verified['adminDelegations']),
         );
         await _persistCurrentUser();
       } catch (_) {
@@ -2086,6 +2099,8 @@ class AppService extends ChangeNotifier {
             userData['staff_scope']?.toString(),
         isReviewer: isReviewer,
         isSuperAdmin: userData['isSuperAdmin'] == true,
+        adminScoped: userData['adminScoped'] == true,
+        adminDelegations: app_user.readAdminDelegations(userData['adminDelegations']),
       );
       _accessToken = data['accessToken']?.toString();
       if (_accessToken == null || _accessToken!.isEmpty) {
@@ -2288,6 +2303,8 @@ class AppService extends ChangeNotifier {
             userData['staff_scope']?.toString(),
         isReviewer: isReviewer,
         isSuperAdmin: userData['isSuperAdmin'] == true,
+        adminScoped: userData['adminScoped'] == true,
+        adminDelegations: app_user.readAdminDelegations(userData['adminDelegations']),
       );
       _accessToken = data['accessToken']?.toString();
       if (_accessToken == null || _accessToken!.isEmpty) {

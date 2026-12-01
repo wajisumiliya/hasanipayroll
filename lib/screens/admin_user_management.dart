@@ -66,6 +66,123 @@ class _AdminUserManagementState extends State<AdminUserManagement> {
     }
   }
 
+  Future<void> _scope(Map<String, dynamic> account) async {
+    final username = account['username'] as String;
+    try {
+      final result = await NeonApi.jsonRequest('/api/administration/branches', method: 'GET');
+      if (!mounted) return;
+      final branches = (result['branches'] as List).cast<Map<String, dynamic>>();
+      final original = account['operational_scope'] as Map?;
+      var restricted = original != null;
+      var allBranches = original?['branch_ids'] == null;
+      final selected = {...(original?['branch_ids'] as List? ?? []).whereType<String>()};
+      final permissions = {...(original?['permissions'] as List? ?? []).whereType<String>()};
+      const options = {
+        'branch_management': 'Branch Management',
+        'attendance_review': 'Attendance Review',
+        'payroll_review': 'Payroll Review',
+      };
+      final saved = await showDialog<bool>(
+        context: context,
+        builder: (context) => StatefulBuilder(builder: (context, update) => AlertDialog(
+          title: Text('Operational access for $username'),
+          content: SizedBox(width: 450, child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              SwitchListTile(
+                title: const Text('Restrict operational access'),
+                subtitle: const Text('Restrict this administrator to the selected tools and branches.'),
+                value: restricted, onChanged: (value) => update(() => restricted = value),
+              ),
+              if (restricted) ...[
+                for (final option in options.entries)
+                  CheckboxListTile(
+                    title: Text(option.value), value: permissions.contains(option.key),
+                    onChanged: (value) => update(() {
+                      if (value == true) {
+                        permissions.add(option.key);
+                      } else {
+                        permissions.remove(option.key);
+                      }
+                    }),
+                  ),
+                SwitchListTile(
+                  title: const Text('Allow all branches'), value: allBranches,
+                  onChanged: (value) => update(() => allBranches = value),
+                ),
+                if (!allBranches)
+                  for (final branch in branches)
+                    CheckboxListTile(
+                      title: Text('${branch['name']} · ${branch['id']}'),
+                      value: selected.contains(branch['id']),
+                      onChanged: (value) => update(() {
+                        final id = branch['id'] as String;
+                        if (value == true) {
+                          selected.add(id);
+                        } else {
+                          selected.remove(id);
+                        }
+                      }),
+                    ),
+              ],
+            ]),
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: restricted && (permissions.isEmpty || (!allBranches && selected.isEmpty))
+                ? null : () => Navigator.pop(context, true),
+              child: const Text('Save'),
+            ),
+          ],
+        )),
+      );
+      if (saved == true && mounted) {
+        await _save('$_endpoint/${Uri.encodeComponent(username)}/scope', 'PATCH', {
+          'scope': restricted ? {
+            'permissions': permissions.toList(),
+            'branch_ids': allBranches ? null : selected.toList(),
+          } : null,
+        });
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
+  Future<void> _delegations(Map<String, dynamic> account) async {
+    final username = account['username'] as String;
+    final selected = {...(account['delegations'] as List? ?? []).whereType<String>()};
+    const options = {'access_settings': 'Login and access settings', 'payroll_controls': 'Payroll controls'};
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(builder: (context, update) => AlertDialog(
+        title: Text('Configuration permissions for $username'),
+        content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final option in options.entries)
+            SwitchListTile(
+              title: Text(option.value), value: selected.contains(option.key),
+              onChanged: (value) => update(() {
+                if (value) {
+                  selected.add(option.key);
+                } else {
+                  selected.remove(option.key);
+                }
+              }),
+            ),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
+        ],
+      )),
+    );
+    if (saved == true && mounted) {
+      await _save('$_endpoint/${Uri.encodeComponent(username)}/delegations', 'PATCH', {
+        'delegations': selected.toList(),
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder<List<Map<String, dynamic>>>(
     future: _accounts,
@@ -104,8 +221,18 @@ class _AdminUserManagementState extends State<AdminUserManagement> {
             onTap: _saving ? null : () => _edit(account),
             trailing: PopupMenuButton<String>(
               enabled: !_saving,
-              onSelected: (_) => _revoke(account['username'] as String),
+              onSelected: (option) {
+                if (option == 'scope') {
+                  _scope(account);
+                } else if (option == 'delegations') {
+                  _delegations(account);
+                } else {
+                  _revoke(account['username'] as String);
+                }
+              },
               itemBuilder: (_) => const [
+                PopupMenuItem(value: 'scope', child: Text('Operational access')),
+                PopupMenuItem(value: 'delegations', child: Text('Configuration permissions')),
                 PopupMenuItem(value: 'revoke', child: Text('Revoke sessions')),
               ],
             ),
