@@ -8,6 +8,7 @@ import 'screens/branch_dashboard.dart';
 import 'screens/employee_portal.dart';
 import 'screens/login_screen.dart';
 import 'screens/request_admin_dashboard.dart';
+import 'screens/super_admin_dashboard.dart';
 import 'screens/supabase_service.dart';
 import 'services/app_service.dart';
 import 'services/notification_service.dart';
@@ -37,6 +38,7 @@ class HasaniPayrollApp extends StatelessWidget {
 
   Widget _homePage() {
     final user = AppService.instance.currentUser;
+    if (user?.isSuperAdmin == true) return const SuperAdminDashboard();
     if (user?.isAdmin == true && user?.staffScope == 'requests') {
       return const RequestAdminDashboard();
     }

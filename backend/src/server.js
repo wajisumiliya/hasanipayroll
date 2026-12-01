@@ -880,6 +880,7 @@ async function publicAppUser(
     mustChangePassword: user.mustChangePassword === true || user.must_change_password === true,
     employee,
     isAdmin: role === "admin",
+    isSuperAdmin: role === "admin" && staffScope == null && user.is_super_admin === true,
     isBranch: role === "branch",
     isEmployee: role === "employee",
     isReviewer: reviewer,
@@ -1201,6 +1202,14 @@ app.post(
       const currentPassword = String(req.body?.currentPassword ?? "");
       const newPassword = String(req.body?.newPassword ?? "");
 
+      if (req.user.is_super_admin === true &&
+          (newPassword.length < 16 || Buffer.byteLength(newPassword) > 72)) {
+        return res.status(400).json({
+          ok: false,
+          message: "Super Admin passwords must contain at least 16 characters and fit within 72 bytes.",
+        });
+      }
+
       if (newPassword.length < 8 || newPassword.length > 128) {
         return res.status(400).json({
           ok: false,
@@ -1294,7 +1303,7 @@ app.post(
         username,
       );
 
-      if (user?.isActive === true && recoveryEmployeeId) {
+      if (user?.isActive === true && user.is_super_admin !== true && recoveryEmployeeId) {
         // Employee profile data is stored in the Supabase-style `employees`
         // table. Do not use Prisma's legacy `Employee` model here: it maps to
         // a different table and includes identity columns that do not exist in
@@ -1382,7 +1391,7 @@ app.post(
       const currentVersion = user?.passwordChangedAt
         ? new Date(user.passwordChangedAt).toISOString()
         : null;
-      if (!user || user.isActive !== true || payload.passwordVersion !== currentVersion) {
+      if (!user || user.isActive !== true || user.is_super_admin === true || payload.passwordVersion !== currentVersion) {
         return res.status(401).json({
           ok: false,
           message: "The password reset session is invalid or has already been used.",
