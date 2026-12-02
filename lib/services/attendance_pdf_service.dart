@@ -200,9 +200,40 @@ class AttendancePdfService {
     final breakTotal = days.fold<int>(0, (sum, day) => sum + day.breakMinutes);
     final netTotal = days.fold<int>(0, (sum, day) => sum + day.netMinutes);
     final otTotal = days.fold<int>(0, (sum, day) => sum + day.overtimeMinutes);
-    // Attendance approval controls this printout. A saved payroll amount may
-    // predate an Admin override and must not imply approved OT when hours are 0.
-    final approvedOtAmount = otTotal > 0 ? sheet.approvedOtAmount : 0.0;
+    final recorded = <int>{};
+    final offTaken = <int>{};
+    final workedOff = <int>{};
+    final lastDay = DateTime.utc(sheet.month.year, sheet.month.month + 1, 0);
+    final malaysiaNow = DateTime.now().toUtc().add(const Duration(hours: 8));
+    if (isForeignEmployee && PayrollCalculationService.isEmployeeOvertimeEligible(sheet.employeeId)) {
+      for (final day in days) {
+        if (day.day < 1 || day.day > lastDay.day) continue;
+        final status = day.status.trim().toUpperCase();
+        final worked = day.workMinutes > day.breakMinutes;
+        if (PayrollCalculationService.countsForForeignRestDayMonth(
+          status: status,
+          worked: worked,
+          isUnpaid: day.countsAsUnpaid,
+          isPublicHoliday: const {'PH', 'PH-OFF', 'PH-SPL', 'PH-GANTI', 'PH-GUNTI'}.contains(status),
+        )) recorded.add(day.day);
+        if (status == 'OFF') (worked ? workedOff : offTaken).add(day.day);
+      }
+    }
+    final restDays = PayrollCalculationService.foreignRestDayOtDays(
+      offDaysTaken: offTaken.difference(workedOff).length,
+      workedOffDays: workedOff.length,
+      completeMonth: recorded.length == lastDay.day &&
+          !lastDay.isAfter(DateTime.utc(malaysiaNow.year, malaysiaNow.month, malaysiaNow.day)),
+    );
+    final restDayAmount = PayrollCalculationService.foreignRestDayOtPay(
+      basicSalary: sheet.payrollBasicSalary ?? sheet.basicSalary, payableDays: restDays,
+    );
+    // Saved payroll has one combined OT amount. Without a reliable split,
+    // show that amount separately from the attendance-based off-day estimate.
+    final savedCombinedOt = !estimatedAmounts && restDays > 0 && otTotal > 0
+        ? sheet.approvedOtAmount : null;
+    final approvedOtAmount = otTotal == 0 ? 0.0
+        : savedCombinedOt == null ? sheet.approvedOtAmount : null;
     final lateTotal = days.fold<int>(0, (sum, day) => sum + day.lateMinutes);
     // Arrival lateness and net-work shortfall are different measurements.
     // Never infer a deductible shortage from arrival minutes alone.
@@ -327,13 +358,24 @@ class AttendancePdfService {
                     style: const pw.TextStyle(fontSize: 6),
                   ),
                 ),
+              if (restDays > 0)
+                pw.Padding(
+                  padding: const pw.EdgeInsets.only(top: 5),
+                  child: pw.Text(
+                    'FRN OFF-DAY OT: $restDays day(s) x basic salary / 28 = '
+                    '${restDayAmount > 0 ? "RM ${restDayAmount.toStringAsFixed(2)}" : "Not calculated (basic salary unavailable)"}. '
+                    'Attendance estimate; printing does not change payroll.'
+                    '${savedCombinedOt == null ? "" : " Saved payroll total OT: RM ${savedCombinedOt.toStringAsFixed(2)}."}',
+                    style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold),
+                  ),
+                ),
               if (shortfallTotal == 0 && (lateDeductionAmount ?? 0) > 0)
                 pw.Padding(
                     padding: const pw.EdgeInsets.only(top: 5),
                     child: pw.Text(
                         'Review saved payroll: the late deduction has no matching deductible shortfall in current attendance.',
                         style: const pw.TextStyle(fontSize: 6))),
-              if (otTotal == 0 && (sheet.approvedOtAmount ?? 0) > 0)
+              if (!estimatedAmounts && otTotal == 0 && (sheet.approvedOtAmount ?? 0) > restDayAmount + .049)
                 pw.Padding(
                     padding: const pw.EdgeInsets.only(top: 5),
                     child: pw.Text(

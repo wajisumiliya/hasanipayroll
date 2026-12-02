@@ -56,6 +56,14 @@ class PayrollCalculationService {
     return explicitDays > unused ? explicitDays : unused;
   }
 
+  static bool countsForForeignRestDayMonth({
+    required String status,
+    required bool worked,
+    required bool isUnpaid,
+    required bool isPublicHoliday,
+  }) => worked || isUnpaid || isPublicHoliday ||
+      const {'OFF', 'MC', 'MEDICAL LEAVE', 'PL', 'AL', 'EL'}.contains(status);
+
   static double foreignRestDayOtPay({
     required double basicSalary,
     required int payableDays,

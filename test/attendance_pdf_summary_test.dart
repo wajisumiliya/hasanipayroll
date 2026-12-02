@@ -106,6 +106,37 @@ void main() {
     expect(text, contains('no matching approved OT'));
   });
 
+  test('completed FRN month prints untaken off-day pay without hourly OT', () async {
+    final text = pdfContents(await AttendancePdfService.build(
+      employeeId: 'FRN001',
+      employeeName: 'Test employee',
+      department: '',
+      section: '',
+      branchId: 'PRAI',
+      isForeignEmployee: true,
+      month: DateTime(2025, 11),
+      basicSalary: 2000,
+      approvedOtAmount: 71.40,
+      days: [
+        for (var i = 1; i <= 30; i++)
+          AttendancePrintDay(
+            day: i, status: i == 15 ? 'OFF' : 'Present',
+            workingIn: i == 15 ? '' : '09:00',
+            workingOut: i == 15 ? '' : '21:00',
+            morningIn: '', morningOut: '', afternoonIn: '', afternoonOut: '',
+            eveningIn: '', eveningOut: '',
+            workMinutes: i == 15 ? 0 : 720,
+            breakMinutes: i == 15 ? 0 : 90,
+            netMinutes: i == 15 ? 0 : 630,
+            overtimeMinutes: 0, lateMinutes: 0,
+          ),
+      ],
+    ));
+    expect(text, contains('FRN OFF-DAY OT:'));
+    expect(text, contains('RM 71.40'));
+    expect(text, isNot(contains('no matching approved OT')));
+  });
+
   test('positive approved OT retains its hours and payable amount', () async {
     final text = pdfContents(await AttendancePdfService.build(
       employeeId: 'BPR010',

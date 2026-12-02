@@ -1140,7 +1140,7 @@ class _AttendanceDialogState extends State<AttendanceDialog> {
         if (!estimate.calculated) {
           throw StateError(estimate.message);
         }
-        approvedOtAmount = estimate.overtimeAmount;
+        approvedOtAmount = estimate.hourlyOvertimeAmount;
         lateDeductionAmount = estimate.lateDeduction;
         unpaidDeductionAmount = estimate.unpaidDeduction;
         estimatedAmounts = true;

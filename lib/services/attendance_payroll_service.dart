@@ -668,11 +668,10 @@ class AttendancePayrollService {
           attendanceDate != null &&
           attendanceDate.year == month.year &&
           attendanceDate.month == month.month) {
-        if (worked ||
-            isUnpaid ||
-            isPublicHoliday ||
-            const {'OFF', 'MC', 'MEDICAL LEAVE', 'PL', 'AL', 'EL'}
-                .contains(attendanceStatus)) {
+        if (PayrollCalculationService.countsForForeignRestDayMonth(
+          status: attendanceStatus, worked: worked,
+          isUnpaid: isUnpaid, isPublicHoliday: isPublicHoliday,
+        )) {
           foreignRecordedDates.add(attendanceDate.day);
         }
         if (attendanceStatus == 'OFF') {

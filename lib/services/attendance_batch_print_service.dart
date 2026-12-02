@@ -181,7 +181,7 @@ class AttendanceBatchPrintService {
             },
             rosterRows: rosterRows);
         if (!preview.calculated) throw StateError('$id: ${preview.message}');
-        overtime = preview.overtimeAmount;
+        overtime = preview.hourlyOvertimeAmount;
         lateAmount = preview.lateDeduction;
         unpaid = preview.unpaidDeduction;
       }
