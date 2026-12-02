@@ -2294,7 +2294,8 @@ class AppService extends ChangeNotifier {
       _currentUser = app_user(
         username: userData['username']?.toString() ??
             userData['email']?.toString() ??
-            state.username,
+            state.username ??
+            state.employeeId,
         role: role,
         branchId: branchId,
         employeeId: employeeId,
