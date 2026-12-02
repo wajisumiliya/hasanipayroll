@@ -230,7 +230,9 @@ class AttendancePdfService {
           !lastDay.isAfter(DateTime.utc(malaysiaNow.year, malaysiaNow.month, malaysiaNow.day)),
     );
     final restDayAmount = PayrollCalculationService.foreignRestDayOtPay(
-      basicSalary: sheet.payrollBasicSalary ?? sheet.basicSalary, payableDays: restDays,
+      basicSalary: sheet.payrollBasicSalary ?? sheet.basicSalary,
+      payableDays: restDays,
+      employeeId: sheet.employeeId,
     );
     // Saved payroll has one combined OT amount. Without a reliable split,
     // show that amount separately from the attendance-based off-day estimate.
@@ -366,7 +368,7 @@ class AttendancePdfService {
                 pw.Padding(
                   padding: const pw.EdgeInsets.only(top: 5),
                   child: pw.Text(
-                    '${isForeignEmployee ? "FRN " : ""}OFF-DAY OT: $restDays day(s) x basic salary / 28 = '
+                    '${isForeignEmployee ? "FRN " : ""}OFF-DAY OT: $restDays day(s) x basic salary / ${PayrollCalculationService.offDayOvertimeDivisor(sheet.employeeId)} = '
                     '${restDayAmount > 0 ? "RM ${restDayAmount.toStringAsFixed(2)}" : "Not calculated (basic salary unavailable)"}. '
                     'Attendance estimate; printing does not change payroll.'
                     '${savedCombinedOt == null ? "" : " Saved payroll total OT: RM ${savedCombinedOt.toStringAsFixed(2)}."}',

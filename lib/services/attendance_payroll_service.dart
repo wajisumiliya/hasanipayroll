@@ -782,6 +782,7 @@ class AttendancePayrollService {
     final foreignRestDayOtAmount = PayrollCalculationService.foreignRestDayOtPay(
       basicSalary: basicSalary,
       payableDays: foreignRestDayOtDays,
+      employeeId: employeeId,
     );
     final hourlyOvertimeAmount =
         PayrollCalculationService.roundPayrollAmount(totalOvertimeAmount);
