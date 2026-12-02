@@ -12975,6 +12975,15 @@ class _AdminDashboardState extends State<AdminDashboard>
             (item.socsoEmployee == 0 && item.socsoEmployer == 0))
         .toList()
       ..sort((a, b) => a.employeeName.compareTo(b.employeeName));
+    String overtimeLabel(PayrollGenerationItem item) {
+      final hourly = 'Approved hourly OT ${item.overtimeDuration.toStringAsFixed(2)} hours / '
+          'RM ${item.hourlyOvertimeAmount.toStringAsFixed(2)}';
+      if (item.foreignRestDayOtDays == 0) return hourly;
+      return '$hourly • FRN off-day OT ${item.foreignRestDayOtDays} day(s) / '
+          'RM ${item.foreignRestDayOtAmount.toStringAsFixed(2)} • '
+          'Total OT RM ${item.overtimeAmount.toStringAsFixed(2)}';
+    }
+
     String missingLabel(PayrollGenerationItem item) => [
           if (item.epfEmployee == 0 && item.epfEmployer == 0) 'No EPF',
           if (item.socsoEmployee == 0 && item.socsoEmployer == 0) 'No SOCSO',
@@ -13064,8 +13073,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                             'Perkhidmatan RM ${item.elaunPerkhidmatan.toStringAsFixed(2)} • '
                             'Kerajinan RM ${item.elaunKerajinan.toStringAsFixed(2)} • '
                             'Makanan RM ${item.elaunMakanan.toStringAsFixed(2)} • '
-                            'Approved OT ${item.overtimeDuration.toStringAsFixed(2)} hours / '
-                            'RM ${item.overtimeAmount.toStringAsFixed(2)} • '
+                            '${overtimeLabel(item)} • '
                             'Cuti Umum RM ${item.cutiUmum.toStringAsFixed(2)} • '
                             'Zakat RM ${item.zakat.toStringAsFixed(2)} • '
                             'Advance RM ${item.advance.toStringAsFixed(2)} • '

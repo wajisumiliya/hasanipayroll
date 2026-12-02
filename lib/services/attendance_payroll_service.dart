@@ -776,12 +776,14 @@ class AttendancePayrollService {
             completeMonth: foreignRecordedDates.length == lastDay.day &&
                 !lastDay.isAfter(malaysiaDay))
         : 0;
-    if (foreignRestDayOtDays > 0) {
-      totalOvertimeAmount += (basicSalary / 28.0) * foreignRestDayOtDays;
-    }
-    final overtimeAmount = PayrollCalculationService.roundPayrollAmount(
-      totalOvertimeAmount,
+    final foreignRestDayOtAmount = PayrollCalculationService.foreignRestDayOtPay(
+      basicSalary: basicSalary,
+      payableDays: foreignRestDayOtDays,
     );
+    final hourlyOvertimeAmount =
+        PayrollCalculationService.roundPayrollAmount(totalOvertimeAmount);
+    final overtimeAmount =
+        PayrollCalculationService.roundPayrollAmount(hourlyOvertimeAmount + foreignRestDayOtAmount);
 
     cutiUmum = PayrollCalculationService.roundPayrollAmount(cutiUmum);
 
@@ -968,6 +970,7 @@ class AttendancePayrollService {
                   'Foreign worked OFF days: $foreignWorkedOffDays. '
                   'Foreign OFF days taken: ${foreignTakenOffDates.length}. '
                   'Foreign rest-day OT paid days: $foreignRestDayOtDays. '
+                  'Foreign rest-day OT amount: ${foreignRestDayOtAmount.toStringAsFixed(2)}. '
                   'OT amount: ${overtimeAmount.toStringAsFixed(2)}. '
                   'Public holidays worked: $publicHolidayWorkedDays. '
                   'Public holiday off days: $publicHolidayOffDays. '
@@ -1007,6 +1010,8 @@ class AttendancePayrollService {
             elaunMakanan: elaunMakanan,
             overtimeDuration: totalOvertimeHours,
             overtimeAmount: overtimeAmount,
+            foreignRestDayOtDays: foreignRestDayOtDays,
+            foreignRestDayOtAmount: foreignRestDayOtAmount,
             cutiUmum: cutiUmum,
             lateDeduction: totalLateDeduction,
             unpaidDeduction: unpaidDeduction,
@@ -1066,6 +1071,8 @@ class AttendancePayrollService {
       elaunMakanan: elaunMakanan,
       overtimeDuration: totalOvertimeHours,
       overtimeAmount: overtimeAmount,
+      foreignRestDayOtDays: foreignRestDayOtDays,
+      foreignRestDayOtAmount: foreignRestDayOtAmount,
       cutiUmum: cutiUmum,
       lateDeduction: totalLateDeduction,
       unpaidDeduction: unpaidDeduction,
@@ -2291,6 +2298,10 @@ class PayrollGenerationItem {
   final double elaunMakanan;
   final double overtimeDuration;
   final double overtimeAmount;
+  final int foreignRestDayOtDays;
+  final double foreignRestDayOtAmount;
+
+  double get hourlyOvertimeAmount => overtimeAmount - foreignRestDayOtAmount;
   // Compatibility fields: the automatic local unused-OFF bonus was removed.
   final double restDayBonusAmount;
   final int restDayBonusMinutes;
@@ -2329,6 +2340,8 @@ class PayrollGenerationItem {
     this.elaunMakanan = 0.0,
     this.overtimeDuration = 0.0,
     this.overtimeAmount = 0.0,
+    this.foreignRestDayOtDays = 0,
+    this.foreignRestDayOtAmount = 0.0,
     this.restDayBonusAmount = 0.0,
     this.restDayBonusMinutes = 0,
     this.cutiUmum = 0.0,

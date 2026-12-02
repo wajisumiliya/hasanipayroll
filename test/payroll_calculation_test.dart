@@ -12,6 +12,12 @@ void main() {
             workedOffDays: worked,
             completeMonth: complete);
     expect(days(1, 0), 1);
+    expect(PayrollCalculationService.foreignRestDayOtPay(
+      basicSalary: 2000, payableDays: days(1, 0),
+    ), 71.40);
+    expect(PayrollCalculationService.foreignRestDayOtPay(
+      basicSalary: 2000, payableDays: days(2, 0),
+    ), 0);
     expect(days(0, 0), 2);
     expect(days(2, 0), 0);
     expect(days(3, 0), 0);

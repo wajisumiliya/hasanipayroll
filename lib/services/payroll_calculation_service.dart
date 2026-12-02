@@ -56,6 +56,14 @@ class PayrollCalculationService {
     return explicitDays > unused ? explicitDays : unused;
   }
 
+  static double foreignRestDayOtPay({
+    required double basicSalary,
+    required int payableDays,
+  }) {
+    if (basicSalary <= 0 || payableDays <= 0) return 0;
+    return roundPayrollAmount(basicSalary / 28 * payableDays);
+  }
+
   /// Daily rate used only for explicit UNPAID attendance days.
   /// FRN: fixed 28-day divisor, daily rate rounded to the nearest ten sen.
   /// Local employees retain the actual calendar-day divisor.
