@@ -13,6 +13,7 @@ import '../services/notification_service.dart';
 import '../services/login_habitat_scene.dart';
 import '../theme/daily_portal_theme.dart';
 import '../widgets/animated_waterfall_scene.dart';
+import '../widgets/hasani_login_ledger.dart';
 import 'admin_dashboard.dart';
 import 'branch_dashboard.dart';
 import 'employee_portal.dart';
@@ -701,54 +702,34 @@ class _LoginScreenState extends State<LoginScreen>
   void _openCorrectPortal(app_user user) {
     if (!mounted) return;
 
+    final Widget portal;
     if (user.isSuperAdmin) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(builder: (_) => const SuperAdminDashboard()),
-      );
+      portal = const SuperAdminDashboard();
+    } else if (user.adminScoped || user.adminDelegations.isNotEmpty) {
+      portal = ScopedAdministration(user: user);
+    } else if (user.isAdmin) {
+      portal = user.staffScope == 'requests'
+          ? const RequestAdminDashboard()
+          : const AdminDashboard();
+    } else if (user.isBranch) {
+      portal = const BranchPortal();
+    } else if (user.isEmployee) {
+      portal = const EmployeePortal();
+    } else {
+      setState(() {
+        loading = false;
+        errorMessage = 'Your account does not have a valid portal role.';
+      });
       return;
     }
 
-    if (user.adminScoped || user.adminDelegations.isNotEmpty) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(builder: (_) => ScopedAdministration(user: user)),
-      );
-      return;
-    }
-
-    if (user.isAdmin) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => user.staffScope == 'requests'
-              ? const RequestAdminDashboard()
-              : const AdminDashboard(),
-        ),
-      );
-      return;
-    }
-
-    if (user.isBranch) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => const BranchPortal(),
-        ),
-      );
-      return;
-    }
-
-    if (user.isEmployee) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => const EmployeePortal(),
-        ),
-      );
-      return;
-    }
-
-    setState(() {
-      loading = false;
-
-      errorMessage = 'Your account does not have a valid portal role.';
-    });
+    Navigator.of(context).pushReplacement(PageRouteBuilder<void>(
+      transitionDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero : const Duration(milliseconds: 220),
+      pageBuilder: (context, animation, secondaryAnimation) => portal,
+      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+          FadeTransition(opacity: animation, child: child),
+    ));
   }
 
   // ============================================================
@@ -1252,7 +1233,7 @@ class _LoginScreenState extends State<LoginScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _logo(compact: compact),
+              HasaniLoginLedger(compact: compact),
               SizedBox(height: compact ? 18 : 24),
               Text(
                 'Welcome Back',
@@ -1354,26 +1335,35 @@ class _LoginScreenState extends State<LoginScreen>
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: loading
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2.3,
+                    child: AnimatedSwitcher(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero : const Duration(milliseconds: 160),
+                      child: loading
+                          ? Row(
+                              key: const ValueKey('sign-in-progress'),
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (!MediaQuery.disableAnimationsOf(context)) ...[
+                                  const SizedBox(
+                                    width: 18, height: 18,
+                                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                  ),
+                                  const SizedBox(width: 10),
+                                ],
+                                const Text('Signing in…'),
+                              ],
+                            )
+                          : const Row(
+                              key: ValueKey('sign-in-ready'),
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text('SIGN IN', style: TextStyle(
+                                  fontWeight: FontWeight.w900, letterSpacing: .7)),
+                                SizedBox(width: 12),
+                                Icon(Icons.arrow_forward_rounded, size: 20),
+                              ],
                             ),
-                          )
-                        : const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text('SIGN IN',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: .7)),
-                              SizedBox(width: 12),
-                              Icon(Icons.arrow_forward_rounded, size: 20),
-                            ],
-                          ),
+                    ),
                   ),
                 ),
               ),
