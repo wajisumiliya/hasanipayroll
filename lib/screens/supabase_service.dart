@@ -1256,7 +1256,7 @@ class SupabaseService {
     required DateTime month,
   }) async {
     final ids = employeeIds
-        .map((id) => id.trim())
+        .map((id) => id.trim().toUpperCase())
         .where((id) => id.isNotEmpty)
         .toSet()
         .toList()
@@ -1269,7 +1269,7 @@ class SupabaseService {
     );
     final allowed = ids.toSet();
     return response
-        .where((row) => allowed.contains(row['employee_id']?.toString().trim()))
+        .where((row) => allowed.contains(row['employee_id']?.toString().trim().toUpperCase()))
         .map((row) => <String, dynamic>{
               'employee_id': row['employee_id'],
               'attendance_date': row['attendance_date'],

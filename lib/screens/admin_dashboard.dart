@@ -12291,7 +12291,7 @@ class _AdminDashboardState extends State<AdminDashboard>
     VoidCallback? closeBranchDialog,
   }) async {
     final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
-    final today = DateTime.now();
+    final today = DateTime.now().toUtc().add(const Duration(hours: 8));
     final isCurrentMonth =
         month.year == today.year && month.month == today.month;
     final requiredDayCount = isCurrentMonth ? today.day : daysInMonth;
@@ -12319,16 +12319,18 @@ class _AdminDashboardState extends State<AdminDashboard>
     if (!mounted) return;
 
     final submittedDaysByEmployee = <String, Set<int>>{};
+    final savedDaysByEmployee = <String, Set<int>>{};
     for (final row in attendanceRows) {
       final date = DateTime.tryParse(row['attendance_date']?.toString() ?? '');
       if (date == null ||
           date.year != month.year ||
-          date.month != month.month ||
-          !_attendanceBool(row['is_submitted'])) {
+          date.month != month.month) {
         continue;
       }
       final id = _normalizeBranchValue(row['employee_id']);
-      if (id.isNotEmpty) {
+      if (id.isEmpty) continue;
+      savedDaysByEmployee.putIfAbsent(id, () => <int>{}).add(date.day);
+      if (_attendanceBool(row['is_submitted'])) {
         submittedDaysByEmployee.putIfAbsent(id, () => <int>{}).add(date.day);
       }
     }
@@ -12648,6 +12650,15 @@ class _AdminDashboardState extends State<AdminDashboard>
                                 final missing =
                                     missingDaysByEmployee[employeeId] ??
                                         requiredDays.toList();
+                                final savedDays = savedDaysByEmployee[employeeId] ?? const <int>{};
+                                final draftDates = missing.where(savedDays.contains).toList();
+                                final missingRecords = missing.where((day) => !savedDays.contains(day)).toList();
+                                String formatDays(List<int> days) =>
+                                    days.map((day) => day.toString().padLeft(2, '0')).join(', ');
+                                final pendingDetails = [
+                                  if (draftDates.isNotEmpty) 'Saved as draft: ${formatDays(draftDates)}',
+                                  if (missingRecords.isNotEmpty) 'No saved attendance: ${formatDays(missingRecords)}',
+                                ].join('\n');
                                 final attendanceReady = missing.isEmpty;
                                 final attendanceExempt =
                                     attendanceExemptIds.contains(employeeId);
@@ -12734,9 +12745,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                                           : attendanceReady
                                               ? '$employeeId • Attendance complete ($requiredDayCount/$requiredDayCount)'
                                               : missingDatesExpanded
-                                                  ? '$employeeId • Missing ${missing.length} day(s): '
-                                                      '${missing.map((day) => day.toString().padLeft(2, '0')).join(', ')}'
-                                                  : '$employeeId • Missing ${missing.length} day(s) • Tap to view dates',
+                                                  ? '$employeeId • ${missing.length} day(s) not submitted\n$pendingDetails'
+                                                  : '$employeeId • ${missing.length} day(s) not submitted • Tap to view dates',
                                       maxLines: missingDatesExpanded ? 4 : 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(

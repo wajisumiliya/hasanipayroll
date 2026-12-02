@@ -368,7 +368,9 @@ class _AttendanceDialogState extends State<AttendanceDialog> {
 
   int? get _nextSubmissionEnd {
     for (final checkpoint in <int>[10, 20, daysInMonth]) {
-      if (!_submittedDays.contains(checkpoint)) return checkpoint;
+      for (var day = 1; day <= checkpoint; day++) {
+        if (!_submittedDays.contains(day)) return checkpoint;
+      }
     }
     return null;
   }
