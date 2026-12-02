@@ -28,6 +28,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    expect(find.bySemanticsLabel('Hasani Books'), findsOneWidget);
     expect(find.text('December 2026'), findsOneWidget);
     expect(find.text('Payroll records this month'), findsOneWidget);
     expect(find.text('Customize Configuration'), findsNWidgets(2));

@@ -1017,7 +1017,32 @@ class _AdminDashboardState extends State<AdminDashboard>
     final user = service.currentUser;
     if (widget.superAdmin && user != null && user.isSuperAdmin) {
       return Theme(
-        data: _adminThemeData(context),
+        data: _adminThemeData(context).copyWith(
+          colorScheme: const ColorScheme.light(
+            primary: Color(0xFF235B44),
+            onPrimary: Colors.white,
+            surface: Colors.white,
+            onSurface: Color(0xFF18283A),
+            outline: Color(0xFF97A7B8),
+          ),
+          scaffoldBackgroundColor: const Color(0xFFF4F6F9),
+          dividerColor: const Color(0xFFDCE3EB),
+          filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF235B44),
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 42),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          )),
+          cardTheme: const CardThemeData(
+            color: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(10)),
+              side: BorderSide(color: Color(0xFFDCE3EB)),
+            ),
+          ),
+        ),
         child: SuperAdminWorkspace(
           selected: selectedPage,
           ownerName: user.displayName?.trim().isNotEmpty == true

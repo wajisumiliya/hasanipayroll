@@ -70,6 +70,70 @@ const _sections = <String, List<_Page>>{
   'Account': [(23, 'My Profile', Icons.person_outline)],
 };
 
+class _HasaniOwnerLogo extends StatelessWidget {
+  const _HasaniOwnerLogo();
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero : const Duration(milliseconds: 380),
+    curve: Curves.easeOutCubic,
+    builder: (context, progress, child) => Transform(
+      alignment: Alignment.center,
+      transform: Matrix4.identity()
+        ..setEntry(3, 2, .001)
+        ..rotateX((1 - progress) * .24)
+        ..rotateY((1 - progress) * -.14),
+      child: child,
+    ),
+    child: Container(
+      padding: const EdgeInsets.only(bottom: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFF9CAEC2),
+        borderRadius: BorderRadius.circular(11),
+        boxShadow: const [
+          BoxShadow(color: Color(0x66000000), blurRadius: 13, offset: Offset(0, 6)),
+        ],
+      ),
+      child: Container(
+        height: 52,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFFE0E8F0)),
+        ),
+        child: Image.asset(
+          'assets/hasani_books_logo_card.jpg',
+          semanticLabel: 'Hasani Books',
+          fit: BoxFit.contain,
+        ),
+      ),
+    ),
+  );
+}
+
+class _PageEntrance extends StatelessWidget {
+  const _PageEntrance({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (context, value, page) => Opacity(
+        opacity: .76 + value * .24,
+        child: Transform.translate(offset: Offset(0, (1 - value) * 4), child: page),
+      ),
+    );
+  }
+}
+
 class _SectionIcon extends StatelessWidget {
   const _SectionIcon(this.icon, {this.dark = false});
 
@@ -111,26 +175,24 @@ class SuperAdminWorkspace extends StatelessWidget {
 
   String get _title => _destination.$2;
 
-  Widget _sidebar(VoidCallback? closeDrawer) => Material(
+  Widget _sidebar(BuildContext context, VoidCallback? closeDrawer) => Material(
     color: _rail,
     child: SafeArea(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Padding(
-            padding: EdgeInsets.fromLTRB(18, 20, 14, 18),
-            child: Row(children: [
-              _SectionIcon(Icons.admin_panel_settings_outlined, dark: true),
-              SizedBox(width: 11),
-              Expanded(child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Hasani Payroll', style: TextStyle(
-                    color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
-                  Text('Super Admin console', style: TextStyle(color: _railMuted, fontSize: 12)),
-                ],
-              )),
-            ]),
+            padding: EdgeInsets.fromLTRB(18, 18, 18, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _HasaniOwnerLogo(),
+                SizedBox(height: 12),
+                Text('Hasani Payroll', style: TextStyle(
+                  color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+                Text('Super Admin console', style: TextStyle(color: _railMuted, fontSize: 12)),
+              ],
+            ),
           ),
           const Divider(height: 1, color: _railLine),
           Expanded(
@@ -154,7 +216,18 @@ class SuperAdminWorkspace extends StatelessWidget {
                       iconColor: _railMuted,
                       selectedTileColor: const Color(0xFF2A4058),
                       selectedColor: Colors.white,
-                      leading: Icon(item.$3, size: 19),
+                      leading: AnimatedContainer(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero : const Duration(milliseconds: 150),
+                        width: 28,
+                        height: 28,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: selected == item.$1 ? const Color(0xFF3C5874) : Colors.transparent,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Icon(item.$3, size: 18),
+                      ),
                       title: Text(item.$2, style: TextStyle(
                         fontSize: 13,
                         fontWeight: selected == item.$1 ? FontWeight.w700 : FontWeight.w500,
@@ -199,15 +272,19 @@ class SuperAdminWorkspace extends StatelessWidget {
         appBar: compact ? AppBar(
           backgroundColor: _rail,
           foregroundColor: Colors.white,
-          title: Text(_title),
+          title: Row(children: [
+            Icon(_destination.$3, size: 20),
+            const SizedBox(width: 10),
+            Expanded(child: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          ]),
         ) : null,
         drawer: compact ? Drawer(
-          child: Builder(builder: (context) => _sidebar(Scaffold.of(context).closeDrawer)),
+          child: Builder(builder: (context) => _sidebar(context, Scaffold.of(context).closeDrawer)),
         ) : null,
         body: Row(
           children: [
             if (!compact) ...[
-              SizedBox(width: 258, child: _sidebar(null)),
+              SizedBox(width: 258, child: _sidebar(context, null)),
               const VerticalDivider(width: 1, thickness: 1, color: _line),
             ],
             Expanded(
@@ -230,7 +307,7 @@ class SuperAdminWorkspace extends StatelessWidget {
                       ),
                       const Divider(height: 1, color: _line),
                     ],
-                    Expanded(child: page),
+                    Expanded(child: _PageEntrance(key: ValueKey(selected), child: page)),
                   ],
                 ),
               ),
