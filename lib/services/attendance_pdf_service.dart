@@ -205,7 +205,10 @@ class AttendancePdfService {
     final workedOff = <int>{};
     final lastDay = DateTime.utc(sheet.month.year, sheet.month.month + 1, 0);
     final malaysiaNow = DateTime.now().toUtc().add(const Duration(hours: 8));
-    if (isForeignEmployee && PayrollCalculationService.isEmployeeOvertimeEligible(sheet.employeeId)) {
+    final monthlyOffDays = PayrollCalculationService.monthlyOffDaysForOvertime(
+      employeeId: sheet.employeeId, isForeignEmployee: isForeignEmployee,
+    );
+    if (monthlyOffDays > 0 && PayrollCalculationService.isEmployeeOvertimeEligible(sheet.employeeId)) {
       for (final day in days) {
         if (day.day < 1 || day.day > lastDay.day) continue;
         final status = day.status.trim().toUpperCase();
@@ -222,6 +225,7 @@ class AttendancePdfService {
     final restDays = PayrollCalculationService.foreignRestDayOtDays(
       offDaysTaken: offTaken.difference(workedOff).length,
       workedOffDays: workedOff.length,
+      monthlyOffDays: monthlyOffDays,
       completeMonth: recorded.length == lastDay.day &&
           !lastDay.isAfter(DateTime.utc(malaysiaNow.year, malaysiaNow.month, malaysiaNow.day)),
     );
@@ -362,7 +366,7 @@ class AttendancePdfService {
                 pw.Padding(
                   padding: const pw.EdgeInsets.only(top: 5),
                   child: pw.Text(
-                    'FRN OFF-DAY OT: $restDays day(s) x basic salary / 28 = '
+                    '${isForeignEmployee ? "FRN " : ""}OFF-DAY OT: $restDays day(s) x basic salary / 28 = '
                     '${restDayAmount > 0 ? "RM ${restDayAmount.toStringAsFixed(2)}" : "Not calculated (basic salary unavailable)"}. '
                     'Attendance estimate; printing does not change payroll.'
                     '${savedCombinedOt == null ? "" : " Saved payroll total OT: RM ${savedCombinedOt.toStringAsFixed(2)}."}',

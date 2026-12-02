@@ -12979,7 +12979,7 @@ class _AdminDashboardState extends State<AdminDashboard>
       final hourly = 'Approved hourly OT ${item.overtimeDuration.toStringAsFixed(2)} hours / '
           'RM ${item.hourlyOvertimeAmount.toStringAsFixed(2)}';
       if (item.foreignRestDayOtDays == 0) return hourly;
-      return '$hourly • FRN off-day OT ${item.foreignRestDayOtDays} day(s) / '
+      return '$hourly • Off-day OT ${item.foreignRestDayOtDays} day(s) / '
           'RM ${item.foreignRestDayOtAmount.toStringAsFixed(2)} • '
           'Total OT RM ${item.overtimeAmount.toStringAsFixed(2)}';
     }

@@ -26,6 +26,21 @@ void main() {
     expect(days(0, 1, complete: false), 1);
   });
 
+  test('BPR010 receives one day of overtime after using three of four off days', () {
+    final entitlement = PayrollCalculationService.monthlyOffDaysForOvertime(
+      employeeId: 'bpr010', isForeignEmployee: false,
+    );
+    final days = PayrollCalculationService.foreignRestDayOtDays(
+      offDaysTaken: 3, workedOffDays: 0, completeMonth: true,
+      monthlyOffDays: entitlement,
+    );
+    expect(entitlement, 4);
+    expect(days, 1);
+    expect(PayrollCalculationService.foreignRestDayOtPay(
+      basicSalary: 2000, payableDays: days,
+    ), 71.40);
+  });
+
   test('attendance report disqualification removes the full allowance', () {
     expect(
         PayrollCalculationService.payableAttendanceAllowance(

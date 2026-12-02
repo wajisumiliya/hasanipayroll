@@ -44,15 +44,24 @@ class PayrollCalculationService {
     return basicSalary;
   }
 
-  /// Two monthly rest days. Existing explicitly worked OFF days remain payable;
+  static int monthlyOffDaysForOvertime({
+    required String employeeId,
+    required bool isForeignEmployee,
+  }) {
+    if (employeeId.trim().toUpperCase() == 'BPR010') return 4;
+    return isForeignEmployee ? 2 : 0;
+  }
+
+  /// Existing explicitly worked OFF days remain payable;
   /// infer unused entitlement only from a complete month's attendance.
   static int foreignRestDayOtDays(
       {required int offDaysTaken,
       required int workedOffDays,
-      required bool completeMonth}) {
+      required bool completeMonth,
+      int monthlyOffDays = 2}) {
     final explicitDays = workedOffDays < 0 ? 0 : workedOffDays;
     if (!completeMonth) return explicitDays;
-    final unused = (2 - offDaysTaken).clamp(0, 2).toInt();
+    final unused = (monthlyOffDays - offDaysTaken).clamp(0, monthlyOffDays).toInt();
     return explicitDays > unused ? explicitDays : unused;
   }
 

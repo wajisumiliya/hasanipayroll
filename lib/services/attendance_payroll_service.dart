@@ -639,6 +639,9 @@ class AttendancePayrollService {
     int publicHolidayReplacementDays = 0;
     int approvedOtDays = 0;
     int foreignWorkedOffDays = 0;
+    final monthlyOffDays = PayrollCalculationService.monthlyOffDaysForOvertime(
+      employeeId: employeeId, isForeignEmployee: isForeignEmployee,
+    );
     final foreignTakenOffDates = <int>{};
     final foreignWorkedOffDates = <int>{};
     final foreignRecordedDates = <int>{};
@@ -664,7 +667,7 @@ class AttendancePayrollService {
               .contains(attendanceStatus);
       final worked = workMinutes > 0;
 
-      if (isForeignEmployee &&
+      if (monthlyOffDays > 0 &&
           attendanceDate != null &&
           attendanceDate.year == month.year &&
           attendanceDate.month == month.month) {
@@ -768,9 +771,10 @@ class AttendancePayrollService {
     final malaysiaNow = DateTime.now().toUtc().add(const Duration(hours: 8));
     final malaysiaDay =
         DateTime.utc(malaysiaNow.year, malaysiaNow.month, malaysiaNow.day);
-    final foreignRestDayOtDays = isForeignEmployee && overtimeEligible
+    final foreignRestDayOtDays = monthlyOffDays > 0 && overtimeEligible
         ? PayrollCalculationService.foreignRestDayOtDays(
-            offDaysTaken: foreignTakenOffDates.length,
+            offDaysTaken: foreignTakenOffDates.difference(foreignWorkedOffDates).length,
+            monthlyOffDays: monthlyOffDays,
             workedOffDays: foreignWorkedOffDays,
             completeMonth: foreignRecordedDates.length == lastDay.day &&
                 !lastDay.isAfter(malaysiaDay))
@@ -966,10 +970,10 @@ class AttendancePayrollService {
                   'Approved OT hours: ${totalOvertimeHours.toStringAsFixed(2)}. '
                   'Normal OT multiplier: $normalOtMultiplier. '
                   'Approved OT days: $approvedOtDays. '
-                  'Foreign worked OFF days: $foreignWorkedOffDays. '
-                  'Foreign OFF days taken: ${foreignTakenOffDates.length}. '
-                  'Foreign rest-day OT paid days: $foreignRestDayOtDays. '
-                  'Foreign rest-day OT amount: ${foreignRestDayOtAmount.toStringAsFixed(2)}. '
+                  'Worked OFF days: $foreignWorkedOffDays. '
+                  'OFF days taken: ${foreignTakenOffDates.length}. '
+                  'Off-day OT paid days: $foreignRestDayOtDays. '
+                  'Off-day OT amount: ${foreignRestDayOtAmount.toStringAsFixed(2)}. '
                   'OT amount: ${overtimeAmount.toStringAsFixed(2)}. '
                   'Public holidays worked: $publicHolidayWorkedDays. '
                   'Public holiday off days: $publicHolidayOffDays. '
