@@ -167,6 +167,8 @@ class ModernAdminOverview extends StatelessWidget {
     this.analytics,
     this.workforceHeader,
     this.payrollRecords = const [],
+    this.accountUsername,
+    this.accountRole = 'Administrator',
   });
   final DateTime month;
   final String? branch;
@@ -183,6 +185,8 @@ class ModernAdminOverview extends StatelessWidget {
   final Widget breakdown, tools;
   final Widget? reports, analytics, workforceHeader;
   final List<Map<String, dynamic>> payrollRecords;
+  final String? accountUsername;
+  final String accountRole;
   String money(double v) => NumberFormat.currency(
         locale: 'en_MY',
         symbol: 'RM ',
@@ -1546,18 +1550,23 @@ class _ReferencePayrollDashboard extends StatelessWidget {
                   radius: 19,
                   backgroundColor: Color(0xFFE8EEF6),
                   child: Icon(Icons.person, color: navy)),
-              const SizedBox(
-                  width: 100,
+              SizedBox(
+                width: 100,
+                child: Tooltip(
+                  message: view.accountUsername ?? view.accountRole,
                   child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Admin User',
-                            maxLines: 1,
-                            style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w800)),
-                        Text('System Admin',
-                            style: TextStyle(fontSize: 10, color: muted))
-                      ])),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(view.accountUsername ?? 'Admin User',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                      Text(view.accountRole,
+                        style: const TextStyle(fontSize: 10, color: muted)),
+                    ],
+                  ),
+                ),
+              ),
             ]);
         final heading = compact
             ? Column(

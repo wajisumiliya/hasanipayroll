@@ -2715,6 +2715,8 @@ class _AdminDashboardState extends State<AdminDashboard>
     required List<Map<String, dynamic>> payrollRecords,
   }) =>
       ModernAdminOverview(
+        accountUsername: service.currentUser?.username,
+        accountRole: _adminScopeLabel,
         month: month,
         branch: branch,
         branches: branches,
@@ -17519,8 +17521,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              subtitle: const Text(
-                'Full system access',
+              subtitle: Text(
+                'Signed in as ${service.currentUser?.username ?? 'Administrator'} · $_adminScopeLabel',
               ),
             ),
           ],
