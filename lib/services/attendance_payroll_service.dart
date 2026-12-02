@@ -736,7 +736,7 @@ class AttendancePayrollService {
       // OT is only paid when Admin authorized it.
       // A non-null approved_ot_minutes value is itself an Admin approval.
       // This also supports legacy rows where ot_authorized was not persisted.
-      if (overtimeEligible &&
+      if (!isForeignEmployee && overtimeEligible &&
           (_isOtAuthorized(row['ot_authorized']) ||
               row['approved_ot_minutes'] != null)) {
         final otHours = _attendanceOvertimeHours(row, dailyRequiredMinutes);
@@ -779,6 +779,9 @@ class AttendancePayrollService {
             completeMonth: foreignRecordedDates.length == lastDay.day &&
                 !lastDay.isAfter(malaysiaDay))
         : 0;
+    final offDayOtMinutes = PayrollCalculationService.offDayOvertimeMinutes(
+      foreignRestDayOtDays, isForeignEmployee: isForeignEmployee,
+    );
     final foreignRestDayOtAmount = PayrollCalculationService.foreignRestDayOtPay(
       basicSalary: basicSalary,
       payableDays: foreignRestDayOtDays,
@@ -974,6 +977,7 @@ class AttendancePayrollService {
                   'Worked OFF days: $foreignWorkedOffDays. '
                   'OFF days taken: ${foreignTakenOffDates.length}. '
                   'Off-day OT paid days: $foreignRestDayOtDays. '
+                  'Off-day OT minutes: $offDayOtMinutes. '
                   'Off-day OT amount: ${foreignRestDayOtAmount.toStringAsFixed(2)}. '
                   'OT amount: ${overtimeAmount.toStringAsFixed(2)}. '
                   'Public holidays worked: $publicHolidayWorkedDays. '
@@ -1015,6 +1019,7 @@ class AttendancePayrollService {
             overtimeDuration: totalOvertimeHours,
             overtimeAmount: overtimeAmount,
             foreignRestDayOtDays: foreignRestDayOtDays,
+            offDayOtMinutes: offDayOtMinutes,
             foreignRestDayOtAmount: foreignRestDayOtAmount,
             cutiUmum: cutiUmum,
             lateDeduction: totalLateDeduction,
@@ -1076,6 +1081,7 @@ class AttendancePayrollService {
       overtimeDuration: totalOvertimeHours,
       overtimeAmount: overtimeAmount,
       foreignRestDayOtDays: foreignRestDayOtDays,
+      offDayOtMinutes: offDayOtMinutes,
       foreignRestDayOtAmount: foreignRestDayOtAmount,
       cutiUmum: cutiUmum,
       lateDeduction: totalLateDeduction,
@@ -2303,6 +2309,7 @@ class PayrollGenerationItem {
   final double overtimeDuration;
   final double overtimeAmount;
   final int foreignRestDayOtDays;
+  final int offDayOtMinutes;
   final double foreignRestDayOtAmount;
 
   double get hourlyOvertimeAmount => overtimeAmount - foreignRestDayOtAmount;
@@ -2345,6 +2352,7 @@ class PayrollGenerationItem {
     this.overtimeDuration = 0.0,
     this.overtimeAmount = 0.0,
     this.foreignRestDayOtDays = 0,
+    this.offDayOtMinutes = 0,
     this.foreignRestDayOtAmount = 0.0,
     this.restDayBonusAmount = 0.0,
     this.restDayBonusMinutes = 0,

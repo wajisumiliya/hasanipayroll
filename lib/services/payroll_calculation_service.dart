@@ -73,6 +73,9 @@ class PayrollCalculationService {
   }) => worked || isUnpaid || isPublicHoliday ||
       const {'OFF', 'MC', 'MEDICAL LEAVE', 'PL', 'AL', 'EL'}.contains(status);
 
+  static int offDayOvertimeMinutes(int payableDays, {required bool isForeignEmployee}) =>
+      payableDays * (isForeignEmployee ? 630 : 450);
+
   static int offDayOvertimeDivisor(String employeeId) =>
       employeeId.trim().toUpperCase() == 'BPR010' ? 26 : 28;
 

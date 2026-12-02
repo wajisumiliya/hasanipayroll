@@ -979,6 +979,7 @@ class _AttendanceDialogState extends State<AttendanceDialog> {
 
     try {
       double? approvedOtAmount;
+      double? estimatedHourlyOtAmount;
       double? lateDeductionAmount;
       double? unpaidDeductionAmount;
       double? payrollBasicSalary;
@@ -1125,25 +1126,37 @@ class _AttendanceDialogState extends State<AttendanceDialog> {
                 }
             ],
       );
-      if (approvedOtAmount == null) {
-        final estimate = await AttendancePayrollService.previewEmployeePayroll(
-          employee: {
-            ...widget.employee,
-            'employee_id': _employeeId(),
-            'branch_id': widget.branchId,
-          },
-          month: widget.month,
-          attendance: attendance,
-          salaryDefault: printSalary,
-          rosterRows: printRosters,
-        );
-        if (!estimate.calculated) {
-          throw StateError(estimate.message);
+      final needsEstimate = approvedOtAmount == null;
+      final estimateMixedOvertime = !_isForeignEmployee && !needsEstimate &&
+          printSalary != null &&
+          PayrollCalculationService.monthlyOffDaysForOvertime(
+            employeeId: _employeeId(), isForeignEmployee: _isForeignEmployee,
+          ) > 0 && days.any((day) => day.overtimeMinutes > 0);
+      if (needsEstimate || estimateMixedOvertime) {
+        try {
+          final estimate = await AttendancePayrollService.previewEmployeePayroll(
+            employee: {
+              ...widget.employee,
+              'employee_id': _employeeId(),
+              'branch_id': widget.branchId,
+            },
+            month: widget.month,
+            attendance: attendance,
+            salaryDefault: printSalary,
+            rosterRows: printRosters,
+          );
+          if (needsEstimate) {
+            if (!estimate.calculated) throw StateError(estimate.message);
+            approvedOtAmount = estimate.hourlyOvertimeAmount;
+            lateDeductionAmount = estimate.lateDeduction;
+            unpaidDeductionAmount = estimate.unpaidDeduction;
+            estimatedAmounts = true;
+          } else if (estimate.calculated) {
+            estimatedHourlyOtAmount = estimate.hourlyOvertimeAmount;
+          }
+        } catch (_) {
+          if (needsEstimate) rethrow;
         }
-        approvedOtAmount = estimate.hourlyOvertimeAmount;
-        lateDeductionAmount = estimate.lateDeduction;
-        unpaidDeductionAmount = estimate.unpaidDeduction;
-        estimatedAmounts = true;
       }
 
       final bytes = await AttendancePdfService.build(
@@ -1160,6 +1173,7 @@ class _AttendanceDialogState extends State<AttendanceDialog> {
         basicSalary: double.tryParse('${printSalary?['basic_salary']}') ?? 0,
         payrollBasicSalary: payrollBasicSalary,
         approvedOtAmount: approvedOtAmount,
+        estimatedHourlyOtAmount: estimatedHourlyOtAmount,
         lateDeductionAmount: lateDeductionAmount,
         unpaidDeductionAmount: unpaidDeductionAmount,
       );

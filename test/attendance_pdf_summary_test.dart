@@ -106,7 +106,7 @@ void main() {
     expect(text, contains('no matching approved OT'));
   });
 
-  test('completed FRN month prints untaken off-day pay without hourly OT', () async {
+  test('completed FRN month prints untaken off-day pay while ignoring legacy hourly OT', () async {
     final text = pdfContents(await AttendancePdfService.build(
       employeeId: 'FRN001',
       employeeName: 'Test employee',
@@ -128,13 +128,45 @@ void main() {
             workMinutes: i == 15 ? 0 : 720,
             breakMinutes: i == 15 ? 0 : 90,
             netMinutes: i == 15 ? 0 : 630,
-            overtimeMinutes: 0, lateMinutes: 0,
+            overtimeMinutes: i == 1 ? 90 : 0, lateMinutes: 0,
           ),
       ],
     ));
     expect(text, contains('FRN OFF-DAY OT:'));
-    expect(text, contains('RM 71.40'));
+    final summary = block(text, 'APPROVED OT', 'FRN OFF-DAY OT:');
+    expect(summary, contains('10:30'));
+    expect(summary, contains('RM 71.40'));
+    expect(summary, isNot(contains('12:00')));
     expect(text, isNot(contains('no matching approved OT')));
+  });
+
+  test('BPR010 approved OT combines hourly and off-day amounts', () async {
+    final text = pdfContents(await AttendancePdfService.build(
+      employeeId: 'BPR010',
+      employeeName: 'Test employee',
+      department: '',
+      section: '',
+      branchId: 'PRAI',
+      isForeignEmployee: false,
+      month: DateTime(2025, 11),
+      basicSalary: 2500,
+      estimatedAmounts: true,
+      approvedOtAmount: 21.30,
+      days: [
+        for (var i = 1; i <= 30; i++)
+          AttendancePrintDay(
+            day: i, status: 'Present',
+            workingIn: '09:00', workingOut: '18:00',
+            morningIn: '', morningOut: '', afternoonIn: '', afternoonOut: '',
+            eveningIn: '', eveningOut: '',
+            workMinutes: 540, breakMinutes: 90, netMinutes: 450,
+            overtimeMinutes: i == 1 ? 90 : 0, lateMinutes: 0,
+          ),
+      ],
+    ));
+    final summary = block(text, 'APPROVED OT', 'OFF-DAY OT:');
+    expect(summary, contains('31:30'));
+    expect(summary, contains('RM 405.90'));
   });
 
   test('positive approved OT retains its hours and payable amount', () async {

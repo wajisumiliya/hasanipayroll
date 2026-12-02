@@ -12980,8 +12980,10 @@ class _AdminDashboardState extends State<AdminDashboard>
           'RM ${item.hourlyOvertimeAmount.toStringAsFixed(2)}';
       if (item.foreignRestDayOtDays == 0) return hourly;
       return '$hourly • Off-day OT ${item.foreignRestDayOtDays} day(s) / '
+          '${(item.offDayOtMinutes / 60).toStringAsFixed(2)} hours / '
           'RM ${item.foreignRestDayOtAmount.toStringAsFixed(2)} • '
-          'Total OT RM ${item.overtimeAmount.toStringAsFixed(2)}';
+          'Approved OT total ${(item.overtimeDuration + item.offDayOtMinutes / 60).toStringAsFixed(2)} hours / '
+          'RM ${item.overtimeAmount.toStringAsFixed(2)}';
     }
 
     String missingLabel(PayrollGenerationItem item) => [

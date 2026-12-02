@@ -66,6 +66,7 @@ class AttendancePrintSheet {
       this.basicSalary = 0,
       this.payrollBasicSalary,
       this.approvedOtAmount,
+      this.estimatedHourlyOtAmount,
       this.lateDeductionAmount,
       this.unpaidDeductionAmount,
       this.estimatedAmounts = false,
@@ -77,7 +78,7 @@ class AttendancePrintSheet {
   final double basicSalary;
   final double? payrollBasicSalary;
   final int? deductionMinutes;
-  final double? approvedOtAmount, lateDeductionAmount, unpaidDeductionAmount;
+  final double? approvedOtAmount, estimatedHourlyOtAmount, lateDeductionAmount, unpaidDeductionAmount;
 }
 
 class AttendancePdfService {
@@ -101,6 +102,7 @@ class AttendancePdfService {
     double basicSalary = 0,
     double? payrollBasicSalary,
     double? approvedOtAmount,
+    double? estimatedHourlyOtAmount,
     double? lateDeductionAmount,
     double? unpaidDeductionAmount,
   }) async {
@@ -117,6 +119,7 @@ class AttendancePdfService {
         basicSalary: basicSalary,
         payrollBasicSalary: payrollBasicSalary,
         approvedOtAmount: approvedOtAmount,
+        estimatedHourlyOtAmount: estimatedHourlyOtAmount,
         lateDeductionAmount: lateDeductionAmount,
         unpaidDeductionAmount: unpaidDeductionAmount,
         estimatedAmounts: estimatedAmounts,
@@ -177,7 +180,7 @@ class AttendancePdfService {
           assignedMinutes:
               day.assignedNetMinutes ?? (isForeignEmployee ? 630 : 450),
         ),
-        overtimeMinutes: AttendanceNetHours.isPaidAbsence(day.status)
+        overtimeMinutes: isForeignEmployee || AttendanceNetHours.isPaidAbsence(day.status)
             ? 0
             : day.overtimeMinutes,
         lateMinutes: day.lateMinutes,
@@ -234,12 +237,21 @@ class AttendancePdfService {
       payableDays: restDays,
       employeeId: sheet.employeeId,
     );
-    // Saved payroll has one combined OT amount. Without a reliable split,
-    // show that amount separately from the attendance-based off-day estimate.
+    final offDayOtMinutes = PayrollCalculationService.offDayOvertimeMinutes(
+      restDays, isForeignEmployee: isForeignEmployee,
+    );
+    final approvedOtMinutes = otTotal + offDayOtMinutes;
+    // Print paths supply a current hourly estimate for mixed OT where possible.
+    // Older saved payroll has one combined amount that must not be counted twice.
     final savedCombinedOt = !estimatedAmounts && restDays > 0 && otTotal > 0
         ? sheet.approvedOtAmount : null;
-    final approvedOtAmount = otTotal == 0 ? 0.0
-        : savedCombinedOt == null ? sheet.approvedOtAmount : null;
+    final hourlyOtAmount = otTotal == 0 ? 0.0
+        : sheet.estimatedHourlyOtAmount ??
+          (savedCombinedOt == null ? sheet.approvedOtAmount : null);
+    final approvedOtAmount = hourlyOtAmount == null
+        ? savedCombinedOt
+        : restDays == 0 ? hourlyOtAmount
+          : PayrollCalculationService.roundPayrollAmount(hourlyOtAmount + restDayAmount);
     final lateTotal = days.fold<int>(0, (sum, day) => sum + day.lateMinutes);
     // Arrival lateness and net-work shortfall are different measurements.
     // Never infer a deductible shortage from arrival minutes alone.
@@ -335,8 +347,9 @@ class AttendancePdfService {
                   pw.SizedBox(width: 5),
                   _summary(
                     'APPROVED OT',
-                    'Authorized overtime only',
-                    otTotal,
+                    isForeignEmployee ? 'Payable off days'
+                        : restDays > 0 ? 'Hourly + payable off days' : 'Authorized overtime only',
+                    approvedOtMinutes,
                     PdfColors.black,
                     approvedOtAmount,
                   ),
@@ -370,8 +383,10 @@ class AttendancePdfService {
                   child: pw.Text(
                     '${isForeignEmployee ? "FRN " : ""}OFF-DAY OT: $restDays day(s) x basic salary / ${PayrollCalculationService.offDayOvertimeDivisor(sheet.employeeId)} = '
                     '${restDayAmount > 0 ? "RM ${restDayAmount.toStringAsFixed(2)}" : "Not calculated (basic salary unavailable)"}. '
-                    'Attendance estimate; printing does not change payroll.'
-                    '${savedCombinedOt == null ? "" : " Saved payroll total OT: RM ${savedCombinedOt.toStringAsFixed(2)}."}',
+                    'Off-day hours: ${_duration(offDayOtMinutes)}. '
+                    '${isForeignEmployee ? "" : "Hourly OT: ${_duration(otTotal)}. "}'
+                    '${hourlyOtAmount == null && savedCombinedOt != null ? "RM total from saved payroll. " : "Attendance estimate. "}'
+                    'Printing does not change payroll.',
                     style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold),
                   ),
                 ),
