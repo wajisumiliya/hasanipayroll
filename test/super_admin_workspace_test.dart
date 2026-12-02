@@ -30,9 +30,23 @@ void main() {
 
     expect(find.text('December 2026'), findsOneWidget);
     expect(find.text('Payroll records this month'), findsOneWidget);
+    expect(find.text('Customize Configuration'), findsNWidgets(2));
+    await tester.tap(find.byKey(const ValueKey('open-owner-configuration')));
+    expect(destinations, [superAdminConfigurationPage]);
+    destinations.clear();
     await tester.tap(find.text('Review payroll and publish payslips'));
     expect(destinations, [2]);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Customize Configuration links to overtime rules', (tester) async {
+    final destinations = <int>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: SuperAdminConfiguration(onNavigate: destinations.add)),
+    ));
+
+    await tester.tap(find.text('Overtime Rules'));
+    expect(destinations, [31]);
   });
 
   testWidgets('mobile menu closes and sends the selected destination',

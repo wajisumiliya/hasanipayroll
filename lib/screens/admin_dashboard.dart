@@ -949,6 +949,9 @@ class _AdminDashboardState extends State<AdminDashboard>
         onNavigate: _navigateOwner,
       );
     }
+    if (selectedPage == superAdminConfigurationPage) {
+      return SuperAdminConfiguration(onNavigate: _navigateOwner);
+    }
     if (selectedPage == 24) return const AdminUserManagement();
     if (selectedPage == 25) return const DelegatedSettings(group: 'access_settings');
     if (selectedPage == 26) return const DelegatedSettings(group: 'payroll_controls');

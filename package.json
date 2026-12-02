@@ -5,6 +5,7 @@
   "description": "Build the Flutter frontend for Render static hosting",
   "scripts": {
     "build": "bash scripts/render-build-web.sh",
+    "postinstall": "node scripts/render-postinstall.mjs",
     "preview": "flutter run -d chrome --dart-define=API_BASE_URL=http://127.0.0.1:5001",
     "backend:dev": "npm --prefix backend run dev",
     "check:quick": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local-check.ps1 -Quick",

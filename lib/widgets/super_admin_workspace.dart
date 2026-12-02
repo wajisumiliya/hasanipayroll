@@ -8,9 +8,24 @@ const _accent = Color(0xFF235B44);
 const _canvas = Color(0xFFF7F7F3);
 const _rail = Color(0xFFF0F2ED);
 const _line = Color(0xFFDCE1DA);
+const superAdminConfigurationPage = 34;
+const _configurationTitle = 'Customize Configuration';
+
+const _configurationPages = <(int, String, IconData, String)>[
+  (31, 'Overtime Rules', Icons.more_time_outlined, 'Set the company rate or a rate for one employee.'),
+  (32, 'Recurring Allowances', Icons.account_balance_wallet_outlined, 'Set attendance, service, diligence, and meal allowances.'),
+  (33, 'Payroll Configuration', Icons.tune_outlined, 'Change the overtime payout cutoff and short-hours waiver.'),
+  (30, 'Check Payroll Rules', Icons.search, 'See what applies to an employee in a selected month.'),
+  (26, 'Payroll Controls', Icons.fact_check_outlined, 'Control payroll creation and payslip publishing.'),
+  (25, 'Login and Access Control', Icons.lock_outline, 'Manage branch and employee sign-in.'),
+  (24, 'Admin User Management', Icons.manage_accounts_outlined, 'Set administrator access and configuration permissions.'),
+];
 
 const _sections = <String, List<_Page>>{
-  'Workspace': [(0, 'System Dashboard', Icons.dashboard_outlined)],
+  'Workspace': [
+    (0, 'System Dashboard', Icons.dashboard_outlined),
+    (superAdminConfigurationPage, _configurationTitle, Icons.settings_outlined),
+  ],
   'Payroll': [
     (2, 'Payroll', Icons.payments_outlined),
     (29, 'Payroll Review', Icons.verified_outlined),
@@ -187,6 +202,44 @@ class SuperAdminWorkspace extends StatelessWidget {
   );
 }
 
+class SuperAdminConfiguration extends StatelessWidget {
+  const SuperAdminConfiguration({super.key, required this.onNavigate});
+
+  final ValueChanged<int> onNavigate;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(24),
+    children: [
+      Align(
+        alignment: Alignment.topLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Card(
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var index = 0; index < _configurationPages.length; index++) ...[
+                  if (index > 0) const Divider(height: 1, color: _line),
+                  ListTile(
+                    leading: Icon(_configurationPages[index].$3, color: _accent),
+                    title: Text(_configurationPages[index].$2),
+                    subtitle: Text(_configurationPages[index].$4),
+                    trailing: const Icon(Icons.chevron_right, size: 20),
+                    onTap: () => onNavigate(_configurationPages[index].$1),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
 class SuperAdminOverview extends StatelessWidget {
   const SuperAdminOverview({
     super.key,
@@ -268,6 +321,16 @@ class SuperAdminOverview extends StatelessWidget {
           color: _ink, fontSize: 26, fontWeight: FontWeight.w700))),
         IconButton(tooltip: 'Refresh payroll overview', icon: const Icon(Icons.refresh), onPressed: onRefresh),
       ]),
+      const SizedBox(height: 12),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton.icon(
+          key: const ValueKey('open-owner-configuration'),
+          onPressed: () => onNavigate(superAdminConfigurationPage),
+          icon: const Icon(Icons.settings_outlined),
+          label: const Text(_configurationTitle),
+        ),
+      ),
       const SizedBox(height: 16),
       LayoutBuilder(builder: (context, constraints) {
         final workflow = _panel('Run monthly payroll', [

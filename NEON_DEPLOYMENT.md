@@ -14,11 +14,11 @@ retained so screens do not need unrelated rewrites.
    once in a transaction. This restores missing application RPCs and row access
    policies over the imported tables; it does not import or rewrite payroll rows.
    A private migration record prevents repeat execution on restart.
-2. On the **frontend** Render service, keep **Build Command** as `npm install`
-   and **Publish Directory** as `build/web`. The root package now runs
-   `bash scripts/render-build-web.sh` after installation, compiling Flutter.
-   You can also use that script directly as the Build Command. The backend
-   keeps its separate `backend/package.json` and existing build command.
+2. On the **frontend** Render service, set **Build Command** to `npm run build`
+   and **Publish Directory** to `build/web`. Older Render services configured
+   with `npm install` also build through the frontend postinstall hook when
+   Render sets `RENDER=true`. The backend keeps its separate
+   `backend/package.json` and existing build command.
 3. If using a different backend domain, set frontend `API_BASE_URL` before the
    build. It defaults to `https://hasaniworkhub.onrender.com`. Keep the frontend
    domain in the backend's existing CORS allowlist.
@@ -117,3 +117,7 @@ preview flows use those settings. Existing saved payroll retains its amounts.
 
 One-time bonuses, commissions, and advance deductions are entered from
 **Edit Payroll** for the employee and payroll month.
+
+On the owner dashboard, open **Customize Configuration** from the sidebar
+or the button beside the monthly overview. The ordinary administrator dashboard
+does not show this menu.
