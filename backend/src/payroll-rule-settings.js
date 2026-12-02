@@ -92,11 +92,10 @@ export function installPayrollRuleSettings(app, { pool, authenticate }) {
     const result = await pool.query(
       `INSERT INTO app_private.hasani_payroll_rules (setting,employee_id,effective_month,value,reason,created_by)
        SELECT $1,$2,$3::date,$4,$5,$6
-       WHERE $3::date>=date_trunc('month',now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         AND ($2::text IS NULL OR EXISTS(SELECT 1 FROM public.employees WHERE employee_id=$2))`,
+       WHERE $2::text IS NULL OR EXISTS(SELECT 1 FROM public.employees WHERE employee_id=$2)`,
       [setting, employee, month + '-01', value, reason.trim(), req.user.username],
     );
-    if (!result.rowCount) invalid('Choose the current or a future month and an existing employee.');
+    if (!result.rowCount) invalid('Choose an existing employee.');
   }));
 
   app.post(root + '/effective', authenticate, run(false, async req => {

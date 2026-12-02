@@ -80,7 +80,7 @@ class _OwnerPayrollRulesState extends State<OwnerPayrollRules> {
     final date = await showDatePicker(
       context: context,
       initialDate: _month,
-      firstDate: _inspect ? DateTime(2000) : DateTime(_today.year, _today.month),
+      firstDate: DateTime(2000),
       lastDate: DateTime(2099, 12, 31),
       helpText: 'Choose a day in the payroll month',
     );
