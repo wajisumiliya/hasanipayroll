@@ -3,11 +3,14 @@ import 'package:intl/intl.dart';
 
 typedef _Page = (int id, String label, IconData icon);
 
-const _ink = Color(0xFF202925);
+const _ink = Color(0xFF18283A);
 const _accent = Color(0xFF235B44);
-const _canvas = Color(0xFFF7F7F3);
-const _rail = Color(0xFFF0F2ED);
-const _line = Color(0xFFDCE1DA);
+const _canvas = Color(0xFFF4F6F9);
+const _rail = Color(0xFF142336);
+const _line = Color(0xFFDCE3EB);
+const _railText = Color(0xFFE2EAF3);
+const _railMuted = Color(0xFFABBCCE);
+const _railLine = Color(0xFF314156);
 const superAdminConfigurationPage = 34;
 const _configurationTitle = 'Customize Configuration';
 
@@ -67,6 +70,25 @@ const _sections = <String, List<_Page>>{
   'Account': [(23, 'My Profile', Icons.person_outline)],
 };
 
+class _SectionIcon extends StatelessWidget {
+  const _SectionIcon(this.icon, {this.dark = false});
+
+  final IconData icon;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 36,
+    height: 36,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: dark ? const Color(0xFF2A4058) : const Color(0xFFE8F1ED),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Icon(icon, color: dark ? _railText : _accent, size: 19),
+  );
+}
+
 class SuperAdminWorkspace extends StatelessWidget {
   const SuperAdminWorkspace({
     super.key,
@@ -83,9 +105,11 @@ class SuperAdminWorkspace extends StatelessWidget {
   final VoidCallback onLogout;
   final Widget page;
 
-  String get _title => _sections.values.expand((items) => items)
+  _Page get _destination => _sections.values.expand((items) => items)
       .firstWhere((item) => item.$1 == selected,
-        orElse: () => (0, 'System Dashboard', Icons.dashboard_outlined)).$2;
+        orElse: () => (0, 'System Dashboard', Icons.dashboard_outlined));
+
+  String get _title => _destination.$2;
 
   Widget _sidebar(VoidCallback? closeDrawer) => Material(
     color: _rail,
@@ -94,17 +118,21 @@ class SuperAdminWorkspace extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Padding(
-            padding: EdgeInsets.fromLTRB(20, 20, 16, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Hasani Payroll', style: TextStyle(
-                  color: _ink, fontSize: 19, fontWeight: FontWeight.w700)),
-                Text('Super Admin console'),
-              ],
-            ),
+            padding: EdgeInsets.fromLTRB(18, 20, 14, 18),
+            child: Row(children: [
+              _SectionIcon(Icons.admin_panel_settings_outlined, dark: true),
+              SizedBox(width: 11),
+              Expanded(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Hasani Payroll', style: TextStyle(
+                    color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
+                  Text('Super Admin console', style: TextStyle(color: _railMuted, fontSize: 12)),
+                ],
+              )),
+            ]),
           ),
-          const Divider(height: 1, color: _line),
+          const Divider(height: 1, color: _railLine),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(10, 6, 10, 12),
@@ -113,7 +141,7 @@ class SuperAdminWorkspace extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(10, 14, 10, 4),
                     child: Text(section.key, style: const TextStyle(
-                      color: _accent, fontSize: 12, fontWeight: FontWeight.w700)),
+                      color: _railMuted, fontSize: 12, fontWeight: FontWeight.w700)),
                   ),
                   for (final item in section.value)
                     ListTile(
@@ -121,10 +149,17 @@ class SuperAdminWorkspace extends StatelessWidget {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 10),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
                       selected: selected == item.$1,
-                      selectedTileColor: const Color(0xFFDDE9DF),
-                      selectedColor: _accent,
+                      minLeadingWidth: 20,
+                      textColor: _railText,
+                      iconColor: _railMuted,
+                      selectedTileColor: const Color(0xFF2A4058),
+                      selectedColor: Colors.white,
                       leading: Icon(item.$3, size: 19),
-                      title: Text(item.$2),
+                      title: Text(item.$2, style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: selected == item.$1 ? FontWeight.w700 : FontWeight.w500,
+                      )),
+                      trailing: selected == item.$1 ? const Icon(Icons.chevron_right, size: 17) : null,
                       onTap: () {
                         closeDrawer?.call();
                         onNavigate(item.$1);
@@ -134,18 +169,19 @@ class SuperAdminWorkspace extends StatelessWidget {
               ],
             ),
           ),
-          const Divider(height: 1, color: _line),
+          const Divider(height: 1, color: _railLine),
           ListTile(
-            leading: const Icon(Icons.person_outline),
-            title: Text(ownerName, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: const Text('Owner account'),
+            leading: const _SectionIcon(Icons.person_outline, dark: true),
+            title: Text(ownerName, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+            subtitle: const Text('Owner account', style: TextStyle(color: _railMuted)),
             onTap: () {
               closeDrawer?.call();
               onNavigate(23);
             },
             trailing: IconButton(
               tooltip: 'Sign out',
-              icon: const Icon(Icons.logout),
+              icon: const Icon(Icons.logout, color: _railText),
               onPressed: onLogout,
             ),
           ),
@@ -162,7 +198,7 @@ class SuperAdminWorkspace extends StatelessWidget {
         backgroundColor: _canvas,
         appBar: compact ? AppBar(
           backgroundColor: _rail,
-          foregroundColor: _ink,
+          foregroundColor: Colors.white,
           title: Text(_title),
         ) : null,
         drawer: compact ? Drawer(
@@ -171,7 +207,7 @@ class SuperAdminWorkspace extends StatelessWidget {
         body: Row(
           children: [
             if (!compact) ...[
-              SizedBox(width: 248, child: _sidebar(null)),
+              SizedBox(width: 258, child: _sidebar(null)),
               const VerticalDivider(width: 1, thickness: 1, color: _line),
             ],
             Expanded(
@@ -184,8 +220,12 @@ class SuperAdminWorkspace extends StatelessWidget {
                         color: Colors.white,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-                          child: Text(_title, style: const TextStyle(
-                            color: _ink, fontSize: 23, fontWeight: FontWeight.w700)),
+                          child: Row(children: [
+                            _SectionIcon(_destination.$3),
+                            const SizedBox(width: 12),
+                            Expanded(child: Text(_title, style: const TextStyle(
+                              color: _ink, fontSize: 22, fontWeight: FontWeight.w700))),
+                          ]),
                         ),
                       ),
                       const Divider(height: 1, color: _line),
@@ -224,7 +264,8 @@ class SuperAdminConfiguration extends StatelessWidget {
                 for (var index = 0; index < _configurationPages.length; index++) ...[
                   if (index > 0) const Divider(height: 1, color: _line),
                   ListTile(
-                    leading: Icon(_configurationPages[index].$3, color: _accent),
+                    leading: _SectionIcon(_configurationPages[index].$3),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
                     title: Text(_configurationPages[index].$2),
                     subtitle: Text(_configurationPages[index].$4),
                     trailing: const Icon(Icons.chevron_right, size: 20),
@@ -254,7 +295,7 @@ class SuperAdminOverview extends StatelessWidget {
   final VoidCallback onRefresh;
   final ValueChanged<int> onNavigate;
 
-  Widget _panel(String title, List<Widget> rows) => Card(
+  Widget _panel(String title, IconData icon, List<Widget> rows) => Card(
     margin: EdgeInsets.zero,
     elevation: 0,
     color: Colors.white,
@@ -267,8 +308,12 @@ class SuperAdminOverview extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          child: Text(title, style: const TextStyle(
-            color: _ink, fontSize: 16, fontWeight: FontWeight.w700)),
+          child: Row(children: [
+            _SectionIcon(icon),
+            const SizedBox(width: 10),
+            Expanded(child: Text(title, style: const TextStyle(
+              color: _ink, fontSize: 16, fontWeight: FontWeight.w700))),
+          ]),
         ),
         for (final row in rows) ...[
           const Divider(height: 1, color: _line),
@@ -290,25 +335,46 @@ class SuperAdminOverview extends StatelessWidget {
     future: data,
     builder: (context, snapshot) {
       final result = snapshot.data;
-      return _panel('At a glance', [
-        if (snapshot.connectionState != ConnectionState.done)
-          const LinearProgressIndicator()
-        else if (result == null)
-          const ListTile(title: Text('Could not load payroll status'), subtitle: Text('Use Refresh to try again.'))
-        else ...[
-          for (final (label, key, page) in const [
-            ('Employee records', 'employees', 1),
-            ('Payroll records this month', 'payroll', 2),
-            ('Branches', 'branches', 9),
-          ])
-            ListTile(
-              title: Text(label),
-              trailing: Text('${(result[key] as List).length}', style: const TextStyle(
-                color: _ink, fontSize: 19, fontWeight: FontWeight.w700)),
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const LinearProgressIndicator();
+      }
+      if (result == null) {
+        return const Card(child: ListTile(
+          leading: Icon(Icons.info_outline),
+          title: Text('Could not load payroll status'),
+          subtitle: Text('Use Refresh to try again.'),
+        ));
+      }
+      final metrics = [
+        for (final (label, key, page, icon) in const [
+          ('Employee records', 'employees', 1, Icons.groups_outlined),
+          ('Payroll records this month', 'payroll', 2, Icons.payments_outlined),
+          ('Branches', 'branches', 27, Icons.business_outlined),
+        ])
+          Card(
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              leading: _SectionIcon(icon),
+              title: Text('${(result[key] as List).length}', style: const TextStyle(
+                color: _ink, fontSize: 25, fontWeight: FontWeight.w700)),
+              subtitle: Text(label),
+              trailing: const Icon(Icons.chevron_right, size: 18),
               onTap: () => onNavigate(page),
             ),
-        ],
-      ]);
+          ),
+      ];
+      return LayoutBuilder(builder: (context, constraints) {
+        final width = constraints.maxWidth >= 760
+            ? (constraints.maxWidth - 25) / 3
+            : constraints.maxWidth;
+        return Wrap(
+          spacing: 12,
+          runSpacing: 10,
+          children: [for (final metric in metrics) SizedBox(width: width, child: metric)],
+        );
+      });
     },
   );
 
@@ -316,24 +382,32 @@ class SuperAdminOverview extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(24),
     children: [
-      Row(children: [
-        Expanded(child: Text(DateFormat('MMMM yyyy').format(month), style: const TextStyle(
-          color: _ink, fontSize: 26, fontWeight: FontWeight.w700))),
-        IconButton(tooltip: 'Refresh payroll overview', icon: const Icon(Icons.refresh), onPressed: onRefresh),
-      ]),
-      const SizedBox(height: 12),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: FilledButton.icon(
-          key: const ValueKey('open-owner-configuration'),
-          onPressed: () => onNavigate(superAdminConfigurationPage),
-          icon: const Icon(Icons.settings_outlined),
-          label: const Text(_configurationTitle),
-        ),
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 10,
+        spacing: 12,
+        children: [
+          Text(DateFormat('MMMM yyyy').format(month), style: const TextStyle(
+            color: _ink, fontSize: 27, fontWeight: FontWeight.w700)),
+          Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            IconButton(tooltip: 'Refresh payroll overview',
+              icon: const Icon(Icons.refresh), onPressed: onRefresh),
+            FilledButton.icon(
+              key: const ValueKey('open-owner-configuration'),
+              style: FilledButton.styleFrom(backgroundColor: _accent, foregroundColor: Colors.white),
+              onPressed: () => onNavigate(superAdminConfigurationPage),
+              icon: const Icon(Icons.settings_outlined),
+              label: const Text(_configurationTitle),
+            ),
+          ]),
+        ],
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 18),
+      _counts(),
+      const SizedBox(height: 18),
       LayoutBuilder(builder: (context, constraints) {
-        final workflow = _panel('Run monthly payroll', [
+        final workflow = _panel('Run monthly payroll', Icons.fact_check_outlined, [
           _link((3, 'Review attendance', Icons.fact_check_outlined)),
           _link((11, 'Review overtime requests', Icons.more_time_outlined)),
           _link((22, 'Generate payroll', Icons.calculate_outlined)),
@@ -343,23 +417,16 @@ class SuperAdminOverview extends StatelessWidget {
           _link((12, 'Open employee payslips', Icons.receipt_long_outlined)),
           _link((8, 'Export the RHB bank file', Icons.account_balance_outlined)),
         ]);
-        final details = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _counts(),
-            const SizedBox(height: 16),
-            _panel('Manage the system', [
-              _link((24, 'Manage administrators', Icons.manage_accounts_outlined)),
-              _link((1, 'Manage employees', Icons.groups_outlined)),
-              _link((30, 'Check an employee’s rules', Icons.search)),
-              _link((31, 'Change overtime rates', Icons.more_time_outlined)),
-              _link((32, 'Change recurring allowances', Icons.account_balance_wallet_outlined)),
-              _link((33, 'Change payroll cutoffs', Icons.tune_outlined)),
-              _link((17, 'Manage branch passwords', Icons.key_outlined)),
-              _link((9, 'Review branch activity', Icons.history)),
-            ]),
-          ],
-        );
+        final details = _panel('Manage the system', Icons.admin_panel_settings_outlined, [
+          _link((24, 'Manage administrators', Icons.manage_accounts_outlined)),
+          _link((1, 'Manage employees', Icons.groups_outlined)),
+          _link((30, 'Check an employee’s rules', Icons.search)),
+          _link((31, 'Change overtime rates', Icons.more_time_outlined)),
+          _link((32, 'Change recurring allowances', Icons.account_balance_wallet_outlined)),
+          _link((33, 'Change payroll cutoffs', Icons.tune_outlined)),
+          _link((17, 'Manage branch passwords', Icons.key_outlined)),
+          _link((9, 'Review branch activity', Icons.history)),
+        ]);
         if (constraints.maxWidth < 680) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
