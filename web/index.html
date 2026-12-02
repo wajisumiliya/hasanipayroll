@@ -35,16 +35,26 @@
 </head>
 <body>
   <script>
-    window.reloadLatestPayrollApp = async () => {
+    const retirePayrollWebCache = async () => {
+      const tasks = [];
       if ('serviceWorker' in navigator) {
-        const registrations = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(registrations.map((item) => item.unregister()));
+        tasks.push(navigator.serviceWorker.getRegistrations().then((registrations) =>
+          Promise.allSettled(registrations.filter((registration) =>
+            registration.scope === document.baseURI &&
+            [registration.active, registration.waiting, registration.installing].some((worker) =>
+              worker && new URL(worker.scriptURL).pathname.endsWith('/flutter_service_worker.js'))
+          ).map((registration) => registration.unregister()))
+        ));
       }
       if ('caches' in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((key) => caches.delete(key)));
+        tasks.push(Promise.allSettled(['flutter-app-cache', 'flutter-temp-cache', 'flutter-app-manifest']
+          .map((key) => caches.delete(key))));
       }
+      await Promise.allSettled(tasks);
+    };
 
+    window.reloadLatestPayrollApp = async () => {
+      await retirePayrollWebCache();
       const latestUrl = new URL(window.location.href);
       latestUrl.searchParams.set('_app_refresh', Date.now().toString());
       window.location.replace(latestUrl.toString());
@@ -59,27 +69,21 @@
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
   <script>
-    // Remove Flutter's retired PWA cache once so phones do not keep loading an
-    // older payroll UI after a deployment.
     (async () => {
-      const cacheVersion = '2026-11-30-mountain-waterfall-v1';
-      const versionKey = 'hasani-payroll-cache-version';
-      if (localStorage.getItem(versionKey) !== cacheVersion) {
-        if ('serviceWorker' in navigator) {
-          const registrations = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(registrations.map((item) => item.unregister()));
+      const version = '__HASANI_WEB_VERSION__';
+      const bootstrapPath = '__HASANI_WEB_BOOTSTRAP__';
+      const key = 'hasani-payroll-cache-version';
+      try {
+        if (localStorage.getItem(key) !== version) {
+          await retirePayrollWebCache();
+          localStorage.setItem(key, version);
         }
-        if ('caches' in window) {
-          const keys = await caches.keys();
-          await Promise.all(keys.map((key) => caches.delete(key)));
-        }
-        localStorage.setItem(versionKey, cacheVersion);
+      } finally {
+        const bootstrap = document.createElement('script');
+        bootstrap.src = bootstrapPath.startsWith('__HASANI_') ? 'flutter_bootstrap.js' : bootstrapPath;
+        document.body.appendChild(bootstrap);
       }
-
-      const bootstrap = document.createElement('script');
-      bootstrap.src = 'flutter_bootstrap.js?v=' + cacheVersion;
-      document.body.appendChild(bootstrap);
-    })();
+    })().catch(() => {});
   </script>
 </body>
 </html>

@@ -25,6 +25,8 @@ retained so screens do not need unrelated rewrites.
 4. Redeploy the frontend after the backend is healthy. Reload the browser and
    sign in again to refresh its session. A previous prebuilt `build/web` bundle
    will continue to call the old provider until it is rebuilt and served.
+   Render's build prints a web bundle ID and publishes versioned JavaScript
+   filenames so browsers can fetch the current site after an update.
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `NEON_DATA_API_URL`, and a separate Data API
 JWT signing key are not used by this Flutter connection. Do not run `prisma db

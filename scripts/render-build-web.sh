@@ -11,6 +11,7 @@ if ! command -v flutter >/dev/null 2>&1; then
 fi
 flutter config --enable-web --no-analytics
 flutter pub get --enforce-lockfile
-flutter build web --release --no-pub \
+flutter build web --release --no-pub --pwa-strategy none \
   --dart-define="API_BASE_URL=${API_BASE_URL:-https://hasaniworkhub.onrender.com}"
 test -s build/web/main.dart.js
+node scripts/version-web-bundle.mjs
