@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../services/payroll_calculation_service.dart';
 import 'admin_activity_cards.dart';
+import 'admin_workflow_shortcuts.dart';
 
 const adminInk = Color(0xFF20242C);
 const adminGold = Color(0xFF987033);
@@ -1488,6 +1489,8 @@ class _ReferencePayrollDashboard extends StatelessWidget {
                       _header(context),
                       const SizedBox(height: 12),
                       _kpis(context, metrics),
+                      const SizedBox(height: 12),
+                      AdminWorkflowShortcuts(onNavigate: view.onNavigate),
                       const SizedBox(height: 12),
                       if (view.analytics != null)
                         view.analytics!
