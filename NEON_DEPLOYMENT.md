@@ -110,7 +110,7 @@ administrator's access take effect at the next sign-in.
 
 ## Configure payroll as Super Admin
 
-Apply the administration migration before editing payroll rules. Super Admins
+The backend applies the administration migrations at startup before serving payroll rules. Super Admins
 can schedule a company rule or employee exception for normal overtime and
 recurring allowances. Payroll Configuration controls the company-wide daily
 overtime payout cutoff and monthly short-hours waiver. Check Payroll Rules shows

@@ -70,6 +70,9 @@ class _OwnerPayrollRulesState extends State<OwnerPayrollRules> {
     super.dispose();
   }
 
+  String _errorMessage(Object? error) =>
+      error is StateError ? error.message : '$error';
+
   void _message(String message) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 
@@ -115,7 +118,7 @@ class _OwnerPayrollRulesState extends State<OwnerPayrollRules> {
       setState(() => _history = _loadHistory());
       _message('Payroll rule saved for ${DateFormat('MMMM yyyy').format(_month)}.');
     } catch (error) {
-      if (mounted) _message('$error');
+      if (mounted) _message(_errorMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -130,7 +133,7 @@ class _OwnerPayrollRulesState extends State<OwnerPayrollRules> {
       });
       if (mounted) setState(() => _effective = response);
     } catch (error) {
-      if (mounted) _message('$error');
+      if (mounted) _message(_errorMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -241,7 +244,16 @@ class _OwnerPayrollRulesState extends State<OwnerPayrollRules> {
         future: _history,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) return const LinearProgressIndicator();
-          if (snapshot.hasError) return Text('${snapshot.error}');
+          if (snapshot.hasError) {
+            return ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(_errorMessage(snapshot.error)),
+              trailing: TextButton(
+                onPressed: _busy ? null : () => setState(() => _history = _loadHistory()),
+                child: const Text('Retry'),
+              ),
+            );
+          }
           final rows = (snapshot.data?['history'] as List? ?? []);
           return Column(children: [
             if (rows.isEmpty) const ListTile(title: Text('No changes recorded for this setting.')),

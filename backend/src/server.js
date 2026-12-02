@@ -33,6 +33,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import nodemailer from "nodemailer";
 import { installDataApi, withDatabaseIdentity, claimsForRequest } from "./data-api.js";
+import { ensureAdministrationSchema } from "./administration-schema.js";
 import { ensureApplicationSchema, startPayslipReleaseWorker } from "./application-schema.js";
 import { installNotificationApi } from "./notification-api.js";
 import { startBirthdayWishWorker } from "./birthday-wishes.js";
@@ -4517,6 +4518,7 @@ let server;
 async function startServer() {
   await testDatabase();
   await ensureApplicationSchema(pool);
+  await ensureAdministrationSchema(pool);
   startPayslipReleaseWorker(pool);
   startBirthdayWishWorker(pool);
   startAnniversaryWishWorker(pool);

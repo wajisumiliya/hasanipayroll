@@ -40,9 +40,13 @@ export function installPayrollRuleSettings(app, { pool, authenticate }) {
       try {
         res.json({ ok: true, ...await handler(req) });
       } catch (error) {
+        if (!error.status) console.error('Payroll rule settings request failed:', error.code ?? 'unknown');
+        const schemaMissing = ['42P01', '3F000', '42703'].includes(error.code);
         res.status(error.status ?? 503).json({
           ok: false,
-          message: error.status ? error.message : 'Payroll rule settings are unavailable. Check the administration migration.',
+          message: error.status ? error.message : schemaMissing
+            ? 'Payroll settings are being set up. Try again after the backend deployment completes.'
+            : 'Payroll settings are temporarily unavailable. Try again shortly.',
         });
       }
     };
