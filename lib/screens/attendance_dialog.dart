@@ -705,7 +705,7 @@ class _AttendanceDialogState extends State<AttendanceDialog> {
     final shifts = <String, List<dynamic>>{
       '09:00 - 17:30 (60 min break)': ['09:00', '17:30', 60],
       '09:00 - 18:00 (90 min break)': ['09:00', '18:00', 90],
-      '09:00 - 20:00 (60 min break)': ['09:00', '20:00', 60],
+      '09:00 - 20:00 (90 min break)': ['09:00', '20:00', 90],
       '10:00 - 18:30 (60 min break)': ['10:00', '18:30', 60],
       '10:00 - 19:00 (90 min break)': ['10:00', '19:00', 90],
       '11:00 - 20:00 (90 min break)': ['11:00', '20:00', 90],
@@ -715,7 +715,6 @@ class _AttendanceDialogState extends State<AttendanceDialog> {
       '10:00 - 22:00 (90 min break)': ['10:00', '22:00', 90],
       '09:00 - 21:00 (120 min break)': ['09:00', '21:00', 120],
       '09:00 - 19:00 (60 min break)': ['09:00', '19:00', 60],
-      '09:00 - 18:00 (60 min break)': ['09:00', '18:00', 60],
     };
     const nonWorking = <String>[
       'OFF',
