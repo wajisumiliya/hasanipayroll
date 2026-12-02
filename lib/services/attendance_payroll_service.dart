@@ -3,6 +3,7 @@ import '../screens/supabase_service.dart';
 import 'payroll_calculation_service.dart';
 import 'payroll_edit_update.dart';
 import 'app_service.dart';
+import 'neon_api.dart';
 
 /// ============================================================================
 /// ATTENDANCE PAYROLL SERVICE
@@ -179,6 +180,19 @@ class AttendancePayrollService {
   // GENERATE MONTHLY PAYROLL
   // ==========================================================================
 
+  static Future<Map<String, dynamic>> _loadPayrollRules(
+    DateTime month, List<String> employeeIds,
+  ) => NeonApi.jsonRequest('/api/administration/payroll-rules/effective', body: {
+    'month': _periodText(month).substring(0, 7),
+    'employee_ids': employeeIds,
+  });
+
+  static Map<String, dynamic> _rulesFor(Map<String, dynamic> rules, String employeeId) => {
+    ...((rules['company'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{}),
+    ...((((rules['employees'] as Map?)?[employeeId]) as Map?)?.cast<String, dynamic>() ??
+        const <String, dynamic>{}),
+  };
+
   static Future<PayrollGenerationResult> generateMonthlyPayroll({
     required DateTime month,
     required List<String> employeeIds,
@@ -205,6 +219,7 @@ class AttendancePayrollService {
       _getMonthlyRostersForEmployees(normalizedIds, periodMonth),
       AppService.instance
           .attendanceAllowanceDisqualifiedEmployees(periodMonth, normalizedIds),
+      _loadPayrollRules(periodMonth, normalizedIds),
     ]);
     final employees = bulkData[0] as List<Map<String, dynamic>>;
     final salaryDefaults = bulkData[1] as List<Map<String, dynamic>>;
@@ -212,6 +227,7 @@ class AttendancePayrollService {
     final existingPayrollRows = bulkData[3] as List<Map<String, dynamic>>;
     final rosterRows = bulkData[4] as List<Map<String, dynamic>>;
     final allowanceDisqualified = bulkData[5] as Set<String>;
+    final payrollRules = bulkData[6] as Map<String, dynamic>;
     final employeeMap = <String, Map<String, dynamic>>{};
     final salaryDefaultMap = <String, Map<String, dynamic>>{};
     final attendanceByEmployee = <String, List<Map<String, dynamic>>>{};
@@ -274,6 +290,7 @@ class AttendancePayrollService {
           preloadedExistingPayroll: existingPayrollMap[employeeId],
           preloadedRosterRows: rostersByEmployee[employeeId] ?? const [],
           pendingPayrollWrites: pendingPayrollWrites,
+          payrollRules: _rulesFor(payrollRules, employeeId),
           usePreloadedData: true,
           attendanceAllowanceDisqualified:
               allowanceDisqualified.contains(employeeId),
@@ -422,6 +439,7 @@ class AttendancePayrollService {
     bool usePreloadedData = false,
     bool previewOnly = false,
     bool? attendanceAllowanceDisqualified,
+    Map<String, dynamic>? payrollRules,
   }) async {
     final employeeId = _normalizeId(employee['employee_id']);
     final employeeName = _text(employee['name']);
@@ -495,10 +513,19 @@ class AttendancePayrollService {
     final isForeignEmployee =
         foreignMarker.contains('FRN') || foreignMarker.contains('FOREIGN');
 
+    final currentUser = AppService.instance.currentUser;
+    final rules = payrollRules ?? (previewOnly &&
+        (currentUser?.isAdmin != true || currentUser?.adminScoped == true ||
+         currentUser?.isAttendanceAdmin == true || currentUser?.isRequestAdmin == true ||
+         currentUser?.isReviewer == true)
+      ? const <String, dynamic>{}
+      : _rulesFor(await _loadPayrollRules(month, [employeeId]), employeeId));
+    double amount(String key, Object? fallback) => _number(rules[key] ?? fallback);
+
     final basicSalary = _number(salaryDefault['basic_salary']);
     final fwSalary = _number(salaryDefault['fw_salary']);
     final configuredAttendanceAllowance =
-        _number(salaryDefault['elaun_kedatangan']);
+        amount('elaun_kedatangan', salaryDefault['elaun_kedatangan']);
     final disqualifiedForAttendanceAllowance =
         attendanceAllowanceDisqualified ??
             (configuredAttendanceAllowance > 0 &&
@@ -511,9 +538,12 @@ class AttendancePayrollService {
       configuredAmount: configuredAttendanceAllowance,
       disqualified: disqualifiedForAttendanceAllowance,
     );
-    final elaunPerkhidmatan = _number(salaryDefault['elaun_perkhidmatan']);
-    final elaunKerajinan = _number(salaryDefault['elaun_kerajinan']);
-    final elaunMakanan = _number(salaryDefault['elaun_makanan']);
+    final elaunPerkhidmatan = amount('elaun_perkhidmatan', salaryDefault['elaun_perkhidmatan']);
+    final elaunKerajinan = amount('elaun_kerajinan', salaryDefault['elaun_kerajinan']);
+    final elaunMakanan = amount('elaun_makanan', salaryDefault['elaun_makanan']);
+    final normalOtMultiplier = amount('normal_overtime_multiplier', 1.5);
+    final overtimeCutoff = amount('overtime_cutoff', 5);
+    final shortageWaiver = amount('shortage_waiver', 10);
     final pcb = _number(salaryDefault['pcb']);
     final zakat = _number(salaryDefault['zakat']);
 
@@ -712,10 +742,10 @@ class AttendancePayrollService {
           final rateHours =
               dailyRequiredHours > 0 ? dailyRequiredHours : requiredWorkHours;
           final dailyOtRate =
-              rateHours > 0 ? (basicSalary / 26.0 / rateHours) * 1.5 : 0.0;
+              rateHours > 0 ? (basicSalary / 26.0 / rateHours) * normalOtMultiplier : 0.0;
           final dailyOtAmount = otHours * dailyOtRate;
           if (PayrollCalculationService.isPayableOvertimeAmount(
-            dailyOtAmount,
+            dailyOtAmount, cutoff: overtimeCutoff,
           )) {
             approvedOtDays++;
             totalOvertimeHours += otHours;
@@ -728,7 +758,7 @@ class AttendancePayrollService {
     // Every local employee's normal-day net-working shortfall is deductible.
     // Foreign employees are deducted only for explicit UNPAID days.
     totalLateDeduction =
-        PayrollCalculationService.payableLateDeduction(totalLateDeduction);
+        PayrollCalculationService.payableLateDeduction(totalLateDeduction, waiver: shortageWaiver);
 
     final unpaidDeduction = _roundMoney(
       unpaidDailySalary * unpaidDays,
@@ -933,6 +963,7 @@ class AttendancePayrollService {
                   'EIS employee: ${eis.employee.toStringAsFixed(2)}. '
                   'EIS employer: ${eis.employer.toStringAsFixed(2)}. '
                   'Approved OT hours: ${totalOvertimeHours.toStringAsFixed(2)}. '
+                  'Normal OT multiplier: $normalOtMultiplier. '
                   'Approved OT days: $approvedOtDays. '
                   'Foreign worked OFF days: $foreignWorkedOffDays. '
                   'Foreign OFF days taken: ${foreignTakenOffDates.length}. '

@@ -40,6 +40,11 @@ class PdfService {
         .toList();
     var overtimeHours = monthlyAttendance.fold<double>(
         0, (sum, record) => sum + _overtimeHours(record));
+    final remarks = p.remarks ?? '';
+    final savedOvertimeHours = remarks.contains('Normal OT multiplier:')
+        ? double.tryParse(RegExp(r'Approved OT hours: (\d+(?:\.\d+)?)\.').firstMatch(remarks)?.group(1) ?? '')
+        : null;
+    if (savedOvertimeHours != null) overtimeHours = savedOvertimeHours;
     final isForeignEmployee = _isForeignAddress(employee.address);
     final requiredWorkMinutes = isForeignEmployee ? 630 : 450;
     final calendarDays = DateTime(p.period.year, p.period.month + 1, 0).day;
@@ -74,7 +79,7 @@ class PdfService {
     // Older cached attendance could omit approval minutes. When payroll has
     // a local OT amount, retain a monetary fallback so the payslip never shows
     // zero hours for paid overtime.
-    if (overtimeHours <= 0 && !isForeignEmployee && p.overtime > 0) {
+    if (savedOvertimeHours == null && overtimeHours <= 0 && !isForeignEmployee && p.overtime > 0) {
       final hourlyOtRate = p.basicSalary > 0
           ? (p.basicSalary / 26.0 / (requiredWorkMinutes / 60.0)) * 1.5
           : 0.0;

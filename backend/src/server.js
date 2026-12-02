@@ -1,3 +1,4 @@
+import { installPayrollRuleSettings } from './payroll-rule-settings.js';
 import { allowsScopedRequest, installAdminPermissions, isScopedAdmin, loginAllowed } from './admin-permissions.js';
 import { installAdminManagement } from './admin-management.js';
 import {installEmployeeWelfareApi} from './employee-welfare.js';
@@ -4373,6 +4374,7 @@ installSalaryReportTemporaryApi(app, { pool, authenticate });
 
 installAdminManagement(app, { pool, authenticate });
 installAdminPermissions(app, { pool, authenticate });
+installPayrollRuleSettings(app, { pool, authenticate });
 
 app.get('/api/admin/users', authenticate, requireAdmin, async (req,res) => {
   try {

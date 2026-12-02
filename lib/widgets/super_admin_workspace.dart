@@ -32,6 +32,12 @@ const _sections = <String, List<_Page>>{
     (18, 'Late Report', Icons.schedule_outlined),
     (4, 'Import Attendance', Icons.file_upload_outlined),
   ],
+  'Payroll configuration': [
+    (30, 'Check Payroll Rules', Icons.search),
+    (31, 'Overtime Rules', Icons.more_time_outlined),
+    (32, 'Recurring Allowances', Icons.account_balance_wallet_outlined),
+    (33, 'Payroll Configuration', Icons.tune_outlined),
+  ],
   'People and settings': [
     (24, 'Admin User Management', Icons.manage_accounts_outlined),
     (27, 'Branch Management', Icons.business_outlined),
@@ -282,7 +288,10 @@ class SuperAdminOverview extends StatelessWidget {
             _panel('Manage the system', [
               _link((24, 'Manage administrators', Icons.manage_accounts_outlined)),
               _link((1, 'Manage employees', Icons.groups_outlined)),
-              _link((7, 'Payroll settings', Icons.settings_outlined)),
+              _link((30, 'Check an employee’s rules', Icons.search)),
+              _link((31, 'Change overtime rates', Icons.more_time_outlined)),
+              _link((32, 'Change recurring allowances', Icons.account_balance_wallet_outlined)),
+              _link((33, 'Change payroll cutoffs', Icons.tune_outlined)),
               _link((17, 'Manage branch passwords', Icons.key_outlined)),
               _link((9, 'Review branch activity', Icons.history)),
             ]),

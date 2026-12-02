@@ -104,3 +104,16 @@ Use **Configuration permissions** to delegate Login and access settings or
 Payroll controls. These settings apply across the company, including when the
 administrator's operational access is restricted by branch. Changes to an
 administrator's access take effect at the next sign-in.
+
+
+## Configure payroll as Super Admin
+
+Apply the administration migration before editing payroll rules. Super Admins
+can schedule a company rule or employee exception for normal overtime and
+recurring allowances. Payroll Configuration controls the company-wide daily
+overtime payout cutoff and monthly short-hours waiver. Check Payroll Rules shows
+which settings apply in a selected month. The generation and administrator
+preview flows use those settings. Existing saved payroll retains its amounts.
+
+One-time bonuses, commissions, and advance deductions are entered from
+**Edit Payroll** for the employee and payroll month.

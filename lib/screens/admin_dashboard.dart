@@ -61,6 +61,7 @@ import '../widgets/app_reload_button.dart';
 import '../widgets/premium_portal_sidebar.dart';
 import '../widgets/super_admin_workspace.dart';
 import 'admin_user_management.dart';
+import 'owner_payroll_rules.dart';
 import 'scoped_administration.dart';
 import '../widgets/modern_admin_overview.dart';
 import '../widgets/admin_analytics.dart';
@@ -881,6 +882,62 @@ class _AdminDashboardState extends State<AdminDashboard>
     }
   }
 
+  Future<void> _changeOwnerPassword() async {
+    var current = '';
+    var replacement = '';
+    final form = GlobalKey<FormState>();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Change password'),
+        content: Form(key: form, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextFormField(
+            obscureText: true,
+            onChanged: (value) => current = value,
+            decoration: const InputDecoration(labelText: 'Current password'),
+            validator: (value) => value?.trim().isNotEmpty == true ? null : 'Enter your current password.',
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            obscureText: true,
+            onChanged: (value) => replacement = value,
+            decoration: const InputDecoration(labelText: 'New password'),
+            validator: (value) {
+              final password = value?.trim() ?? '';
+              if (password.length < 16 || utf8.encode(password).length > 72) {
+                return 'Use at least 16 characters and at most 72 bytes.';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Confirm new password'),
+            validator: (value) => value == replacement ? null : 'Passwords do not match.',
+          ),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(context, true);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final saved = await service.updatePassword(currentPassword: current, newPassword: replacement);
+    if (!mounted) return;
+    if (saved) {
+      await logout();
+    } else {
+      _message('Could not change the password. Check your current password and try again.');
+    }
+  }
+
   Widget _ownerPage(app_user user) {
     if (selectedPage == 0) {
       return SuperAdminOverview(
@@ -898,6 +955,10 @@ class _AdminDashboardState extends State<AdminDashboard>
     if (selectedPage == 27) return const AdministrationRecords(resource: 'branches');
     if (selectedPage == 28) return const AdministrationRecords(resource: 'attendance-review');
     if (selectedPage == 29) return const AdministrationRecords(resource: 'payroll-review');
+    if (selectedPage == 30) return const OwnerPayrollRules(key: ValueKey(30), mode: OwnerPayrollRulesMode.inspect);
+    if (selectedPage == 31) return const OwnerPayrollRules(key: ValueKey(31), mode: OwnerPayrollRulesMode.overtime);
+    if (selectedPage == 32) return const OwnerPayrollRules(key: ValueKey(32), mode: OwnerPayrollRulesMode.allowances);
+    if (selectedPage == 33) return const OwnerPayrollRules(key: ValueKey(33), mode: OwnerPayrollRulesMode.policy);
     if (selectedPage == 23) {
       return ListView(
         padding: const EdgeInsets.all(24),
@@ -906,6 +967,13 @@ class _AdminDashboardState extends State<AdminDashboard>
             leading: const Icon(Icons.person_outline),
             title: Text(user.displayName ?? user.username),
             subtitle: Text('${user.username} · Super Admin'),
+          )),
+          Card(child: ListTile(
+            leading: const Icon(Icons.password_outlined),
+            title: const Text('Change password'),
+            subtitle: const Text('You’ll sign in again after updating your password.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _changeOwnerPassword,
           )),
         ],
       );
