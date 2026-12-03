@@ -4,7 +4,7 @@ description: Hasani Books payroll portal for Android, iOS and Web.
 
 publish_to: "none"
 
-version: 1.0.34+41
+version: 1.0.36+43
 environment:
   sdk: ">=3.5.0 <4.0.0"
 
@@ -85,3 +85,4 @@ flutter_launcher_icons:
 
   adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground: "assets/hb_payroll_icon.png"
+  adaptive_icon_foreground_inset: 24

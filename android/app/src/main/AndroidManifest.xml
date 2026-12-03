@@ -2,10 +2,12 @@
 
     <!-- Required for Supabase / Internet connectivity in release APK -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-feature android:name="android.hardware.fingerprint" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:label="hasani_payroll_portal"
+        android:label="Hb Payroll"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
 
