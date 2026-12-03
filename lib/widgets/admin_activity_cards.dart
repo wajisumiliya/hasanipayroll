@@ -108,8 +108,9 @@ class AdminActivityCards extends StatelessWidget {
       if (IncrementEligibilityService.recordedMonth(snapshot?['applied_inc_details']) == selected) continue;
       final useSnapshot = snapshot != null && recorded != null && recorded.isAfter(selected);
       final previousBasis = snapshot?['inc_details_before'];
+      final previousJoining = snapshot?['joining_date_before'];
       final basis = useSnapshot ? previousBasis : current;
-      final joining = useSnapshot ? snapshot?['joining_date_before'] : e['joining_date'];
+      final joining = useSnapshot ? previousJoining : e['joining_date'];
       final schedule = IncrementEligibilityService.dueForMonth(basis, month,
           joiningDate: joining);
       if (schedule == null) continue;
