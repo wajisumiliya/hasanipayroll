@@ -102,11 +102,14 @@ class AdminActivityCards extends StatelessWidget {
       final snapshot = e['_increment_eligibility'] is Map
           ? e['_increment_eligibility'] as Map
           : null;
-      final basis =
-          snapshot == null ? e['inc_details'] : snapshot['inc_details_before'];
-      final joining = snapshot == null
-          ? e['joining_date']
-          : snapshot['joining_date_before'];
+      final current = e['inc_details'];
+      final recorded = IncrementEligibilityService.recordedMonth(current);
+      final selected = DateTime(month.year, month.month);
+      if (IncrementEligibilityService.recordedMonth(snapshot?['applied_inc_details']) == selected) continue;
+      final useSnapshot = snapshot != null && recorded != null && recorded.isAfter(selected);
+      final previousBasis = snapshot?['inc_details_before'];
+      final basis = useSnapshot ? previousBasis : current;
+      final joining = useSnapshot ? snapshot?['joining_date_before'] : e['joining_date'];
       final schedule = IncrementEligibilityService.dueForMonth(basis, month,
           joiningDate: joining);
       if (schedule == null) continue;
@@ -823,7 +826,7 @@ class AdminActivityCards extends StatelessWidget {
                         : money(number(r['total_allowances']))
                   ],
               note:
-                  'Eligibility Basis shows the saved pre-payroll increment when available; Eligible From is six months later. Overdue awards remain eligible through month ten after the last increment. Blank inc_details uses six or more months of service for employees who joined from 1 January 2026. Active employees only. Salary and allowances come from salary defaults.',
+                  'Eligibility Basis uses the latest recorded increment for the selected month. Employees already awarded an increment are removed from the pending list. Eligible From is six months later. Overdue awards remain eligible through month ten after the last increment. Blank inc_details uses six or more months of service for employees who joined from 1 January 2026. Active employees only. Salary and allowances come from salary defaults.',
               increments: true),
           card(context,
               title: 'Upcoming Birthdays',

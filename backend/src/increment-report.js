@@ -13,6 +13,15 @@ function amounts(row) {
   const values = fields.map(field => Number(row[field] ?? 0));
   return values.every(value => Number.isFinite(value) && value >= 0) ? values : null;
 }
+function recordedIncrementMonth(text) {
+  const match = /^([A-Z]{3,4})[-/](\d{4}|\d{2})(?:\D|$)/.exec(text);
+  const months = {JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,SEPT:9,OCT:10,NOV:11,DEC:12};
+  if (!match) return null;
+  const scheduleYear = Number(match[2]) + (match[2].length === 2 ? 2000 : 0);
+  const lastMonth = months[match[1]];
+  return lastMonth ? {scheduleYear, lastMonth} : null;
+}
+
 export function incrementEligibility(value, year, month, joiningDate=null) {
   const text = key(value);
   if (!text) {
@@ -23,14 +32,11 @@ export function incrementEligibility(value, year, month, joiningDate=null) {
     if (due > new Date(Date.UTC(year,month-1,1))) return null;
     return {last_increment_month:null,eligible_from:due.toISOString().slice(0,10),last_amount:null};
   }
-  const match = /^([A-Z]{3,4})[-/](\d{4}|\d{2})(?:\D|$)/.exec(text);
-  const months = {JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,SEPT:9,OCT:10,NOV:11,DEC:12};
-  if (!match) return null;
-  const scheduleYear = Number(match[2]) + (match[2].length === 2 ? 2000 : 0);
+  const recorded = recordedIncrementMonth(text);
+  if (!recorded) return null;
+  const {scheduleYear, lastMonth} = recorded;
   const separator = text.lastIndexOf('/');
   const amount = separator < 0 ? NaN : Number(text.slice(separator + 1).trim());
-  const lastMonth = months[match[1]];
-  if (!lastMonth) return null;
   const dueKey = monthKey(scheduleYear,lastMonth) + 6;
   const overdueMonths = monthKey(year,month) - dueKey;
   if (overdueMonths < 0 || overdueMonths > 4) return null;
@@ -77,8 +83,11 @@ export function buildIncrementReport({employees, payroll, year, month, mode, bra
     const foreign = key(employee.address).includes('FRN');
     if ((staffScope === 'local' && foreign) || (staffScope === 'foreign' && !foreign)) continue;
     const snapshot=employee.increment_snapshot;
-    const basis=snapshot?snapshot.inc_details_before:employee.inc_details;
-    const joining=snapshot?snapshot.joining_date_before:employee.joining_date;
+    const recorded = recordedIncrementMonth(key(employee.inc_details));
+    const useSnapshot = snapshot && (mode === 'comparison' || (recorded &&
+      monthKey(recorded.scheduleYear, recorded.lastMonth) > monthKey(year, month)));
+    const basis = useSnapshot ? snapshot.inc_details_before : employee.inc_details;
+    const joining = useSnapshot ? snapshot.joining_date_before : employee.joining_date;
     const eligibility = key(employee.is_active) === 'TRUE' ? incrementEligibility(basis, year, month, joining) : null;
     const salaryValue=value=>value==null?null:(Number.isFinite(Number(value))&&Number(value)>=0?Number(value):null);
     const allowanceFields=['elaun_kedatangan','elaun_perkhidmatan','elaun_kerajinan','elaun_makanan'];
@@ -87,7 +96,8 @@ export function buildIncrementReport({employees, payroll, year, month, mode, bra
     const evidence = payrollIncrementEvidence(histories.get(id) ?? [], year, month);
     let result;
     if (mode === 'eligible') {
-      if (!eligibility) continue;
+      const applied = recordedIncrementMonth(key(snapshot?.applied_inc_details));
+      if (!eligibility || (applied?.scheduleYear === year && applied.lastMonth === month)) continue;
       result = 'Eligible';
     } else {
       if (!eligibility && (evidence.state === 'no_payroll' || (evidence.state === 'compared' && evidence.actual === 0))) continue;

@@ -48,16 +48,16 @@ test('pre-save eligibility snapshot keeps an auto-updated current-month recipien
   assert.equal(report.reports[0].inc_details,'OCT-26/50');
   assert.equal(report.reports[0].eligibility_basis,'APR-26/50');
   assert.equal(report.reports[0].eligible_from,'2026-10-01');
+  assert.equal(build([e],[],'eligible').reports.length,0);
 });
 
 test('September award cannot qualify for October without an earlier saved basis',()=>{
   const e=employee('SEPT',{inc_details:'SEP-26/100'});
   assert.equal(build([e],[],'eligible').reports.length,0);
   const historical={...e,increment_snapshot:{inc_details_before:'MAR-26/100'}};
-  const row=build([historical],[],'eligible').reports[0];
-  assert.equal(row.inc_details,'SEP-26/100');
-  assert.equal(row.eligibility_basis,'MAR-26/100');
-  assert.equal(row.eligible_from,'2026-09-01');
+  assert.equal(build([historical],[],'eligible').reports.length,0);
+  const laterAward={...historical,inc_details:'NOV-26/100'};
+  assert.equal(build([laterAward],[],'eligible').reports[0].eligibility_basis,'MAR-26/100');
 });
 
 test('eligibility PDF list exists before payroll, scopes branches and excludes inactive employees',()=>{
