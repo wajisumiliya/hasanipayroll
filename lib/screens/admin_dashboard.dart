@@ -19261,8 +19261,13 @@ class _AdminDashboardState extends State<AdminDashboard>
               comparison, selectedPayrollMonth,
             );
             if (increment != null) {
-              final month = DateFormat('MMM-yy', 'en').format(selectedPayrollMonth).toUpperCase();
-              return '$month/${increment.toStringAsFixed(0)}';
+              const monthLabels = [
+                'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
+                'JUL', 'AUG', 'SEPT', 'OCT', 'NOV', 'DEC',
+              ];
+              final month = monthLabels[selectedPayrollMonth.month - 1];
+              final year = (selectedPayrollMonth.year % 100).toString().padLeft(2, '0');
+              return '$month-$year/${increment.toStringAsFixed(0)}';
             }
             return salaryMap[employeeId]?['inc_details']?.toString().trim() ?? '';
           }
