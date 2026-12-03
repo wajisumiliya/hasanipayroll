@@ -18,7 +18,7 @@ function clock(value) {
   return hour*60 + +match[2];
 }
 const firstClock = (...values) => values.find(v => clock(v) != null) ?? null;
-function duration(start, end) {
+export function duration(start, end) {
   const a = clock(start), b = clock(end);
   return a == null || b == null ? null : (b - a + 1440) % 1440;
 }

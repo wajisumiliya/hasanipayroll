@@ -4,6 +4,7 @@ import '../models/payroll.dart';
 import '../services/login_habitat_scene.dart';
 import 'animated_waterfall_scene.dart';
 import 'employee_identity_card.dart';
+import 'ramadan_countdown.dart';
 
 /// Employee dashboard presentation. All payroll, privacy and navigation values
 /// are supplied by the portal so this layout never recalculates payroll.
@@ -23,13 +24,16 @@ class EmployeeMountainDashboard extends StatelessWidget {
       required this.unread,
       required this.onNavigate,
       required this.isLocal,
+      this.leaveRequestsEnabled = true,
+      this.overtimeRequestsEnabled = true,
       this.onPayslip});
   final Employee employee;
   final DateTime now;
   final String period, gross, deductions, net, status, checkIn, checkOut;
   final Color statusColor;
   final int unread;
-  final bool isLocal;
+  final bool isLocal, leaveRequestsEnabled, overtimeRequestsEnabled;
+  bool get _showLeave => isLocal && leaveRequestsEnabled;
   final ValueChanged<int> onNavigate;
   final VoidCallback? onPayslip;
   static const ink = Color(0xFF102B50), blue = Color(0xFF1764D5);
@@ -152,8 +156,8 @@ class EmployeeMountainDashboard extends StatelessWidget {
           final entries = [
             ('Payslips', Icons.description_outlined, 1),
             ('Attendance', Icons.calendar_month_outlined, 2),
-            ('OT Request', Icons.more_time_outlined, 6),
-            if (isLocal) ('Leave', Icons.flight_takeoff_outlined, 3),
+            if (overtimeRequestsEnabled) ('OT Request', Icons.more_time_outlined, 6),
+            if (_showLeave) ('Leave', Icons.flight_takeoff_outlined, 3),
             ('Bank Info', Icons.account_balance_outlined, 4),
             ('Password', Icons.lock_outline, 5)
           ];
@@ -252,7 +256,11 @@ class EmployeeMountainDashboard extends StatelessWidget {
                         const SizedBox(height: 16),
                         workday(),
                         const SizedBox(height: 16),
-                        leave()
+                        const RamadanCountdown(),
+                        if (_showLeave) ...[
+                          const SizedBox(height: 16),
+                          leave(),
+                        ],
                       ] else ...[
                         Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -270,8 +278,12 @@ class EmployeeMountainDashboard extends StatelessWidget {
                             children: [
                               Expanded(flex: 4, child: workday()),
                               const SizedBox(width: 18),
-                              Expanded(child: leave())
+                              const Expanded(flex: 3, child: RamadanCountdown()),
                             ]),
+                        if (_showLeave) ...[
+                          const SizedBox(height: 16),
+                          leave(),
+                        ],
                       ],
                       const SizedBox(height: 18),
                       quick(),

@@ -7,6 +7,7 @@ import {installSalaryReportAssignmentsApi} from './salary-report-assignments.js'
 import {installSalaryReportApi} from './salary-report.js';
 import { installAttendanceRosterApi } from './attendance-roster-api.js';
 import { installEmployeeAttendanceMonthApi } from './employee-attendance-month.js';
+import { installEmployeeAttendanceSummaryApi } from "./employee-attendance-summary.js";
 import { installAttendanceBatchPrintApi } from './attendance-batch-print.js';
 import { installApprovedOtReportApi } from './approved-ot-report.js';
 import { createReadResponseCache } from './read-response-cache.js';
@@ -1906,6 +1907,7 @@ installIncrementReportApi(app, { authenticate, pool });
 installAttendancePrintContextApi(app, { authenticate, pool });
 installAttendanceRosterApi(app, { authenticate, pool });
 installEmployeeAttendanceMonthApi(app, { authenticate, pool });
+installEmployeeAttendanceSummaryApi(app, { authenticate, pool });
 installAttendanceBatchPrintApi(app, { authenticate, pool });
 installEmployeeEditorApi(app, { authenticate, pool });
 

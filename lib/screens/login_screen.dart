@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
@@ -12,7 +13,9 @@ import '../services/app_service.dart';
 import '../services/notification_service.dart';
 import '../services/login_habitat_scene.dart';
 import '../theme/daily_portal_theme.dart';
+import '../utils/app_reload.dart';
 import '../widgets/animated_waterfall_scene.dart';
+import '../widgets/android_employee_login.dart';
 import '../widgets/hasani_login_ledger.dart';
 import 'admin_dashboard.dart';
 import 'branch_dashboard.dart';
@@ -36,6 +39,12 @@ class _LoginScreenState extends State<LoginScreen>
   final TextEditingController usernameController = TextEditingController();
 
   final TextEditingController passwordController = TextEditingController();
+
+  static const _biometrics = MethodChannel('com.hasani.payroll/employee_biometrics');
+  bool get _usesAndroidLayout => defaultTargetPlatform == TargetPlatform.android;
+  bool get _isAndroid => !kIsWeb && _usesAndroidLayout;
+  bool _fingerprintEnabled = false;
+  VoidCallback? _unregisterAutoReload;
 
   bool obscurePassword = true;
   bool loading = false;
@@ -68,6 +77,14 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   void initState() {
     super.initState();
+    if (kIsWeb && _usesAndroidLayout) {
+      _unregisterAutoReload = registerPayrollAutoReload(() =>
+          mounted &&
+          !loading &&
+          usernameController.text.isEmpty &&
+          passwordController.text.isEmpty &&
+          ModalRoute.of(context)?.isCurrent == true);
+    }
     _entranceController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
@@ -75,11 +92,11 @@ class _LoginScreenState extends State<LoginScreen>
     _ambientController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 9),
-    )..repeat(reverse: true);
+    );
     _rainController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2600),
-    )..repeat();
+    );
     _heroEntrance = CurvedAnimation(
       parent: _entranceController,
       curve: const Interval(0, .72, curve: Curves.easeOutCubic),
@@ -88,8 +105,15 @@ class _LoginScreenState extends State<LoginScreen>
       parent: _entranceController,
       curve: const Interval(.18, 1, curve: Curves.easeOutCubic),
     );
-    _entranceController.forward();
-    _startDateTimeAndWeather();
+    if (_usesAndroidLayout) {
+      loading = true;
+      if (_isAndroid) _refreshFingerprintStatus();
+    } else {
+      _entranceController.forward();
+      _ambientController.repeat(reverse: true);
+      _rainController.repeat();
+      _startDateTimeAndWeather();
+    }
     _restoreSession();
   }
 
@@ -149,7 +173,7 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_loginImagesPrecached) return;
+    if (_usesAndroidLayout || _loginImagesPrecached) return;
     _loginImagesPrecached = true;
     precacheImage(AssetImage(_habitatScene.asset), context);
   }
@@ -167,11 +191,14 @@ class _LoginScreenState extends State<LoginScreen>
       }
     } catch (_) {
       // Session restoration failure is handled by the normal login flow.
+    } finally {
+      if (mounted && _usesAndroidLayout) setState(() => loading = false);
     }
   }
 
   @override
   void dispose() {
+    _unregisterAutoReload?.call();
     _entranceController.dispose();
     _ambientController.dispose();
     _rainController.dispose();
@@ -368,12 +395,130 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
-  Future<void> _login() async {
+  Future<Map<String, bool>> _refreshFingerprintStatus() async {
+    try {
+      final status = await _biometrics.invokeMapMethod<String, bool>('status') ??
+          const <String, bool>{};
+      if (mounted) setState(() => _fingerprintEnabled = status['enabled'] == true);
+      return status;
+    } on PlatformException {
+      return const {};
+    } on MissingPluginException {
+      return const {};
+    }
+  }
+
+  Future<void> _removeFingerprint() async {
+    final remove = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove fingerprint login?'),
+        content: const Text('You can sign in with your password and set it up again.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (!mounted || remove != true) return;
+    try {
+      await _biometrics.invokeMethod<void>('remove');
+      await _refreshFingerprintStatus();
+    } on PlatformException {
+      if (mounted) _showError('Unable to remove fingerprint login. Please try again.');
+    }
+  }
+
+  Future<void> _offerFingerprint(
+    String username, String password, String employeeId,
+  ) async {
+    final status = await _refreshFingerprintStatus();
+    if (!mounted || status['available'] != true || status['enabled'] == true) return;
+    final enable = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Enable fingerprint login?'),
+        content: const Text(
+          'Save an encrypted sign-in credential on this phone. '
+          'Anyone whose supported biometrics are enrolled on this phone can use it.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Not now')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Enable')),
+        ],
+      ),
+    );
+    if (!mounted || enable != true) return;
+    try {
+      await _biometrics.invokeMethod<bool>('enable', {
+        'username': username,
+        'password': password,
+        'employeeId': employeeId,
+      });
+    } on PlatformException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Fingerprint setup did not finish. You can try again after signing in.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _loginWithFingerprint() async {
+    if (loading) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      loading = true;
+      errorMessage = null;
+    });
+    Map<String, String>? credential;
+    try {
+      final status = await _refreshFingerprintStatus();
+      if (!mounted) return;
+      if (status['available'] != true) {
+        _showError('Set up a supported fingerprint in Android Settings, or sign in with your password.');
+        return;
+      }
+      if (status['enabled'] != true) {
+        _showError('Sign in with your password first to enable fingerprint login.');
+        return;
+      }
+      credential = await _biometrics.invokeMapMethod<String, String>('read');
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      if (error.code == 'ENROLLMENT_CHANGED') {
+        await _refreshFingerprintStatus();
+        if (!mounted) return;
+        _showError('Your Android biometrics changed. Sign in with your password to set up fingerprint login again.');
+      } else {
+        _showError('Fingerprint verification was unavailable. Please use your password.');
+      }
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+    final username = credential?['username'];
+    final password = credential?['password'];
+    final employeeId = credential?['employeeId'];
+    if (mounted && username != null && password != null && employeeId != null) {
+      await _login(
+        fingerprintUsername: username,
+        fingerprintPassword: password,
+        biometricEmployeeId: employeeId,
+      );
+    }
+  }
+
+  Future<void> _login({
+    String? fingerprintUsername,
+    String? fingerprintPassword,
+    String? biometricEmployeeId,
+  }) async {
     FocusScope.of(context).unfocus();
     _stopIdleCatCycle();
 
-    final username = usernameController.text.trim();
-    final password = passwordController.text;
+    final username = fingerprintUsername ?? usernameController.text.trim();
+    final password = fingerprintPassword ?? passwordController.text;
+    final usingFingerprint = fingerprintUsername != null;
 
     if (username.isEmpty) {
       _showError(
@@ -402,6 +547,7 @@ class _LoginScreenState extends State<LoginScreen>
       final result = await service.login(
         username,
         password,
+        biometricEmployeeId: biometricEmployeeId,
       );
 
       if (!mounted) return;
@@ -413,7 +559,9 @@ class _LoginScreenState extends State<LoginScreen>
       if (result != null && result != 'FIRST_LOGIN_PASSWORD_REQUIRED') {
         setState(() {
           loading = false;
-          errorMessage = result;
+          errorMessage = usingFingerprint
+              ? '$result You can sign in with your password.'
+              : result;
         });
 
         _startIdleCatCycle();
@@ -459,9 +607,16 @@ class _LoginScreenState extends State<LoginScreen>
         return;
       }
 
-      setState(() {
-        loading = false;
-      });
+      final employeeId = user.employeeId;
+      if (_isAndroid &&
+          !usingFingerprint &&
+          user.isEmployee &&
+          !user.isReviewer &&
+          employeeId != null &&
+          employeeId.isNotEmpty) {
+        await _offerFingerprint(username, password, employeeId);
+        if (!mounted) return;
+      }
 
       // Request-admin accounts do not represent an employee or branch device.
       // Notification setup must never prevent a successful login.
@@ -477,6 +632,7 @@ class _LoginScreenState extends State<LoginScreen>
       }
 
       if (!mounted) return;
+      setState(() => loading = false);
       _openCorrectPortal(user);
     } catch (_) {
       if (!mounted) return;
@@ -757,6 +913,21 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (_usesAndroidLayout) {
+      return AndroidEmployeeLogin(
+        username: usernameController,
+        password: passwordController,
+        obscurePassword: obscurePassword,
+        loading: loading,
+        fingerprintEnabled: _fingerprintEnabled,
+        onTogglePassword: () => setState(() => obscurePassword = !obscurePassword),
+        onSignIn: _login,
+        onForgotPassword: _showForgotPasswordDialog,
+        onFingerprint: _isAndroid ? _loginWithFingerprint : null,
+        onRemoveFingerprint: _removeFingerprint,
+        error: errorMessage,
+      );
+    }
     return _sevenDayLoginPage(context);
   }
 

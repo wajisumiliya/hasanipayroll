@@ -13,6 +13,7 @@ import 'package:postgrest/postgrest.dart';
 import 'neon_api.dart';
 import 'attendance_allowance_service.dart';
 
+import '../models/employee_attendance_summary.dart';
 import '../models/payroll.dart';
 import '../screens/supabase_service.dart';
 
@@ -364,6 +365,18 @@ class AppService extends ChangeNotifier {
     return (data['branches'] as List)
         .map((row) => Map<String, dynamic>.from(row as Map))
         .toList();
+  }
+
+  Future<Map<String, dynamic>> loadEmployeeRequestFeatures() =>
+      _getAuth('/api/employee/request-features');
+
+  Future<EmployeeAttendanceSummary> loadEmployeeAttendanceSummary() async {
+    final data = await _getAuth('/api/attendance/employee-summary');
+    final summary = data['summary'];
+    if (data['ok'] != true || summary is! Map) {
+      throw StateError('Unable to load the attendance summary.');
+    }
+    return EmployeeAttendanceSummary.fromJson(Map<String, dynamic>.from(summary));
   }
 
   /// Authenticated attendance rows from Neon, scoped by the Node API.
@@ -1985,8 +1998,9 @@ class AppService extends ChangeNotifier {
 
   Future<String?> login(
     String username,
-    String password,
-  ) async {
+    String password, {
+    String? biometricEmployeeId,
+  }) async {
     final enteredUsername = username.trim();
     final enteredPassword = password.trim();
 
@@ -2028,6 +2042,13 @@ class AppService extends ChangeNotifier {
 
       final role =
           userData['role']?.toString().trim().toLowerCase() ?? 'employee';
+
+      if (biometricEmployeeId != null &&
+          (role != 'employee' ||
+              userData['isReviewer'] == true ||
+              employeeId.toUpperCase() != biometricEmployeeId.toUpperCase())) {
+        return 'This fingerprint sign-in is linked to a different employee account.';
+      }
 
       if (firstLogin && (role == 'employee' || data['requiresPasswordChange'] == true)) {
         _firstLoginOtpState = FirstLoginOtpState(

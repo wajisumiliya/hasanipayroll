@@ -187,8 +187,22 @@ function sendError(res, error) {
   const message = error instanceof DataApiError ? error.message : lockedPayroll ? 'This payroll is locked. Save it through an authorized payroll adjustment.' : error.code === '40001' ? 'Payroll changed since it was loaded. Reload before adjusting.' : status === 403 ? 'Access denied.' : status === 409 ? 'This change conflicts with existing records or database rules.' : 'Unable to complete the database request.';
   res.status(status).json({ code: error.code || 'DATABASE_UNAVAILABLE', message, details: null, hint: null });
 }
+function employeeRequestFeatures() {
+  return {
+    leave: process.env.EMPLOYEE_LEAVE_REQUESTS_ENABLED === 'true',
+    overtime: process.env.EMPLOYEE_OT_REQUESTS_ENABLED === 'true',
+  };
+}
+
 export function installDataApi(app, { pool, authenticate }) {
   const metadataCache = new Map();
+  app.get('/api/employee/request-features', authenticate, (req, res) => {
+    if (String(req.user?.role ?? '').toLowerCase() !== 'employee') {
+      return res.status(403).json({ ok: false, message: 'Employee access required.' });
+    }
+    res.set('Cache-Control', 'no-store');
+    return res.json({ ok: true, ...employeeRequestFeatures() });
+  });
   async function metadata(table, req) {
     let schema = metadataCache.get(table);
     if (!schema || schema.expiresAt < Date.now()) {
@@ -237,6 +251,13 @@ export function installDataApi(app, { pool, authenticate }) {
       const table = req.params.table;
       if (!TABLES.has(table)) throw new DataApiError('Table is not available', 404);
       const readOnly = ['GET', 'HEAD'].includes(req.method);
+      if (!readOnly && String(req.user?.role ?? '').toLowerCase() === 'employee') {
+        const features = employeeRequestFeatures();
+        if ((table === 'leave_requests' && !features.leave) ||
+            (table === 'overtime_requests' && !features.overtime)) {
+          throw new DataApiError('Employee requests are currently turned off.', 403, '42501');
+        }
+      }
       if (req.auth?.app_metadata?.is_reviewer) throw new DataApiError('Reviewer uses the synthetic preview API', 403);
       if (req.auth?.app_metadata?.staff_scope === 'attendance' && !['attendance','employees','branches','monthly_rosters','daily_rosters'].includes(table)) throw new DataApiError('Access denied', 403);
       if (req.auth?.app_metadata?.staff_scope === 'attendance' && !readOnly && table !== 'attendance') throw new DataApiError('Access denied', 403);

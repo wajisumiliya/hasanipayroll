@@ -26,4 +26,5 @@ await Promise.all([
 await writeFile(file('index.html'), index
   .replaceAll('__HASANI_WEB_VERSION__', version)
   .replaceAll('__HASANI_WEB_BOOTSTRAP__', bootstrapName));
+await writeFile(file('web-version.json'), JSON.stringify({ version }));
 console.log(`Published Hasani web bundle ${version}`);

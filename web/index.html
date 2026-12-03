@@ -24,14 +24,31 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="hbpayroll">
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/hbpayroll-180.png?v=3">
+  <meta name="apple-mobile-web-app-title" content="Hb Payroll">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/hbpayroll-180.png?v=5">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="icons/hbpayroll-192.png?v=3"/>
+  <link rel="icon" type="image/png" href="icons/hbpayroll-192.png?v=5"/>
 
-  <title>hbpayroll</title>
-  <link rel="manifest" href="manifest.json?v=3">
+  <title>Hb Payroll</title>
+  <link rel="manifest" href="manifest.json?v=5">
+  <style>
+    .payroll-update {
+      position: fixed;
+      z-index: 10000;
+      top: max(12px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: calc(100% - 24px);
+      padding: 10px 16px;
+      border: 1px solid #7697bd;
+      border-radius: 8px;
+      background: #082750;
+      color: white;
+      font: 600 14px system-ui, sans-serif;
+      cursor: pointer;
+    }
+  </style>
 </head>
 <body>
   <script>
@@ -70,18 +87,83 @@
   -->
   <script>
     (async () => {
-      const version = '__HASANI_WEB_VERSION__';
-      const bootstrapPath = '__HASANI_WEB_BOOTSTRAP__';
+      const embeddedVersion = '__HASANI_WEB_VERSION__';
+      const embeddedBootstrap = '__HASANI_WEB_BOOTSTRAP__';
       const key = 'hasani-payroll-cache-version';
+      const versionPattern = /^[0-9a-f]{16}$/;
+      const readVersion = async () => {
+        if (!versionPattern.test(embeddedVersion)) return null;
+        try {
+          const response = await fetch(new URL('web-version.json', document.baseURI), {
+            cache: 'no-store',
+            signal: AbortSignal.timeout(3000),
+          });
+          if (!response.ok) return null;
+          const data = await response.json();
+          return typeof data.version === 'string' && versionPattern.test(data.version)
+            ? data.version : null;
+        } catch (_) {
+          return null;
+        }
+      };
+
+      const latest = await readVersion();
+      const version = latest || embeddedVersion;
+      const bootstrapPath = latest
+        ? `flutter_bootstrap.${latest}.js`
+        : embeddedBootstrap.startsWith('__HASANI_') ? 'flutter_bootstrap.js' : embeddedBootstrap;
       try {
         if (localStorage.getItem(key) !== version) {
           await retirePayrollWebCache();
           localStorage.setItem(key, version);
         }
-      } finally {
-        const bootstrap = document.createElement('script');
-        bootstrap.src = bootstrapPath.startsWith('__HASANI_') ? 'flutter_bootstrap.js' : bootstrapPath;
-        document.body.appendChild(bootstrap);
+      } catch (_) {
+        // A blocked storage policy should still allow the portal to load.
+      }
+      const bootstrap = document.createElement('script');
+      bootstrap.src = bootstrapPath;
+      document.body.appendChild(bootstrap);
+
+      const installed = window.matchMedia('(display-mode: standalone)').matches;
+      let checking = false;
+      let reloading = false;
+
+      const reload = () => {
+        if (reloading) return;
+        reloading = true;
+        const notice = document.getElementById('payroll-update');
+        if (notice) notice.disabled = true;
+        window.reloadLatestPayrollApp();
+      };
+
+      const checkForUpdate = async () => {
+        if (document.visibilityState !== 'visible' || checking || reloading) return;
+        if (!installed && document.getElementById('payroll-update')) return;
+        checking = true;
+        const next = await readVersion();
+        checking = false;
+        if (!next || next === version || document.visibilityState !== 'visible' || reloading) return;
+
+        // Flutter knows which screens can reload without discarding active work.
+        if (installed && window.payrollAutoReloadCheck?.() === true) {
+          reload();
+          return;
+        }
+        if (installed || document.getElementById('payroll-update')) return;
+
+        const notice = document.createElement('button');
+        notice.id = 'payroll-update';
+        notice.className = 'payroll-update';
+        notice.type = 'button';
+        notice.textContent = 'New version available · Reload';
+        notice.addEventListener('click', reload);
+        document.body.appendChild(notice);
+      };
+
+      document.addEventListener('visibilitychange', checkForUpdate);
+      window.addEventListener('pageshow', checkForUpdate);
+      if (installed && versionPattern.test(version)) {
+        window.setInterval(checkForUpdate, 60000);
       }
     })().catch(() => {});
   </script>
