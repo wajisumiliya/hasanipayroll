@@ -208,3 +208,34 @@ test('compares saved September and October allowances and flags restorations', (
     {field:'elaun_perkhidmatan',previous:100,current:150,difference:50,restoration:null},
   ]);
 });
+
+test('allowance comparison reads the saved payslip again after a payroll edit', async () => {
+  let comparisonHandler;
+  let octoberAllowance = 100;
+  installIncrementReportApi({get(path, auth, handler) {
+    if (path === '/api/payroll/allowance-comparison') comparisonHandler = handler;
+  }}, {
+    authenticate() {},
+    pool: {async query(sql, params) {
+      assert.match(sql, /p\.elaun_perkhidmatan/);
+      assert.doesNotMatch(sql, /d\.elaun_perkhidmatan/);
+      assert.deepEqual(params, ['2026-09-01', '2026-10-01']);
+      return {rows: [
+        pay('E1', '2026-09-01'),
+        pay('E1', '2026-10-01', 2000, {elaun_perkhidmatan:octoberAllowance}),
+      ]};
+    }},
+  });
+  const request = {user:{role:'admin'}, query:{baseline:'2026-09', comparison:'2026-10'}};
+  const run = async () => {
+    const res = {...response(), set() {}};
+    await comparisonHandler(request, res);
+    assert.equal(res.code, 200);
+    return res.body.employees;
+  };
+  assert.deepEqual(await run(), []);
+  octoberAllowance = 150;
+  assert.deepEqual((await run())[0].changes, [
+    {field:'elaun_perkhidmatan',previous:100,current:150,difference:50,restoration:null},
+  ]);
+});

@@ -87,7 +87,7 @@ class _AllowanceComparisonDialogState extends State<AllowanceComparisonDialog> {
             pw.SizedBox(height: 9),
             pw.Text(_reportSummary(employees.length, unmatched), style: const pw.TextStyle(fontSize: 9)),
             pw.SizedBox(height: 4),
-            pw.Text('RM50 steps only, up to RM1,000 per allowance. Review flagged restorations before recording increments.',
+            pw.Text('Source: saved payslip amounts for each month. RM50 steps only, up to RM1,000 per allowance. Review flagged restorations.',
               style: const pw.TextStyle(fontSize: 9)),
             pw.SizedBox(height: 9),
             if (rows.isEmpty) pw.Text('No qualifying allowance increases found.')
@@ -195,7 +195,7 @@ class _AllowanceComparisonDialogState extends State<AllowanceComparisonDialog> {
             if (!_earlier.isBefore(_later))
               const Text('Choose an earlier and a later month in that order.')
             else if (_comparison == null)
-              const Text('Compare paid allowances for employees with a saved payroll record in both months.')
+              const Text('Compares the saved payslip amounts for both months, including any edits you saved in Edit Payroll.')
             else
               FutureBuilder<Map<String, dynamic>>(
                 future: _comparison,
@@ -230,7 +230,7 @@ class _AllowanceComparisonDialogState extends State<AllowanceComparisonDialog> {
                       const SizedBox(height: 8),
                       Text(_reportSummary(employees.length, unmatched)),
                       const SizedBox(height: 5),
-                      const Text('Only increases in RM50 steps, up to RM1,000 per allowance, are shown. Review flagged restorations before recording an increment.'),
+                      const Text('Source: saved payslip amounts for each month. Only increases in RM50 steps, up to RM1,000 per allowance, are shown. Review flagged restorations before recording an increment.'),
                       const SizedBox(height: 12),
                       if (employees.isEmpty) const Text('No qualifying allowance increases found.'),
                       for (final employee in employees)
