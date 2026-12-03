@@ -7,6 +7,7 @@ import '../services/payroll_summary_pdf_layout.dart';
 import '../services/payroll_edit_update.dart';
 import '../widgets/salary_report_page.dart';
 import '../widgets/bonus_report_dialog.dart';
+import '../widgets/allowance_comparison_dialog.dart';
 import '../widgets/attendance_allowance_report_dialog.dart';
 import '../services/payroll_month_scope.dart';
 import '../services/salary_transfer.dart';
@@ -16442,6 +16443,14 @@ class _AdminDashboardState extends State<AdminDashboard>
                     ),
                     _payrollActionMenu(
                         'Allowances & Bonus', Icons.card_giftcard_outlined, [
+                      MenuItemButton(
+                        onPressed: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => AllowanceComparisonDialog(initialMonth: selectedPayrollMonth),
+                        ),
+                        leadingIcon: const Icon(Icons.compare_arrows_outlined),
+                        child: const Text('Allowance Comparison'),
+                      ),
                       MenuItemButton(
                         onPressed: () => showDialog<void>(
                           context: context,

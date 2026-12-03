@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildIncrementReport, payrollIncrementEvidence, incrementEligibility, installIncrementReportApi} from '../src/increment-report.js';
+import {comparePayrollAllowances, buildIncrementReport, payrollIncrementEvidence, incrementEligibility, installIncrementReportApi} from '../src/increment-report.js';
 import {renderLateReport} from '../src/late-report-export.js';
 
 const employee=(id,extra={})=>({employee_id:id,name:`Employee ${id}`,branch_id:'A',is_active:true,inc_details:'APR-26/100',basic_salary:2000,elaun_kedatangan:200,elaun_perkhidmatan:100,elaun_kerajinan:50,elaun_makanan:25,...extra});
@@ -133,7 +133,7 @@ test('inactive recipients and other employee scopes are excluded from comparison
 
 function api(options={}) {
   let handler;const calls=[];
-  installIncrementReportApi({get(path,auth,callback){assert.equal(path,'/api/payroll/increment-report');handler=callback;}},{
+  installIncrementReportApi({get(path,auth,callback){if (path === '/api/payroll/increment-report') handler=callback;}},{
     authenticate:()=>{},pool:{query:async(sql,params)=>{
       calls.push({sql,params});
       if(sql.includes('FROM public.employees'))return {rows:[employee('E1')]};
@@ -194,4 +194,17 @@ test('both PDF modes render empty and dense selections on a real single A4 page'
   for(const mode of ['eligible','comparison']) {
     assert.deepEqual(build(employees,payroll,mode).reports.map(r=>r.employee_id),['ACTIVE']);
   }
+});
+
+test('compares saved September and October allowances and flags restorations', () => {
+  const results = comparePayrollAllowances([
+    pay('E1', '2026-09-01', 2000, {elaun_kedatangan:0, attendance_allowance_default:200}),
+    pay('E1', '2026-10-01', 2000, {elaun_perkhidmatan:150, attendance_allowance_default:200}),
+    pay('E2', '2026-10-01'),
+  ], '2026-09', '2026-10');
+  assert.equal(results.unmatched, 1);
+  assert.deepEqual(results.employees[0].changes, [
+    {field:'elaun_kedatangan',previous:0,current:200,difference:200,restoration:'confirmed'},
+    {field:'elaun_perkhidmatan',previous:100,current:150,difference:50,restoration:null},
+  ]);
 });

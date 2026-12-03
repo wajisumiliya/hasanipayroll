@@ -112,7 +112,89 @@ export function buildIncrementReport({employees, payroll, year, month, mode, bra
     actual_total:money(rows.reduce((sum,row) => sum + (row.actual ?? 0),0))};
 }
 
+const allowanceFields = ['elaun_kedatangan', 'elaun_perkhidmatan', 'elaun_kerajinan', 'elaun_makanan'];
+
+export function comparePayrollAllowances(payroll, baseline, comparison, staffScope = '') {
+  const groups = new Map();
+  for (const row of payroll) {
+    const foreign = key(row.address).includes('FRN');
+    if ((staffScope === 'local' && foreign) || (staffScope === 'foreign' && !foreign)) continue;
+    const id = key(row.employee_id);
+    const month = String(row.period).slice(0, 7);
+    if (!id || (month !== baseline && month !== comparison)) continue;
+    if (!groups.has(id)) groups.set(id, { before: [], after: [] });
+    groups.get(id)[month === baseline ? 'before' : 'after'].push(row);
+  }
+  const employees = [];
+  let unmatched = 0;
+  for (const [id, { before, after }] of groups) {
+    if (before.length !== 1 || after.length !== 1) {
+      unmatched++;
+      continue;
+    }
+    const changes = [];
+    for (const field of allowanceFields) {
+      const previous = Number(before[0][field] ?? 0);
+      const current = Number(after[0][field] ?? 0);
+      if (!Number.isFinite(previous) || !Number.isFinite(current)) continue;
+      const difference = money(current - previous);
+      if (difference <= 0) continue;
+      let restoration = null;
+      if (field === 'elaun_kedatangan') {
+        const priorDefault = before[0].attendance_allowance_default;
+        const newDefault = after[0].attendance_allowance_default;
+        if (priorDefault != null && newDefault != null &&
+            Number(priorDefault) === Number(newDefault) && previous < Number(priorDefault) &&
+            current <= Number(newDefault)) {
+          restoration = 'confirmed';
+        } else if ((priorDefault == null || newDefault == null) && previous === 0) {
+          restoration = 'possible';
+        }
+      }
+      changes.push({ field, previous, current, difference, restoration });
+    }
+    if (changes.length) employees.push({
+      employee_id: id, name: after[0].name, changes,
+    });
+  }
+  employees.sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? '')) ||
+    a.employee_id.localeCompare(b.employee_id));
+  return { employees, unmatched };
+}
+
 export function installIncrementReportApi(app, {authenticate, pool, renderExport=renderLateReport}) {
+  app.get('/api/payroll/allowance-comparison', authenticate, async (req, res) => {
+    const scope = req.auth?.app_metadata?.staff_scope ?? '';
+    if (key(req.user?.role) !== 'ADMIN' || req.auth?.app_metadata?.is_reviewer ||
+        ['requests', 'attendance'].includes(scope)) {
+      return res.status(403).json({ ok: false, message: 'Payroll administrator access required.' });
+    }
+    const { baseline, comparison } = req.query;
+    const valid = value => typeof value === 'string' && /^20\d{2}-(0[1-9]|1[0-2])$/.test(value);
+    if (!valid(baseline) || !valid(comparison) || baseline >= comparison) {
+      return res.status(400).json({ ok: false, message: 'Choose an earlier month and a later month.' });
+    }
+    try {
+      const { rows } = await pool.query(
+        `SELECT p.employee_id,p.period::text,e.name,
+           concat_ws(' ',e.address,d.address) AS address,
+           p.elaun_kedatangan,p.elaun_perkhidmatan,p.elaun_kerajinan,p.elaun_makanan,
+           to_jsonb(p)->>'attendance_allowance_default' AS attendance_allowance_default
+         FROM public.payroll p
+         LEFT JOIN public.employees e ON e.employee_id=p.employee_id
+         LEFT JOIN public.employee_salary_defaults d ON d.employee_id=p.employee_id
+         WHERE (p.period >= $1::date AND p.period < $1::date + interval '1 month')
+            OR (p.period >= $2::date AND p.period < $2::date + interval '1 month')`,
+        [baseline + '-01', comparison + '-01'],
+      );
+      res.set('Cache-Control', 'no-store');
+      res.json({ ok: true, ...comparePayrollAllowances(rows, baseline, comparison, scope) });
+    } catch (error) {
+      console.error('Allowance comparison failed:', error.code ?? 'unknown');
+      res.status(503).json({ ok: false, message: 'Unable to compare allowances. Please retry.' });
+    }
+  });
+
   app.get('/api/payroll/increment-report', authenticate, async (req,res) => {
     const scope = req.auth?.app_metadata?.staff_scope ?? '';
     if (key(req.user?.role) !== 'ADMIN' || req.auth?.app_metadata?.is_reviewer || ['requests','attendance'].includes(scope))
