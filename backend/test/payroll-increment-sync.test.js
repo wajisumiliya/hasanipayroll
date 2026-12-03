@@ -17,6 +17,10 @@ test('saved payroll maintains inc_details atomically and preserves eligibility',
     await pool.query(await readFile(new URL('./fixtures/neon-schema.sql',import.meta.url),'utf8'));
     // Existing current payroll is synchronized at migration without rewriting it.
     await pool.query("INSERT INTO employees(employee_id,name,joining_date) VALUES('EXISTING','Existing','2026-01-01'); INSERT INTO employee_salary_defaults(employee_id,inc_details) VALUES('EXISTING','APR-26/50'); INSERT INTO payroll(id,employee_id,period,basic_salary) VALUES('EXISTING9','EXISTING','2026-09-01',2000),('EXISTING10','EXISTING','2026-10-01',2050)");
+    await pool.query(`INSERT INTO employees(employee_id,name,joining_date) VALUES('OLD_RESTORE','Old Restore','2026-01-01');
+      INSERT INTO employee_salary_defaults(employee_id,elaun_kedatangan,inc_details) VALUES('OLD_RESTORE',200,'APR-26/50');
+      INSERT INTO payroll(id,employee_id,period,basic_salary,elaun_kedatangan) VALUES
+        ('old-restore-oct','OLD_RESTORE','2026-10-01',2000,0),('old-restore-nov','OLD_RESTORE','2026-11-01',2000,200)`);
     await ensureApplicationSchema(pool);await ensureApplicationSchema(pool);
     const details=async id=>(await pool.query('SELECT inc_details FROM employee_salary_defaults WHERE employee_id=$1',[id])).rows[0].inc_details;
     const seed=async(id,inc='APR-26/50',joined='2026-01-01')=>{
@@ -27,6 +31,7 @@ test('saved payroll maintains inc_details atomically and preserves eligibility',
       VALUES($1,$2,$3,$4,$5) ON CONFLICT(employee_id,period) DO UPDATE SET basic_salary=EXCLUDED.basic_salary,elaun_kedatangan=EXCLUDED.elaun_kedatangan`,[id+month,id,month,basic,attendance]);
     await t.test('migration synchronizes latest existing records once',async()=>{
       assert.equal(await details('EXISTING'),'OCT-26/50');
+      assert.equal(await details('OLD_RESTORE'),'APR-26/50');
       assert.equal((await pool.query("SELECT basic_salary::text FROM payroll WHERE id='EXISTING10'")).rows[0].basic_salary,'2050.00');
     });
     await t.test('authenticated admin save writes OCT-26/50, not repeated cumulative amounts',async()=>{
@@ -58,6 +63,21 @@ test('saved payroll maintains inc_details atomically and preserves eligibility',
       await seed('RESTORE');await save('RESTORE','2026-08-01',2000);await save('RESTORE','2026-09-01',1000,0);await save('RESTORE','2026-10-01',2000);
       assert.equal(await details('RESTORE'),'APR-26/50');
       await save('RESTORE','2026-10-01',2050,0);assert.equal(await details('RESTORE'),'OCT-26/50');
+    });
+    await t.test('restoring forfeited attendance allowance does not record a raise',async()=>{
+      await seed('ALLOWANCE_RESTORE');
+      await save('ALLOWANCE_RESTORE','2026-10-01',2000,0);
+      await save('ALLOWANCE_RESTORE','2026-11-01',2000,200);
+      assert.equal(await details('ALLOWANCE_RESTORE'),'APR-26/50');
+      await save('ALLOWANCE_RESTORE','2026-11-01',2050,200);
+      assert.equal(await details('ALLOWANCE_RESTORE'),'NOV-26/50');
+    });
+    await t.test('configured allowance snapshots still recognize a real increase',async()=>{
+      await seed('ALLOWANCE_RAISE');
+      await pool.query(`INSERT INTO payroll(id,employee_id,period,basic_salary,elaun_kedatangan,attendance_allowance_default)
+        VALUES ('allowance-old','ALLOWANCE_RAISE','2026-10-01',2000,0,200),
+               ('allowance-new','ALLOWANCE_RAISE','2026-11-01',2000,250,250)`);
+      assert.equal(await details('ALLOWANCE_RAISE'),'NOV-26/50');
     });
     await t.test('historical saves do not overwrite a later maintained increment',async()=>{
       await seed('FUTURE','JAN-27/100');await save('FUTURE','2026-09-01',2000);await save('FUTURE','2026-10-01',2050);

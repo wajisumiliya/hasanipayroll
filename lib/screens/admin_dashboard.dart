@@ -18569,22 +18569,20 @@ class _AdminDashboardState extends State<AdminDashboard>
           .select()
           .inFilter('employee_id', employeeIds);
 
-      final previousPayrollMonth =
-          DateTime(selectedPayrollMonth.year, selectedPayrollMonth.month - 1);
-      final previousPayrollResponse = await SupabaseService.database
-          .from('payroll')
-          .select()
-          .inFilter('employee_id', employeeIds)
-          .gte('period', DateFormat('yyyy-MM-dd').format(previousPayrollMonth))
-          .lt(
-            'period',
-            DateFormat('yyyy-MM-dd').format(
-              DateTime(
-                previousPayrollMonth.year,
-                previousPayrollMonth.month + 1,
-              ),
-            ),
-          );
+      final historyStart = DateTime(selectedPayrollMonth.year, selectedPayrollMonth.month - 7);
+      final historyEnd = DateTime(selectedPayrollMonth.year, selectedPayrollMonth.month + 1);
+      final payrollHistory = <Map<String, dynamic>>[];
+      const historyPageSize = 500;
+      for (var offset = 0;; offset += historyPageSize) {
+        final page = await SupabaseService.database.from('payroll').select()
+            .inFilter('employee_id', employeeIds)
+            .gte('period', DateFormat('yyyy-MM-dd').format(historyStart))
+            .lt('period', DateFormat('yyyy-MM-dd').format(historyEnd))
+            .order('period').order('employee_id').order('id')
+            .range(offset, offset + historyPageSize - 1);
+        payrollHistory.addAll(List<Map<String, dynamic>>.from(page));
+        if (page.length < historyPageSize) break;
+      }
 
       final employeeMap = <String, Map<String, dynamic>>{};
       for (final row in List<Map<String, dynamic>>.from(employeeResponse)) {
@@ -18606,13 +18604,10 @@ class _AdminDashboardState extends State<AdminDashboard>
         final id = _normalizeBranchValue(row['employee_id']);
         if (id.isNotEmpty) salaryMap[id] = Map<String, dynamic>.from(row);
       }
-      final previousPayrollMap = <String, Map<String, dynamic>>{};
-      for (final row
-          in List<Map<String, dynamic>>.from(previousPayrollResponse)) {
+      final payrollHistoryByEmployee = <String, List<Map<String, dynamic>>>{};
+      for (final row in payrollHistory) {
         final id = _normalizeBranchValue(row['employee_id']);
-        if (id.isNotEmpty) {
-          previousPayrollMap[id] = Map<String, dynamic>.from(row);
-        }
+        if (id.isNotEmpty) payrollHistoryByEmployee.putIfAbsent(id, () => []).add(row);
       }
 
       const sungaiPetaniForeignerGroup = '__SUNGAI_PETANI_FOREIGNER__';
@@ -19206,53 +19201,38 @@ class _AdminDashboardState extends State<AdminDashboard>
           final net = SavedPayrollAmounts.finalNetPay(payroll);
 
           String lastIncrementText() {
-            final previous = previousPayrollMap[employeeId];
-            if (previous != null) {
-              final currentIncrementBase = salaryBase +
-                  attendanceAllowance +
-                  serviceAllowance +
-                  diligenceAllowance;
-              final previousBasic = money(previous['basic_salary']);
-              final previousForeign = money(previous['fw_salary']);
-              final previousSalaryBase =
-                  previousForeign != 0 ? previousForeign : previousBasic;
-              final previousIncrementBase = previousSalaryBase +
-                  money(previous['elaun_kedatangan']) +
-                  money(previous['elaun_perkhidmatan']) +
-                  money(previous['elaun_kerajinan']);
-              final difference =
-                  ((currentIncrementBase - previousIncrementBase) * 100)
-                          .round() /
-                      100;
-
-              if (difference > 0) {
-                const monthNames = [
-                  'JAN',
-                  'FEB',
-                  'MAR',
-                  'APR',
-                  'MAY',
-                  'JUN',
-                  'JUL',
-                  'AUG',
-                  'SEPT',
-                  'OCT',
-                  'NOV',
-                  'DEC',
-                ];
-                final year = (selectedPayrollMonth.year % 100)
-                    .toString()
-                    .padLeft(2, '0');
-                final amount = difference.roundToDouble() == difference
-                    ? difference.toStringAsFixed(0)
-                    : difference.toStringAsFixed(2);
-                return '${monthNames[selectedPayrollMonth.month - 1]}-$year/$amount';
-              }
+            final history = payrollHistoryByEmployee[employeeId] ?? const <Map<String, dynamic>>[];
+            final historyHasAllowance = history.any((row) {
+              final period = DateTime.tryParse('${row['period']}');
+              return period != null && period.isBefore(DateTime(
+                selectedPayrollMonth.year, selectedPayrollMonth.month,
+              )) && (row['attendance_allowance_default'] != null || money(row['elaun_kedatangan']) > 0);
+            });
+            final configuredAttendance = money(payroll['attendance_allowance_default'] ??
+                salaryMap[employeeId]?['elaun_kedatangan']);
+            final comparison = [
+              for (final row in history)
+                if (DateTime.tryParse('${row['period']}') case final DateTime period)
+                  (
+                    period: period,
+                    basicSalary: money(row['fw_salary']) != 0
+                        ? money(row['fw_salary']) : money(row['basic_salary']),
+                    attendanceAllowance: row['attendance_allowance_default'] != null
+                        ? money(row['attendance_allowance_default'])
+                        : !historyHasAllowance && money(row['elaun_kedatangan']) == 0
+                            ? configuredAttendance : money(row['elaun_kedatangan']),
+                    serviceAllowance: money(row['elaun_perkhidmatan']),
+                    diligenceAllowance: money(row['elaun_kerajinan']),
+                  ),
+            ];
+            final increment = PayrollCalculationService.payrollIncrementForMonth(
+              comparison, selectedPayrollMonth,
+            );
+            if (increment != null) {
+              final month = DateFormat('MMM-yy', 'en').format(selectedPayrollMonth).toUpperCase();
+              return '$month/${increment.toStringAsFixed(0)}';
             }
-
-            final maintained =
-                salaryMap[employeeId]?['inc_details']?.toString().trim() ?? '';
-            return maintained;
+            return salaryMap[employeeId]?['inc_details']?.toString().trim() ?? '';
           }
 
           final employeeName = textValue(
