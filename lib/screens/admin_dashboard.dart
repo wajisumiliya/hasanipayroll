@@ -16087,7 +16087,32 @@ class _AdminDashboardState extends State<AdminDashboard>
     }).toList());
   }
 
-  Widget _payrollPage() {
+  Future<void> _openAllowanceComparison() => showDialog<void>(
+    context: context,
+    builder: (_) => AllowanceComparisonDialog(initialMonth: selectedPayrollMonth),
+  );
+
+  Widget _payrollPage() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (service.currentUser?.isReviewer != true)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.tonalIcon(
+              key: const ValueKey('payroll-allowance-comparison'),
+              onPressed: _openAllowanceComparison,
+              icon: const Icon(Icons.compare_arrows_outlined),
+              label: const Text('Allowance Comparison'),
+            ),
+          ),
+        ),
+      Expanded(child: _payrollContent()),
+    ],
+  );
+
+  Widget _payrollContent() {
     return FutureBuilder<List<dynamic>>(
       future: _payrollPageData(),
       builder: (context, snapshot) {
@@ -16443,14 +16468,12 @@ class _AdminDashboardState extends State<AdminDashboard>
                     ),
                     _payrollActionMenu(
                         'Allowances & Bonus', Icons.card_giftcard_outlined, [
-                      MenuItemButton(
-                        onPressed: () => showDialog<void>(
-                          context: context,
-                          builder: (_) => AllowanceComparisonDialog(initialMonth: selectedPayrollMonth),
+                      if (service.currentUser?.isReviewer != true)
+                        MenuItemButton(
+                          onPressed: _openAllowanceComparison,
+                          leadingIcon: const Icon(Icons.compare_arrows_outlined),
+                          child: const Text('Allowance Comparison'),
                         ),
-                        leadingIcon: const Icon(Icons.compare_arrows_outlined),
-                        child: const Text('Allowance Comparison'),
-                      ),
                       MenuItemButton(
                         onPressed: () => showDialog<void>(
                           context: context,
