@@ -198,8 +198,8 @@ test('both PDF modes render empty and dense selections on a real single A4 page'
 
 test('compares saved September and October allowances and flags restorations', () => {
   const results = comparePayrollAllowances([
-    pay('E1', '2026-09-01', 2000, {elaun_kedatangan:0, attendance_allowance_default:200}),
-    pay('E1', '2026-10-01', 2000, {elaun_perkhidmatan:150, attendance_allowance_default:200}),
+    pay('E1', '2026-09-01', 2000, {elaun_kedatangan:0, elaun_kerajinan:50, elaun_makanan:100, attendance_allowance_default:200}),
+    pay('E1', '2026-10-01', 2000, {elaun_perkhidmatan:150, elaun_kerajinan:72.15, elaun_makanan:1150, attendance_allowance_default:200}),
     pay('E2', '2026-10-01'),
   ], '2026-09', '2026-10');
   assert.equal(results.unmatched, 1);

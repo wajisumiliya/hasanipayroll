@@ -138,7 +138,7 @@ export function comparePayrollAllowances(payroll, baseline, comparison, staffSco
       const current = Number(after[0][field] ?? 0);
       if (!Number.isFinite(previous) || !Number.isFinite(current)) continue;
       const difference = money(current - previous);
-      if (difference <= 0) continue;
+      if (difference < 50 || difference > 1000 || difference % 50 !== 0) continue;
       let restoration = null;
       if (field === 'elaun_kedatangan') {
         const priorDefault = before[0].attendance_allowance_default;

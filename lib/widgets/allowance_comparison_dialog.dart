@@ -45,7 +45,7 @@ class _AllowanceComparisonDialogState extends State<AllowanceComparisonDialog> {
   }
 
   String _reportSummary(int employees, int unmatched) =>
-      '$employees employees with an increase in at least one allowance. '
+      '$employees employees with qualifying allowance increases. '
       '$unmatched excluded because a month had missing or duplicate payroll.';
 
   Future<void> _printReport(List<Map<String, dynamic>> employees, int unmatched) async {
@@ -57,55 +57,64 @@ class _AllowanceComparisonDialogState extends State<AllowanceComparisonDialog> {
     try {
       final rows = [
         for (final employee in employees)
-          for (final change in employee['changes'] as List)
-            [
-              _employeeName(employee),
-              _labels[change['field']] ?? '${change['field']}',
-              _rm(change['previous']),
-              _rm(change['current']),
-              '+${_rm(change['difference'])}',
-              _restoration(change['restoration']),
-            ],
+          [
+            _employeeName(employee),
+            for (final field in ['field', 'previous', 'current', 'difference', 'restoration'])
+              (employee['changes'] as List).map((change) {
+                final value = change[field];
+                if (field == 'field') return _labels[value] ?? '$value';
+                if (field == 'restoration') return switch (value) {
+                  'confirmed' => 'Restored',
+                  'possible' => 'Check restoration',
+                  _ => '-',
+                };
+                return field == 'difference' ? '+${_rm(value)}' : _rm(value);
+              }).join('\n'),
+          ],
       ];
+      const margin = 28.0;
       final document = pw.Document(title: 'Hasani Payroll - Allowance Comparison');
-      document.addPage(pw.MultiPage(
+      document.addPage(pw.Page(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(32),
-        maxPages: rows.length + 2,
-        header: (_) => pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 12),
-          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        margin: const pw.EdgeInsets.all(margin),
+        build: (_) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
             pw.Text('Hasani Payroll', style: const pw.TextStyle(fontSize: 10)),
             pw.Text('Allowance Comparison', style: pw.TextStyle(
               fontSize: 19, fontWeight: pw.FontWeight.bold)),
             pw.Text('$earlier to $later', style: const pw.TextStyle(fontSize: 11)),
-          ]),
+            pw.SizedBox(height: 9),
+            pw.Text(_reportSummary(employees.length, unmatched), style: const pw.TextStyle(fontSize: 9)),
+            pw.SizedBox(height: 4),
+            pw.Text('RM50 steps only, up to RM1,000 per allowance. Review flagged restorations before recording increments.',
+              style: const pw.TextStyle(fontSize: 9)),
+            pw.SizedBox(height: 9),
+            if (rows.isEmpty) pw.Text('No qualifying allowance increases found.')
+            else pw.Expanded(
+              child: pw.FittedBox(
+                alignment: pw.Alignment.topCenter,
+                fit: pw.BoxFit.scaleDown,
+                child: pw.SizedBox(
+                  width: PdfPageFormat.a4.width - 2 * margin,
+                  child: pw.TableHelper.fromTextArray(
+                    headers: ['Employee', 'Allowance', earlier, later, 'Increase', 'Review'],
+                    data: rows,
+                    headerStyle: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+                    headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                    cellStyle: const pw.TextStyle(fontSize: 8),
+                    cellPadding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                    columnWidths: const {
+                      0: pw.FlexColumnWidth(2.4), 1: pw.FlexColumnWidth(1.7),
+                      2: pw.FlexColumnWidth(1.05), 3: pw.FlexColumnWidth(1.05),
+                      4: pw.FlexColumnWidth(1.05), 5: pw.FlexColumnWidth(1.3),
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-        footer: (context) => pw.Align(
-          alignment: pw.Alignment.centerRight,
-          child: pw.Text('Page ${context.pageNumber} of ${context.pagesCount}', style: const pw.TextStyle(fontSize: 8)),
-        ),
-        build: (_) => [
-          pw.Text(_reportSummary(employees.length, unmatched), style: const pw.TextStyle(fontSize: 9)),
-          pw.SizedBox(height: 5),
-          pw.Text('An increase in paid allowance can be a restoration after a deduction. Review flagged entries before recording an increment.',
-            style: const pw.TextStyle(fontSize: 9)),
-          pw.SizedBox(height: 10),
-          if (rows.isEmpty) pw.Text('No allowance increases found.')
-          else pw.TableHelper.fromTextArray(
-            headers: ['Employee', 'Allowance', earlier, later, 'Increase', 'Review note'],
-            data: rows,
-            headerStyle: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
-            headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
-            cellStyle: const pw.TextStyle(fontSize: 8),
-            cellPadding: const pw.EdgeInsets.all(5),
-            columnWidths: const {
-              0: pw.FlexColumnWidth(2.2), 1: pw.FlexColumnWidth(1.5),
-              2: pw.FlexColumnWidth(1.2), 3: pw.FlexColumnWidth(1.2),
-              4: pw.FlexColumnWidth(1.2), 5: pw.FlexColumnWidth(1.7),
-            },
-          ),
-        ],
       ));
       final bytes = await document.save();
       await Printing.layoutPdf(name: fileName, format: PdfPageFormat.a4, onLayout: (_) async => bytes);
@@ -221,9 +230,9 @@ class _AllowanceComparisonDialogState extends State<AllowanceComparisonDialog> {
                       const SizedBox(height: 8),
                       Text(_reportSummary(employees.length, unmatched)),
                       const SizedBox(height: 5),
-                      const Text('An allowance restored after a deduction can look like an increase. Review flagged entries before recording an increment.'),
+                      const Text('Only increases in RM50 steps, up to RM1,000 per allowance, are shown. Review flagged restorations before recording an increment.'),
                       const SizedBox(height: 12),
-                      if (employees.isEmpty) const Text('No allowance increases found.'),
+                      if (employees.isEmpty) const Text('No qualifying allowance increases found.'),
                       for (final employee in employees)
                         Card(
                           margin: const EdgeInsets.only(bottom: 8),
