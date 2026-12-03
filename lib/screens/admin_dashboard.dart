@@ -18587,6 +18587,17 @@ class _AdminDashboardState extends State<AdminDashboard>
     try {
       _message('Preparing the formatted payroll workbook...');
 
+      String twoDigits(int value) => value.toString().padLeft(2, '0');
+      String isoDate(DateTime date) =>
+          '${date.year.toString().padLeft(4, '0')}-${twoDigits(date.month)}-${twoDigits(date.day)}';
+      String workbookDate(DateTime date) =>
+          '${twoDigits(date.day)}/${twoDigits(date.month)}/${date.year.toString().padLeft(4, '0')}';
+      const monthNames = [
+        'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
+        'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER',
+      ];
+
+
       final employeeIds = records
           .map((row) => _normalizeBranchValue(row['employee_id']))
           .where((id) => id.isNotEmpty)
@@ -18608,8 +18619,8 @@ class _AdminDashboardState extends State<AdminDashboard>
       for (var offset = 0;; offset += historyPageSize) {
         final page = await SupabaseService.database.from('payroll').select()
             .inFilter('employee_id', employeeIds)
-            .gte('period', DateFormat('yyyy-MM-dd').format(historyStart))
-            .lt('period', DateFormat('yyyy-MM-dd').format(historyEnd))
+            .gte('period', isoDate(historyStart))
+            .lt('period', isoDate(historyEnd))
             .order('period').order('employee_id').order('id')
             .range(offset, offset + historyPageSize - 1);
         payrollHistory.addAll(List<Map<String, dynamic>>.from(page));
@@ -18899,10 +18910,10 @@ class _AdminDashboardState extends State<AdminDashboard>
 
       String dateText(dynamic value) {
         if (value == null) return '';
-        if (value is DateTime) return DateFormat('dd/MM/yyyy').format(value);
+        if (value is DateTime) return workbookDate(value);
         final text = value.toString().trim();
         final parsed = DateTime.tryParse(text);
-        return parsed == null ? text : DateFormat('dd/MM/yyyy').format(parsed);
+        return parsed == null ? text : workbookDate(parsed);
       }
 
       double money(dynamic value) => _payrollNumber(value);
@@ -18957,7 +18968,7 @@ class _AdminDashboardState extends State<AdminDashboard>
 
       void writeMonthHeader(xls.Sheet sheet, int lastColumnIndex) {
         final monthText =
-            DateFormat('MMMM yyyy').format(selectedPayrollMonth).toUpperCase();
+            '${monthNames[selectedPayrollMonth.month - 1]} ${selectedPayrollMonth.year}';
         final cell = sheet.cell(
           xls.CellIndex.indexByString('A3'),
         );
@@ -19780,7 +19791,7 @@ class _AdminDashboardState extends State<AdminDashboard>
         }
       }
 
-      final monthFile = DateFormat('yyyy_MM').format(selectedPayrollMonth);
+      final monthFile = '${selectedPayrollMonth.year}_${twoDigits(selectedPayrollMonth.month)}';
       final fileName = 'Penyata_Gaji_All_Branches_$monthFile.xlsx';
       final output = excel.encode();
       if (output == null || output.isEmpty) {
