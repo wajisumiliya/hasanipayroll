@@ -4,15 +4,77 @@ import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-class RamadanCountdown extends StatefulWidget {
+class RamadanCountdown extends StatelessWidget {
   const RamadanCountdown({super.key});
 
+  static const _gold = Color(0xFFFFD98B);
+
   @override
-  State<RamadanCountdown> createState() => _RamadanCountdownState();
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          const Positioned.fill(
+            child: ColoredBox(color: Color(0xFF071833)),
+          ),
+          Positioned.fill(
+            child: Image.asset(
+              'assets/ramadan_midnight_lanterns.webp',
+              fit: BoxFit.fill,
+              excludeFromSemantics: true,
+            ),
+          ),
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.transparent,
+                    Color(0xD9071833),
+                    Color(0xD9071833),
+                    Colors.transparent,
+                  ],
+                  stops: [0, .24, .76, 1],
+                ),
+              ),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(15, 22, 15, 26),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Ramadan Countdown',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: _gold,
+                    fontSize: 23,
+                    fontWeight: FontWeight.w800,
+                    shadows: [Shadow(color: Colors.black, blurRadius: 7)],
+                  ),
+                ),
+                SizedBox(height: 12),
+                _RamadanClock(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _RamadanCountdownState extends State<RamadanCountdown> {
-  static const _gold = Color(0xFFFFD98B);
+class _RamadanClock extends StatefulWidget {
+  const _RamadanClock();
+
+  @override
+  State<_RamadanClock> createState() => _RamadanClockState();
+}
+
+class _RamadanClockState extends State<_RamadanClock> {
   static const _malaysiaOffset = Duration(hours: 8);
   // Estimated first fasting day, pending Malaysia's official announcement.
   static final _firstFastingDay = DateTime.utc(2027, 2, 8);
@@ -40,12 +102,12 @@ class _RamadanCountdownState extends State<RamadanCountdown> {
   }
 
   Widget _digit(int value, String label) => Container(
-        constraints: const BoxConstraints(minWidth: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
+        constraints: const BoxConstraints(minWidth: 49),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
         decoration: BoxDecoration(
-          color: const Color(0xFF062344),
+          color: const Color(0xF5081D3A),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0x667AC1F9)),
+          border: Border.all(color: const Color(0xFFBA9655)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -53,13 +115,19 @@ class _RamadanCountdownState extends State<RamadanCountdown> {
             Text(
               value.toString().padLeft(2, '0'),
               style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
+                fontSize: 21,
+                fontWeight: FontWeight.w800,
                 fontFeatures: [FontFeature.tabularFigures()],
-                color: Colors.white,
+                color: Color(0xFFFFF6DE),
               ),
             ),
-            Text(label, style: const TextStyle(color: _gold, fontSize: 10)),
+            Text(
+              label,
+              style: const TextStyle(
+                color: RamadanCountdown._gold,
+                fontSize: 10,
+              ),
+            ),
           ],
         ),
       );
@@ -67,59 +135,38 @@ class _RamadanCountdownState extends State<RamadanCountdown> {
   @override
   Widget build(BuildContext context) {
     final remaining = _targetUtc.difference(_now);
-    final countingDown = remaining.inMilliseconds > 0;
+    if (remaining <= Duration.zero) {
+      return const Text(
+        'Countdown complete',
+        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+      );
+    }
+
     final seconds = (remaining.inMilliseconds + 999) ~/ 1000;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFF987548)),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF071E3D), Color(0xFF145B91)],
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 19),
-        child: Column(
+    return Column(
+      children: [
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 6,
+          runSpacing: 6,
           children: [
-            const Icon(Icons.nightlight_round, color: _gold, size: 34),
-            const SizedBox(height: 6),
-            const Text(
-              'Ramadan Countdown',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: _gold, fontSize: 21, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 13),
-            if (countingDown) ...[
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  _digit(seconds ~/ 86400, 'Days'),
-                  _digit(seconds ~/ 3600 % 24, 'Hours'),
-                  _digit(seconds ~/ 60 % 60, 'Minutes'),
-                  _digit(seconds % 60, 'Seconds'),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Estimated first fasting day\n${DateFormat('d MMMM yyyy').format(_firstFastingDay)} · Malaysia time',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 12, color: Colors.white),
-              ),
-            ] else
-              const Text(
-                'Countdown complete',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-            const SizedBox(height: 12),
-            const Icon(Icons.mosque_outlined, color: Color(0xFFA6D8FF), size: 35),
+            _digit(seconds ~/ 86400, 'Days'),
+            _digit(seconds ~/ 3600 % 24, 'Hours'),
+            _digit(seconds ~/ 60 % 60, 'Minutes'),
+            _digit(seconds % 60, 'Seconds'),
           ],
         ),
-      ),
+        const SizedBox(height: 10),
+        Text(
+          'Estimated first fasting day\n${DateFormat('d MMMM yyyy').format(_firstFastingDay)} · Malaysia time',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 12,
+            color: Colors.white,
+            shadows: [Shadow(color: Colors.black, blurRadius: 6)],
+          ),
+        ),
+      ],
     );
   }
 }
