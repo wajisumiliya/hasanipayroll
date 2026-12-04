@@ -14,6 +14,9 @@ class EmployeeDashboard extends StatelessWidget {
     required this.localTime,
     required this.attendance,
     required this.attendanceSummary,
+    required this.attendanceSummaryMonth,
+    required this.onPreviousAttendanceMonth,
+    required this.onNextAttendanceMonth,
     required this.attendanceSummaryFailed,
     required this.onRetryAttendance,
     required this.payrollPeriod,
@@ -37,6 +40,8 @@ class EmployeeDashboard extends StatelessWidget {
 
   final Employee employee;
   final EmployeeAttendanceSummary? attendanceSummary;
+  final DateTime attendanceSummaryMonth;
+  final VoidCallback? onPreviousAttendanceMonth, onNextAttendanceMonth;
   final bool attendanceSummaryFailed;
   final VoidCallback onRetryAttendance;
   final DateTime localTime;
@@ -221,6 +226,9 @@ class EmployeeDashboard extends StatelessWidget {
   Widget _overview() => LayoutBuilder(builder: (context, constraints) {
         final attendancePanel = EmployeeAttendanceOverview(
           summary: attendanceSummary,
+          selectedMonth: attendanceSummaryMonth,
+          onPreviousMonth: onPreviousAttendanceMonth,
+          onNextMonth: onNextAttendanceMonth,
           localTime: localTime,
           refreshFailed: attendanceSummaryFailed,
           onRetry: onRetryAttendance,

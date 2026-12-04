@@ -72,3 +72,31 @@ test('summary queries use the authenticated employee regardless of query paramet
   assert.equal(calls.length, 4);
   assert.ok(calls.every(([employeeId]) => employeeId === 'E1'));
 });
+
+test('employee summary accepts earlier months and rejects invalid or future periods', async () => {
+  let handler;
+  const calls = [];
+  installEmployeeAttendanceSummaryApi({
+    get: (_path, _authenticate, route) => { handler = route; },
+  }, {
+    authenticate: () => {},
+    pool: {
+      query: async (_sql, params) => {
+        calls.push(params);
+        return { rows: [] };
+      },
+    },
+  });
+  const user = { role: 'EMPLOYEE', employeeId: 'E1' };
+  const response = { status(code) { this.code = code; return this; }, json(data) { return data; } };
+  const result = await handler({ user, query: { period: '2025-11' } }, response);
+  assert.equal(result.summary.monthStart, '2025-11-01');
+  assert.deepEqual(calls[0], ['E1', '2025-11-01']);
+  assert.equal(result.summary.checkpoints.at(-1).end, '2025-11-30');
+
+  for (const period of ['2025-13', '2099-12', ['2025-11']]) {
+    await handler({ user, query: { period } }, response);
+    assert.equal(response.code, 400);
+  }
+  assert.equal(calls.length, 4);
+});

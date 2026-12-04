@@ -7,12 +7,17 @@ class EmployeeAttendanceOverview extends StatelessWidget {
   const EmployeeAttendanceOverview({
     super.key,
     required this.summary,
+    required this.selectedMonth,
+    required this.onPreviousMonth,
+    required this.onNextMonth,
     required this.localTime,
     required this.refreshFailed,
     required this.onRetry,
   });
 
   final EmployeeAttendanceSummary? summary;
+  final DateTime selectedMonth;
+  final VoidCallback? onPreviousMonth, onNextMonth;
   final DateTime localTime;
   final bool refreshFailed;
   final VoidCallback onRetry;
@@ -142,26 +147,58 @@ class EmployeeAttendanceOverview extends StatelessWidget {
     ]);
   }
 
+  Widget _monthSelector() => _card(Row(children: [
+        IconButton(
+          tooltip: 'Previous attendance month',
+          onPressed: onPreviousMonth,
+          icon: const Icon(Icons.chevron_left),
+        ),
+        Expanded(
+          child: Text(
+            DateFormat('MMMM yyyy').format(selectedMonth),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: _navy, fontWeight: FontWeight.w800),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Next attendance month',
+          onPressed: onNextMonth,
+          icon: const Icon(Icons.chevron_right),
+        ),
+      ]));
+
   @override
   Widget build(BuildContext context) {
     final data = summary;
     if (data == null) {
-      return _card(Row(children: [
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _monthSelector(),
+        const SizedBox(height: 10),
+        _card(Row(children: [
         Expanded(child: Text(refreshFailed
           ? 'Attendance summary temporarily unavailable.'
           : 'Loading attendance summary…')),
-        if (refreshFailed) TextButton(onPressed: onRetry, child: const Text('Retry')),
-      ]));
+          if (refreshFailed) TextButton(onPressed: onRetry, child: const Text('Retry')),
+        ])),
+      ]);
     }
     final through = data.through;
+    final isCurrentMonth =
+        data.monthStart.year == localTime.year && data.monthStart.month == localTime.month;
     final coverage = through == null
-        ? 'Awaiting attendance from the start of the month'
+        ? (isCurrentMonth
+            ? 'Awaiting attendance from the start of the month'
+            : 'No continuous submitted attendance from the start of this month')
         : '${DateFormat('dd').format(data.monthStart)}–${DateFormat('dd MMM yyyy').format(through)}';
     final available = through != null;
     final offLabel = data.offDays == 1 ? '1 day' : '${data.offDays} days';
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _submissionBanner(data),
+      if (isCurrentMonth) ...[
+        _submissionBanner(data),
+        const SizedBox(height: 10),
+      ],
+      _monthSelector(),
       const SizedBox(height: 10),
       _card(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _heading('Attendance Summary'),

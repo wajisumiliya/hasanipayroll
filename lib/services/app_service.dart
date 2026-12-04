@@ -370,13 +370,20 @@ class AppService extends ChangeNotifier {
   Future<Map<String, dynamic>> loadEmployeeRequestFeatures() =>
       _getAuth('/api/employee/request-features');
 
-  Future<EmployeeAttendanceSummary> loadEmployeeAttendanceSummary() async {
-    final data = await _getAuth('/api/attendance/employee-summary');
+  Future<EmployeeAttendanceSummary> loadEmployeeAttendanceSummary(DateTime month) async {
+    final period = '${month.year}-${month.month.toString().padLeft(2, '0')}';
+    final data = await _getAuth('/api/attendance/employee-summary?period=$period');
     final summary = data['summary'];
     if (data['ok'] != true || summary is! Map) {
       throw StateError('Unable to load the attendance summary.');
     }
-    return EmployeeAttendanceSummary.fromJson(Map<String, dynamic>.from(summary));
+    final result =
+        EmployeeAttendanceSummary.fromJson(Map<String, dynamic>.from(summary));
+    if (result.monthStart.year != month.year ||
+        result.monthStart.month != month.month) {
+      throw StateError('The server returned a different attendance month.');
+    }
+    return result;
   }
 
   /// Authenticated attendance rows from Neon, scoped by the Node API.

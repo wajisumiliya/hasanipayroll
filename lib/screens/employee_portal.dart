@@ -61,6 +61,16 @@ class _EmployeePortalState extends State<EmployeePortal>
   EmployeeAttendanceSummary? _attendanceSummary;
   Future<void>? _attendanceSummaryRequest;
   bool _attendanceSummaryFailed = false;
+  DateTime? _selectedAttendanceSummaryMonth;
+  int _attendanceSummaryGeneration = 0;
+
+  DateTime get _currentSummaryMonth {
+    final now = malaysiaTime(DateTime.now());
+    return DateTime(now.year, now.month);
+  }
+
+  DateTime get _attendanceSummaryMonth =>
+      _selectedAttendanceSummaryMonth ?? _currentSummaryMonth;
 
   bool get _usesAndroidLayout => defaultTargetPlatform == TargetPlatform.android;
   bool get _isAndroid => !kIsWeb && _usesAndroidLayout;
@@ -113,21 +123,46 @@ class _EmployeePortalState extends State<EmployeePortal>
     });
   }
 
-  Future<void> _refreshAttendanceSummary() =>
-      _attendanceSummaryRequest ??= _loadAttendanceSummary().whenComplete(() {
-        _attendanceSummaryRequest = null;
-      });
+  void _shiftAttendanceSummaryMonth(int offset) {
+    final selected = _attendanceSummaryMonth;
+    final next = DateTime(selected.year, selected.month + offset);
+    final current = _currentSummaryMonth;
+    if (next.year < 2000 || next.isAfter(current)) return;
+    setState(() {
+      _selectedAttendanceSummaryMonth = next == current ? null : next;
+      _attendanceSummary = null;
+      _attendanceSummaryFailed = false;
+      _attendanceSummaryRequest = null;
+    });
+    unawaited(_refreshAttendanceSummary());
+  }
 
-  Future<void> _loadAttendanceSummary() async {
+  Future<void> _refreshAttendanceSummary() {
+    final active = _attendanceSummaryRequest;
+    if (active != null) return active;
+    final generation = ++_attendanceSummaryGeneration;
+    return _attendanceSummaryRequest = _loadAttendanceSummary(
+      _attendanceSummaryMonth,
+      generation,
+    ).whenComplete(() {
+      if (generation == _attendanceSummaryGeneration) {
+        _attendanceSummaryRequest = null;
+      }
+    });
+  }
+
+  Future<void> _loadAttendanceSummary(DateTime month, int generation) async {
     try {
-      final summary = await service.loadEmployeeAttendanceSummary();
-      if (!mounted) return;
+      final summary = await service.loadEmployeeAttendanceSummary(month);
+      if (!mounted || generation != _attendanceSummaryGeneration) return;
       setState(() {
         _attendanceSummary = summary;
         _attendanceSummaryFailed = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _attendanceSummaryFailed = true);
+      if (mounted && generation == _attendanceSummaryGeneration) {
+        setState(() => _attendanceSummaryFailed = true);
+      }
     }
   }
 
@@ -977,7 +1012,16 @@ class _EmployeePortalState extends State<EmployeePortal>
       employee: employee!,
       localTime: localTime,
       attendance: attendanceStatus.isEmpty ? 'No entry today' : attendanceStatus,
-      attendanceSummary: _attendanceSummary,
+      attendanceSummary: _attendanceSummary?.monthStart == _attendanceSummaryMonth
+          ? _attendanceSummary
+          : null,
+      attendanceSummaryMonth: _attendanceSummaryMonth,
+      onPreviousAttendanceMonth: _attendanceSummaryMonth == DateTime(2000)
+          ? null
+          : () => _shiftAttendanceSummaryMonth(-1),
+      onNextAttendanceMonth: _attendanceSummaryMonth.isBefore(_currentSummaryMonth)
+          ? () => _shiftAttendanceSummaryMonth(1)
+          : null,
       attendanceSummaryFailed: _attendanceSummaryFailed,
       onRetryAttendance: _refreshAttendanceSummary,
       payrollPeriod: latestPayslip == null

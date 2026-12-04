@@ -77,10 +77,15 @@ export function installEmployeeAttendanceSummaryApi(app, { authenticate, pool })
     }
     // Malaysia uses UTC+08:00 throughout the year.
     const local = new Date(Date.now() + 8 * 60 * 60 * 1000);
-    const year = local.getUTCFullYear();
-    const month = local.getUTCMonth() + 1;
+    const today = dateLabel(local.getUTCFullYear(), local.getUTCMonth() + 1, local.getUTCDate());
+    const requestedPeriod = req.query?.period ?? today.slice(0, 7);
+    if (typeof requestedPeriod !== 'string' ||
+        !/^20\d{2}-(0[1-9]|1[0-2])$/.test(requestedPeriod) ||
+        requestedPeriod > today.slice(0, 7)) {
+      return res.status(400).json({ ok: false, message: 'Choose a current or previous attendance month.' });
+    }
+    const [year, month] = requestedPeriod.split('-').map(Number);
     const start = dateLabel(year, month, 1);
-    const today = dateLabel(year, month, local.getUTCDate());
     const scoped = 'employee_id = $1';
     const inMonth = (column) => `${column} >= $2::date AND ${column} < ($2::date + INTERVAL '1 month')`;
     try {
