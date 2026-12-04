@@ -984,7 +984,6 @@ class _EmployeePortalState extends State<EmployeePortal>
           ? 'No published payslip'
           : DateFormat('MMMM yyyy').format(latestPayslip.period),
       netPay: latestPayslip == null ? '' : _moneyText(latestPayslip.netPay),
-      isLocalEmployee: _isLocalEmployee,
       overtimeRequestsEnabled: _overtimeRequestsEnabled,
       menu: IconButton(
         tooltip: 'Employee menu',

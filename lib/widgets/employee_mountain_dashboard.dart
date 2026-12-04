@@ -98,7 +98,7 @@ class EmployeeMountainDashboard extends StatelessWidget {
       ]));
   Widget leave() =>
       panel(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        heading('Annual Leave'),
+        heading('Annual Leave Balance'),
         const SizedBox(height: 18),
         const Icon(Icons.event_available_outlined, color: blue, size: 28),
         const SizedBox(height: 12),
@@ -257,10 +257,8 @@ class EmployeeMountainDashboard extends StatelessWidget {
                         workday(),
                         const SizedBox(height: 16),
                         const RamadanCountdown(),
-                        if (isLocal) ...[
-                          const SizedBox(height: 16),
-                          leave(),
-                        ],
+                        const SizedBox(height: 16),
+                        leave(),
                       ] else ...[
                         Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -280,10 +278,8 @@ class EmployeeMountainDashboard extends StatelessWidget {
                               const SizedBox(width: 18),
                               const Expanded(flex: 3, child: RamadanCountdown()),
                             ]),
-                        if (isLocal) ...[
-                          const SizedBox(height: 16),
-                          leave(),
-                        ],
+                        const SizedBox(height: 16),
+                        leave(),
                       ],
                       const SizedBox(height: 18),
                       quick(),

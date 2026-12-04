@@ -17,7 +17,7 @@ test('generic employee reads omit MC and employee balance writes are rejected',a
  const client={query:async statement=>{sql=statement;return {rows:[]};},release(){}};
  const pool={query:async statement=>({rows:statement.includes('information_schema')?
    [{column_name:'employee_id',udt_name:'text'},{column_name:'annual_leave_balance',udt_name:'numeric'},{column_name:'medical_leave_balance',udt_name:'numeric'}]:[{attname:'employee_id'}]}),connect:async()=>client};
- installDataApi({post(){},all(path,auth,fn){handler=fn;}},{pool,authenticate(){}});
+ installDataApi({get(){},post(){},all(path,auth,fn){handler=fn;}},{pool,authenticate(){}});
  const response=()=>({code:200,status(code){this.code=code;return this;},json(body){this.body=body;return this;},set(){},end(){}});
  let selected='';client.query=async statement=>{if(statement.startsWith('SELECT')&&statement.includes('employees'))selected=statement;return {rows:[]};};
  const base={params:{table:'employees'},user:{role:'EMPLOYEE',username:'E1',employeeId:'E1'},get:()=>'',auth:{app_metadata:{}}};

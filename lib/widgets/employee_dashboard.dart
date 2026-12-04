@@ -18,7 +18,6 @@ class EmployeeDashboard extends StatelessWidget {
     required this.onRetryAttendance,
     required this.payrollPeriod,
     required this.netPay,
-    required this.isLocalEmployee,
     required this.overtimeRequestsEnabled,
     required this.menu,
     required this.notifications,
@@ -42,7 +41,7 @@ class EmployeeDashboard extends StatelessWidget {
   final VoidCallback onRetryAttendance;
   final DateTime localTime;
   final String attendance, payrollPeriod, netPay;
-  final bool isLocalEmployee, overtimeRequestsEnabled;
+  final bool overtimeRequestsEnabled;
   final Widget menu, notifications, salaryVisibility;
   final Widget? webReload;
   final VoidCallback onAttendance, onOvertime, onPayslips, onProfile,
@@ -274,16 +273,15 @@ class EmployeeDashboard extends StatelessWidget {
                 _tileRow([
                   _tile('Attendance', Icons.event_available_outlined, _blue, onAttendance,
                     detail: attendance),
-                  if (isLocalEmployee)
-                    _tile(
-                      'Annual Leave Balance',
-                      Icons.beach_access_outlined,
-                      const Color(0xFF147B4A),
-                      onLeave,
-                      detail: leave == null
-                          ? 'Balance unavailable'
-                          : '${NumberFormat('0.##').format(leave)} days left',
-                    ),
+                  _tile(
+                    'Annual Leave Balance',
+                    Icons.beach_access_outlined,
+                    const Color(0xFF147B4A),
+                    onLeave,
+                    detail: leave == null
+                        ? 'Balance unavailable'
+                        : '${NumberFormat('0.##').format(leave)} days left',
+                  ),
                   if (overtimeRequestsEnabled)
                     _tile('OT Request', Icons.timer_outlined, const Color(0xFFAA4D09), onOvertime,
                     detail: 'Submit request'),
