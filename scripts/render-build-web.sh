@@ -14,4 +14,6 @@ flutter pub get --enforce-lockfile
 flutter build web --release --no-pub --pwa-strategy none \
   --dart-define="API_BASE_URL=${API_BASE_URL:-https://hasaniworkhub.onrender.com}"
 test -s build/web/main.dart.js
+mkdir -p build/web/.well-known
+cp web/.well-known/assetlinks.json build/web/.well-known/assetlinks.json
 node scripts/version-web-bundle.mjs

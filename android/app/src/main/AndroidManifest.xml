@@ -15,10 +15,17 @@
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="hasani_notifications" />
 
+        <meta-data
+            android:name="asset_statements"
+            android:resource="@string/hosted_portal_asset_statements" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:theme="@style/LaunchTheme">
+            <meta-data
+                android:name="android.support.customtabs.trusted.DEFAULT_URL"
+                android:value="@string/hosted_portal_url" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
