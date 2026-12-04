@@ -416,7 +416,7 @@ class AttendancePayrollService {
     final work = _attendanceNetMinutes(row, isForeignEmployee: foreign);
     if (!PayrollCalculationService.shouldApplyShortageDeduction(
         isUnpaid: _toBool(row['is_unpaid']) ||
-            PayrollCalculationService.isUnpaidAttendanceStatus(status),
+            PayrollCalculationService.isSalaryDeductibleLeaveStatus(status),
         isPublicHoliday: _toBool(row['is_public_holiday']) ||
             const {'PH', 'PH-OFF', 'PH-SPL', 'PH-GANTI', 'PH-GUNTI'}
                 .contains(status),
@@ -661,7 +661,7 @@ class AttendancePayrollService {
           : 0.0;
       final attendanceStatus = _text(row['status']).trim().toUpperCase();
       final isUnpaid = _toBool(row['is_unpaid']) ||
-          PayrollCalculationService.isUnpaidAttendanceStatus(attendanceStatus);
+          PayrollCalculationService.isSalaryDeductibleLeaveStatus(attendanceStatus);
       final isPublicHoliday = _toBool(row['is_public_holiday']) ||
           const {'PH', 'PH-OFF', 'PH-SPL', 'PH-GANTI', 'PH-GUNTI'}
               .contains(attendanceStatus);
@@ -689,8 +689,7 @@ class AttendancePayrollService {
       // --------------------------------------------------------------
       // UNPAID DAY
       // --------------------------------------------------------------
-      // An explicit is_unpaid flag controls unpaid leave. We do not
-      // automatically treat every Absent row as unpaid.
+      // Salary-deductible leave includes EL and explicit unpaid attendance.
       if (isUnpaid) {
         unpaidDays++;
       }
@@ -758,7 +757,7 @@ class AttendancePayrollService {
     }
 
     // Every local employee's normal-day net-working shortfall is deductible.
-    // Foreign employees are deducted only for explicit UNPAID days.
+    // Foreign employees are deducted for salary-deductible leave days.
     totalLateDeduction =
         PayrollCalculationService.payableLateDeduction(totalLateDeduction, waiver: shortageWaiver);
 

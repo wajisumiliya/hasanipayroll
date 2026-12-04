@@ -6,6 +6,7 @@ void main() {
   // payroll when the sheet inputs have already been loaded.
   const salary = <String, dynamic>{
     'basic_salary': 2600,
+    'elaun_kedatangan': 100,
     'epf_category': 'normal1',
     'eis_applicable': true,
     'epf_enabled': false,
@@ -39,6 +40,21 @@ void main() {
     expect(result.unpaidDeduction, 83.87);
     expect(result.overtimeDuration, 1);
     expect(result.overtimeAmount, 20);
+  });
+
+  test('EL deducts one daily salary and keeps the attendance allowance', () async {
+    final result = await preview([
+      {
+        'attendance_date': '2026-10-01',
+        'status': 'EL',
+        'is_unpaid': false,
+        'net_working_minutes': 30,
+      },
+    ]);
+    expect(result.unpaidDays, 1);
+    expect(result.unpaidDeduction, 83.87);
+    expect(result.lateDeduction, 0);
+    expect(result.elaunKedatangan, 100);
   });
 
   test('print estimate does not pay unapproved OT or ordinary absence',

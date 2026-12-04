@@ -50,7 +50,7 @@ class AttendancePrintDay {
   final int? assignedNetMinutes;
   final bool isUnpaid;
   bool get countsAsUnpaid =>
-      isUnpaid || PayrollCalculationService.isUnpaidAttendanceStatus(status);
+      isUnpaid || PayrollCalculationService.isSalaryDeductibleLeaveStatus(status);
 }
 
 class AttendancePrintSheet {

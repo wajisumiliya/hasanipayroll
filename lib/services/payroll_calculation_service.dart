@@ -27,6 +27,10 @@ class PayrollCalculationService {
         'UNPAID LEAVE'
       }.contains(status.trim().toUpperCase());
 
+  /// EL uses the unpaid daily salary rate while retaining its own status.
+  static bool isSalaryDeductibleLeaveStatus(String status) =>
+      status.trim().toUpperCase() == 'EL' || isUnpaidAttendanceStatus(status);
+
   static const Set<String> _overtimeExcludedEmployeeIds = {'HED1016'};
 
   /// Employees in this exception list cannot calculate, approve, display, or
@@ -90,7 +94,7 @@ class PayrollCalculationService {
     );
   }
 
-  /// Daily rate used only for explicit UNPAID attendance days.
+  /// Daily rate for salary-deductible leave days.
   /// FRN: fixed 28-day divisor, daily rate rounded to the nearest ten sen.
   /// Local employees retain the actual calendar-day divisor.
   static double unpaidDailyRate({
