@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="hosted_portal_url" translatable="false">https://hasanihub.onrender.com/?hb_android=1</string>
-    <string name="hosted_portal_asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://hasanihub.onrender.com\"}}]</string>
-</resources>
