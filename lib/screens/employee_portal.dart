@@ -984,7 +984,7 @@ class _EmployeePortalState extends State<EmployeePortal>
           ? 'No published payslip'
           : DateFormat('MMMM yyyy').format(latestPayslip.period),
       netPay: latestPayslip == null ? '' : _moneyText(latestPayslip.netPay),
-      isLocalEmployee: _showLeaveRequests,
+      isLocalEmployee: _isLocalEmployee,
       overtimeRequestsEnabled: _overtimeRequestsEnabled,
       menu: IconButton(
         tooltip: 'Employee menu',
@@ -995,7 +995,7 @@ class _EmployeePortalState extends State<EmployeePortal>
       webReload: kIsWeb ? const AppReloadButton(color: Colors.white) : null,
       salaryVisibility: _financialVisibilityButton(color: Colors.white),
       onAttendance: () => _selectTab(2),
-      onLeave: () => _selectTab(3),
+      onLeave: _showLeaveRequests ? () => _selectTab(3) : null,
       onOvertime: () => _selectTab(6),
       onPayslips: _openPayslips,
       onProfile: () => _selectTab(8),

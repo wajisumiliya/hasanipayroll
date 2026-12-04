@@ -257,7 +257,7 @@ class EmployeeMountainDashboard extends StatelessWidget {
                         workday(),
                         const SizedBox(height: 16),
                         const RamadanCountdown(),
-                        if (_showLeave) ...[
+                        if (isLocal) ...[
                           const SizedBox(height: 16),
                           leave(),
                         ],
@@ -280,7 +280,7 @@ class EmployeeMountainDashboard extends StatelessWidget {
                               const SizedBox(width: 18),
                               const Expanded(flex: 3, child: RamadanCountdown()),
                             ]),
-                        if (_showLeave) ...[
+                        if (isLocal) ...[
                           const SizedBox(height: 16),
                           leave(),
                         ],

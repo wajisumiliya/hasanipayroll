@@ -45,10 +45,10 @@ class EmployeeDashboard extends StatelessWidget {
   final bool isLocalEmployee, overtimeRequestsEnabled;
   final Widget menu, notifications, salaryVisibility;
   final Widget? webReload;
-  final VoidCallback onAttendance, onLeave, onOvertime, onPayslips, onProfile,
+  final VoidCallback onAttendance, onOvertime, onPayslips, onProfile,
       onBank, onDocuments, onMore;
   final Future<void> Function() onRefresh;
-  final VoidCallback? onLatestPayslip;
+  final VoidCallback? onLeave, onLatestPayslip;
 
   static const _navy = Color(0xFF082750);
   static const _blue = Color(0xFF075AB5);
@@ -180,7 +180,7 @@ class EmployeeDashboard extends StatelessWidget {
     ),
   );
 
-  Widget _tile(String label, IconData icon, Color color, VoidCallback onTap, {String? detail}) =>
+  Widget _tile(String label, IconData icon, Color color, VoidCallback? onTap, {String? detail}) =>
       Material(
         color: const Color(0xFFF7FBFF),
         elevation: 2,
@@ -275,8 +275,15 @@ class EmployeeDashboard extends StatelessWidget {
                   _tile('Attendance', Icons.event_available_outlined, _blue, onAttendance,
                     detail: attendance),
                   if (isLocalEmployee)
-                    _tile('Leave', Icons.beach_access_outlined, const Color(0xFF147B4A), onLeave,
-                      detail: leave == null ? 'Balance unavailable' : '${NumberFormat('0.##').format(leave)} days left'),
+                    _tile(
+                      'Annual Leave Balance',
+                      Icons.beach_access_outlined,
+                      const Color(0xFF147B4A),
+                      onLeave,
+                      detail: leave == null
+                          ? 'Balance unavailable'
+                          : '${NumberFormat('0.##').format(leave)} days left',
+                    ),
                   if (overtimeRequestsEnabled)
                     _tile('OT Request', Icons.timer_outlined, const Color(0xFFAA4D09), onOvertime,
                     detail: 'Submit request'),
