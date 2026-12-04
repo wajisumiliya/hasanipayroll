@@ -1,12 +1,5 @@
 name: Signed Android Play Store bundle
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/android-playstore.yml'
-      - 'scripts/prepare-android-signing.py'
-      - 'scripts/android-release-version.py'
-      - 'pubspec.yaml'
   workflow_dispatch:
     inputs:
       build_number:

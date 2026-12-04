@@ -124,7 +124,8 @@
       bootstrap.src = bootstrapPath;
       document.body.appendChild(bootstrap);
 
-      const installed = window.matchMedia('(display-mode: standalone)').matches;
+      const hostedAndroid = new URL(window.location.href).searchParams.get('hb_android') === '1';
+      const autoUpdate = hostedAndroid || window.matchMedia('(display-mode: standalone)').matches;
       let checking = false;
       let reloading = false;
 
@@ -138,18 +139,18 @@
 
       const checkForUpdate = async () => {
         if (document.visibilityState !== 'visible' || checking || reloading) return;
-        if (!installed && document.getElementById('payroll-update')) return;
+        if (!autoUpdate && document.getElementById('payroll-update')) return;
         checking = true;
         const next = await readVersion();
         checking = false;
         if (!next || next === version || document.visibilityState !== 'visible' || reloading) return;
 
         // Flutter knows which screens can reload without discarding active work.
-        if (installed && window.payrollAutoReloadCheck?.() === true) {
+        if (autoUpdate && window.payrollAutoReloadCheck?.() === true) {
           reload();
           return;
         }
-        if (installed || document.getElementById('payroll-update')) return;
+        if (autoUpdate || document.getElementById('payroll-update')) return;
 
         const notice = document.createElement('button');
         notice.id = 'payroll-update';
@@ -162,7 +163,7 @@
 
       document.addEventListener('visibilitychange', checkForUpdate);
       window.addEventListener('pageshow', checkForUpdate);
-      if (installed && versionPattern.test(version)) {
+      if (autoUpdate && versionPattern.test(version)) {
         window.setInterval(checkForUpdate, 60000);
       }
     })().catch(() => {});
