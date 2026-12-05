@@ -15740,6 +15740,12 @@ class _AdminDashboardState extends State<AdminDashboard>
     var notificationTitle = defaultTitle;
     var notificationBody = defaultBody;
 
+    const defaultIncrementTitle = 'Salary Increment Confirmed';
+    const defaultIncrementBody =
+        'Your RM {amount} salary increment is reflected in your {month} payslip.';
+    var incrementTitle = defaultIncrementTitle;
+    var incrementBody = defaultIncrementBody;
+
     final branchIds = branchNames.keys.toList()
       ..sort((a, b) => branchNames[a]!.compareTo(branchNames[b]!));
 
@@ -15882,11 +15888,17 @@ class _AdminDashboardState extends State<AdminDashboard>
                             const Divider(height: 1),
                             notificationTile(
                               icon: Icons.trending_up_outlined,
-                              title: 'Salary Increment Confirmed',
-                              body: 'Your RM '
-                                  '${previewIncrementAmount.toStringAsFixed(2)} '
-                                  'salary increment is reflected in your '
-                                  '$monthText payslip.',
+                              title: incrementTitle.trim().isEmpty
+                                  ? defaultIncrementTitle
+                                  : incrementTitle.trim(),
+                              body: (incrementBody.trim().isEmpty
+                                      ? defaultIncrementBody
+                                      : incrementBody.trim())
+                                  .replaceAll(
+                                    '{amount}',
+                                    previewIncrementAmount.toStringAsFixed(2),
+                                  )
+                                  .replaceAll('{month}', monthText),
                             ),
                           ],
                         ),
@@ -15938,6 +15950,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                       'employee_id': item['employee_id']?.toString().trim(),
                       'increment_amount':
                           _payrollNumber(item['increment_amount']),
+                      'notification_title': incrementTitle.trim(),
+                      'notification_message': incrementBody.trim(),
                     },
                   )
                   .where(
@@ -16059,6 +16073,33 @@ class _AdminDashboardState extends State<AdminDashboard>
                     onChanged: (value) => notificationBody = value,
                   ),
                   const SizedBox(height: 12),
+                  if (selectedIncrements.isNotEmpty) ...[
+                    TextFormField(
+                      initialValue: incrementTitle,
+                      enabled: !saving,
+                      maxLength: 80,
+                      decoration: const InputDecoration(
+                        labelText: 'Increment notification title',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (value) => incrementTitle = value,
+                    ),
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      initialValue: incrementBody,
+                      enabled: !saving,
+                      minLines: 2,
+                      maxLines: 3,
+                      maxLength: 240,
+                      decoration: const InputDecoration(
+                        labelText: 'Increment notification message',
+                        helperText: 'Use {amount} and {month} in the message.',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (value) => incrementBody = value,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   Wrap(
                     spacing: 12,
                     runSpacing: 10,

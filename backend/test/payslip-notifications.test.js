@@ -202,7 +202,9 @@ test('payslip notifications follow actual publication, are scoped, durable and d
         assert.equal(first.rows[0].result.payroll_count, 1);
         assert.equal(first.rows[0].result.increment_count, 0);
         const later = await admin.query(`SELECT public.schedule_monthly_payslip_release(
-          '2027-02-01',now()+interval '1 hour','[]','B',
+          '2027-02-01',now()+interval '1 hour',
+          '[{"employee_id":"E2","increment_amount":100,"notification_title":"Pay update",
+             "notification_message":"Your RM {amount} increase is in your {month} payslip."}]','B',
           'Branch B payroll', 'Your February 2027 branch payslip is available.') AS result`);
         assert.equal(later.rows[0].result.payroll_count, 1);
         await admin.query('COMMIT');
@@ -243,6 +245,12 @@ test('payslip notifications follow actual publication, are scoped, durable and d
       assert.deepEqual(scheduled.rows, [{
         title:'Branch B payroll',
         body:'Your February 2027 branch payslip is available.',
+      }]);
+      const increment = await pool.query(`SELECT title,body FROM app_notifications
+        WHERE employee_id='E2' AND notification_type='increment'`);
+      assert.deepEqual(increment.rows, [{
+        title:'Pay update',
+        body:'Your RM 100.00 increase is in your February 2027 payslip.',
       }]);
     });
   }finally{await pool.end();await dropFixtureDatabase(bootstrap,'hasani_payslip_notice_test');await bootstrap.end();}

@@ -153,6 +153,14 @@ export async function ensureApplicationSchema(pool) {
       await client.query(await readFile(new URL('../migrations/20261205_custom_payslip_notifications.sql', import.meta.url), 'utf8'));
       await client.query('INSERT INTO app_private.schema_migrations(version) VALUES ($1)', [customNoticeVersion]);
     }
+    const incrementNoticeVersion = '20261205_custom_increment_notifications_v1';
+    const incrementNoticeMigration = await client.query(
+      'SELECT 1 FROM app_private.schema_migrations WHERE version=$1', [incrementNoticeVersion],
+    );
+    if (!incrementNoticeMigration.rowCount) {
+      await client.query(await readFile(new URL('../migrations/20261205_custom_increment_notifications.sql', import.meta.url), 'utf8'));
+      await client.query('INSERT INTO app_private.schema_migrations(version) VALUES ($1)', [incrementNoticeVersion]);
+    }
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK'); throw error;
