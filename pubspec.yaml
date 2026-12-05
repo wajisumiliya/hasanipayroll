@@ -48,7 +48,7 @@ flutter:
 
   assets:
     - assets/banks/rhb.png
-    - assets/ramadan_midnight_lanterns.webp
+    - assets/ramadan_blue_hour.webp
     - assets/mobile_login_reference.png
     - assets/hasani_books_logo.jpg
     - assets/hasani_books_logo_card.jpg

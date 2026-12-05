@@ -7,64 +7,69 @@ import 'package:intl/intl.dart';
 class RamadanCountdown extends StatelessWidget {
   const RamadanCountdown({super.key});
 
-  static const _gold = Color(0xFFFFD98B);
-
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          const Positioned.fill(
-            child: ColoredBox(color: Color(0xFF071833)),
-          ),
-          Positioned.fill(
-            child: Image.asset(
-              'assets/ramadan_midnight_lanterns.webp',
-              fit: BoxFit.fill,
-              excludeFromSemantics: true,
-            ),
-          ),
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.transparent,
-                    Color(0xD9071833),
-                    Color(0xD9071833),
-                    Colors.transparent,
-                  ],
-                  stops: [0, .24, .76, 1],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final leftInset = width >= 480 ? width * .29 : (width >= 335 ? 70.0 : 16.0);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              const Positioned.fill(
+                child: ColoredBox(color: Color(0xFF071833)),
+              ),
+              Positioned.fill(
+                child: Image.asset(
+                  'assets/ramadan_blue_hour.webp',
+                  fit: BoxFit.fitHeight,
+                  alignment: Alignment.centerLeft,
+                  excludeFromSemantics: true,
                 ),
               ),
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(15, 22, 15, 26),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Ramadan Countdown',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: _gold,
-                    fontSize: 23,
-                    fontWeight: FontWeight.w800,
-                    shadows: [Shadow(color: Colors.black, blurRadius: 7)],
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Colors.transparent, Color(0xE6071833)],
+                      stops: [.15, .84],
+                    ),
                   ),
                 ),
-                SizedBox(height: 12),
-                _RamadanClock(),
-              ],
-            ),
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 205),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(leftInset, 22, 15, 35),
+                  child: const Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Ramadan Countdown',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xFFFFF6DE),
+                          fontSize: 23,
+                          fontWeight: FontWeight.w800,
+                          shadows: [Shadow(color: Colors.black, blurRadius: 7)],
+                        ),
+                      ),
+                      SizedBox(height: 12),
+                      _RamadanClock(),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
+
 }
 
 class _RamadanClock extends StatefulWidget {
@@ -107,7 +112,7 @@ class _RamadanClockState extends State<_RamadanClock> {
         decoration: BoxDecoration(
           color: const Color(0xF5081D3A),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFBA9655)),
+          border: Border.all(color: const Color(0xFF8FC6E8)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -124,7 +129,7 @@ class _RamadanClockState extends State<_RamadanClock> {
             Text(
               label,
               style: const TextStyle(
-                color: RamadanCountdown._gold,
+                color: Color(0xFFE9F5FF),
                 fontSize: 10,
               ),
             ),
