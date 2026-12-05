@@ -15824,10 +15824,53 @@ class _AdminDashboardState extends State<AdminDashboard>
                 ? 150.0
                 : _payrollNumber(selectedIncrements.first['increment_amount']);
 
+            var sendingTest = false;
+            String? testResult;
+
+            Future<void> sendTest(
+              BuildContext previewContext,
+              StateSetter setPreviewState,
+              String title,
+              String body,
+              String type,
+            ) async {
+              setPreviewState(() {
+                sendingTest = true;
+                testResult = null;
+              });
+              try {
+                final result = await NeonApi.jsonRequest(
+                  '/api/notifications/payslip-test',
+                  body: {'title': title, 'body': body, 'type': type},
+                );
+                if (!previewContext.mounted) return;
+                final sent = (result['sent'] as num?)?.toInt() ?? 0;
+                final status = result['pushStatus'];
+                final errors = (result['pushErrors'] as List? ?? const [])
+                    .join(', ');
+                setPreviewState(() {
+                  sendingTest = false;
+                  testResult = sent > 0
+                      ? 'Firebase accepted the HED2073 test for $sent device(s)'
+                          '${status == 'partial' ? ' (some devices failed)' : ''}.'
+                      : status == 'no_devices'
+                          ? 'HED2073 has no registered notification device.'
+                          : 'HED2073 test push failed (${errors.isEmpty ? status : errors}).';
+                });
+              } catch (_) {
+                if (!previewContext.mounted) return;
+                setPreviewState(() {
+                  sendingTest = false;
+                  testResult = 'Unable to send the test notification.';
+                });
+              }
+            }
+
             Widget notificationTile({
               required IconData icon,
               required String title,
               required String body,
+              required VoidCallback onTest,
             }) {
               return ListTile(
                 tileColor: const Color(0xFF1976E9).withValues(alpha: .06),
@@ -15841,96 +15884,127 @@ class _AdminDashboardState extends State<AdminDashboard>
                   style: const TextStyle(fontWeight: FontWeight.w900),
                 ),
                 subtitle: Text(body),
-                trailing: const Icon(
-                  Icons.circle,
-                  size: 9,
-                  color: Color(0xFF1976E9),
+                trailing: TextButton(
+                  onPressed: sendingTest ? null : onTest,
+                  child: const Text('Send test'),
                 ),
               );
             }
 
             await showDialog<void>(
               context: dialogContext,
-              builder: (previewContext) => AlertDialog(
-                title: const Row(
-                  children: [
-                    Icon(Icons.visibility_outlined),
-                    SizedBox(width: 10),
-                    Expanded(child: Text('Employee Notification Preview')),
-                  ],
-                ),
-                content: SizedBox(
-                  width: 470,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              builder: (previewContext) => StatefulBuilder(
+                builder: (previewContext, setPreviewState) => AlertDialog(
+                  scrollable: true,
+                  title: const Row(
                     children: [
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF4D6),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Text(
-                          'PREVIEW ONLY — no notification is sent and no '
-                          'payslip is published.',
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFD8E1EF)),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          children: [
-                            notificationTile(
-                              icon: Icons.receipt_long_outlined,
-                              title: notificationTitle.trim().isEmpty
-                                  ? defaultTitle
-                                  : notificationTitle.trim(),
-                              body: notificationBody.trim().isEmpty
-                                  ? defaultBody
-                                  : notificationBody.trim(),
-                            ),
-                            const Divider(height: 1),
-                            notificationTile(
-                              icon: Icons.trending_up_outlined,
-                              title: defaultIncrementTitle,
-                              body: defaultIncrementBody
-                                  .replaceAll(
-                                    '{amount}',
-                                    previewIncrementAmount.toStringAsFixed(2),
-                                  )
-                                  .replaceAll('{month}', monthText),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (selectedIncrements.isEmpty) ...[
-                        const SizedBox(height: 10),
-                        const Text(
-                          'RM 150.00 is an example because this month has no '
-                          'increment employee in the current list.',
-                          style: TextStyle(
-                            color: Color(0xFF667085),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
+                      Icon(Icons.visibility_outlined),
+                      SizedBox(width: 10),
+                      Expanded(child: Text('Employee Notification Preview')),
                     ],
                   ),
-                ),
-                actions: [
-                  FilledButton(
-                    onPressed: () => Navigator.of(previewContext).pop(),
-                    child: const Text('Design Confirmed'),
+                  content: SizedBox(
+                    width: 470,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF4D6),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Text(
+                            'Send test delivers a [TEST] push to HED2073 only. '
+                            'Previewing and testing leave payroll untouched.',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFD8E1EF)),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            children: [
+                              notificationTile(
+                                icon: Icons.receipt_long_outlined,
+                                title: notificationTitle.trim().isEmpty
+                                    ? defaultTitle
+                                    : notificationTitle.trim(),
+                                body: notificationBody.trim().isEmpty
+                                    ? defaultBody
+                                    : notificationBody.trim(),
+                                onTest: () => sendTest(
+                                  previewContext,
+                                  setPreviewState,
+                                  notificationTitle.trim().isEmpty
+                                      ? defaultTitle
+                                      : notificationTitle.trim(),
+                                  notificationBody.trim().isEmpty
+                                      ? defaultBody
+                                      : notificationBody.trim(),
+                                  'payslip',
+                                ),
+                              ),
+                              const Divider(height: 1),
+                              notificationTile(
+                                icon: Icons.trending_up_outlined,
+                                title: defaultIncrementTitle,
+                                body: defaultIncrementBody
+                                    .replaceAll(
+                                      '{amount}',
+                                      previewIncrementAmount.toStringAsFixed(2),
+                                    )
+                                    .replaceAll('{month}', monthText),
+                                onTest: () => sendTest(
+                                  previewContext,
+                                  setPreviewState,
+                                  defaultIncrementTitle,
+                                  defaultIncrementBody
+                                      .replaceAll('{amount}', '150.00')
+                                      .replaceAll('{month}', monthText),
+                                  'increment',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (selectedIncrements.isEmpty) ...[
+                          const SizedBox(height: 10),
+                          const Text(
+                            'RM 150.00 is an example because this month has no '
+                            'increment employee in the current list.',
+                            style: TextStyle(
+                              color: Color(0xFF667085),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                        if (sendingTest || testResult != null) ...[
+                          const SizedBox(height: 12),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(sendingTest
+                                ? 'Sending test to HED2073…'
+                                : testResult!),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                ],
+                  actions: [
+                    FilledButton(
+                      onPressed: () => Navigator.of(previewContext).pop(),
+                      child: const Text('Close'),
+                    ),
+                  ],
+                ),
               ),
             );
           }

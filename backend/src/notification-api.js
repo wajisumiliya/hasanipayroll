@@ -8,7 +8,7 @@ function admin(req) {
 function fail(res,error) {
   res.status(error.status || 503).json({ok:false,message:error instanceof DataApiError ? error.message : 'Unable to send notification.'});
 }
-export function installNotificationApi(app,{pool,authenticate,env=process.env}) {
+export function installNotificationApi(app,{pool,authenticate,env=process.env,sendTestPush=pushNotifications}) {
   app.get('/api/notifications/status',authenticate,async(req,res)=>{
     try {
       admin(req);
@@ -94,6 +94,29 @@ export function installNotificationApi(app,{pool,authenticate,env=process.env}) 
       res.json({ok: true, month, rows: result.rows});
     } catch (error) { fail(res, error); }
   });
+  app.post('/api/notifications/payslip-test', authenticate, async (req, res) => {
+    try {
+      admin(req);
+      const input = req.body || {};
+      const title = typeof input.title === 'string' ? input.title.trim() : '';
+      const body = typeof input.body === 'string' ? input.body.trim() : '';
+      if (!title || title.length > 80 || !body || body.length > 240 ||
+          !['payslip', 'increment'].includes(input.type)) {
+        throw new DataApiError('Invalid test notification', 400);
+      }
+      const recipient = 'HED2073';
+      const result = await sendTestPush(pool, {
+        title: `[TEST] ${title}`,
+        body,
+        type: input.type,
+        audience: 'employee',
+        branchId: null,
+        employeeIds: [recipient],
+      });
+      res.json({ok: true, employee_id: recipient, ...result});
+    } catch (error) { fail(res, error); }
+  });
+
   app.post('/api/notifications/send',authenticate,async(req,res)=>{
     try {
       admin(req);

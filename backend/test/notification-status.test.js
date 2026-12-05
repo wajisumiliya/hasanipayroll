@@ -50,3 +50,52 @@ test('status exposes useful publication and device metadata without tokens or sa
 test('missing employee selection is rejected before database access',async()=>{
   const api=setup();assert.equal((await api.run(undefined,{},'')).code,400);assert.equal(api.queries.length,0);
 });
+
+test('payroll test pushes always target HED2073 and require an administrator', async () => {
+  let handler;
+  const calls = [];
+  installNotificationApi({
+    get() {},
+    post(path, _auth, callback) {
+      if (path === '/api/notifications/payslip-test') handler = callback;
+    },
+  }, {
+    authenticate: () => {},
+    pool: {query: () => assert.fail('Test route must not write an inbox or payroll record')},
+    sendTestPush: async (_pool, payload) => {
+      calls.push(payload);
+      return {sent: 1, pushStatus: 'sent'};
+    },
+  });
+  async function run(role, type) {
+    const res = {
+      code: 200,
+      status(code) { this.code = code; return this; },
+      json(body) { this.body = body; return this; },
+    };
+    await handler({user: {role}, body: {
+      title: 'Payroll is ready',
+      body: 'Sample message',
+      type,
+      audience: 'all',
+      employee_ids: ['E1'],
+      branch_id: 'B',
+    }}, res);
+    return res;
+  }
+  assert.equal((await run('branch', 'payslip')).code, 403);
+  assert.equal((await run('admin', 'information')).code, 400);
+  for (const type of ['payslip', 'increment']) {
+    const response = await run('admin', type);
+    assert.equal(response.body.employee_id, 'HED2073');
+    assert.deepEqual(calls.at(-1), {
+      title: '[TEST] Payroll is ready',
+      body: 'Sample message',
+      type,
+      audience: 'employee',
+      branchId: null,
+      employeeIds: ['HED2073'],
+    });
+  }
+  assert.equal(calls.length, 2);
+});
