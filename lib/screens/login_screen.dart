@@ -117,22 +117,56 @@ class _LoginScreenState extends State<LoginScreen>
     _restoreSession();
   }
 
+  static const _dailyWeatherLocations = [
+    _LoginWeatherLocation('Kuala Lumpur', '3.1579', '101.7123'),
+    _LoginWeatherLocation('George Town', '5.4141', '100.3288'),
+    _LoginWeatherLocation('Alor Setar', '6.1248', '100.3678'),
+    _LoginWeatherLocation('Melaka', '2.1960', '102.2494'),
+    _LoginWeatherLocation('Putrajaya', '2.9360', '101.6890'),
+    _LoginWeatherLocation('Kundasang', '5.9870', '116.5760'),
+    _LoginWeatherLocation('Kuching', '1.5585', '110.3480'),
+  ];
+
+  _LoginWeatherLocation get _webWeatherLocation =>
+      _dailyWeatherLocations[_habitatScene.weekday - DateTime.monday];
+
+  int _weatherRequest = 0;
+
   void _startDateTimeAndWeather() {
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+      if (!mounted) return;
+      final previousWeekday = _habitatScene.weekday;
+      setState(() => _now = DateTime.now());
+      if (kIsWeb && previousWeekday != _habitatScene.weekday) {
+        _loadWeather(reset: true);
+      }
     });
-    if (!kIsWeb) {
-      _loadWeather();
-      _weatherTimer =
-          Timer.periodic(const Duration(minutes: 30), (_) => _loadWeather());
-    }
+    _loadWeather();
+    _weatherTimer =
+        Timer.periodic(const Duration(minutes: 30), (_) => _loadWeather());
   }
 
-  Future<void> _loadWeather() async {
+  void _selectWeatherPreview(int? weekday) {
+    setState(() => _previewWeekday = weekday);
+    if (kIsWeb) _loadWeather(reset: true);
+  }
+
+  Future<void> _loadWeather({bool reset = false}) async {
+    final request = ++_weatherRequest;
+    if (reset) {
+      setState(() {
+        _weatherLoading = true;
+        _temperature = null;
+        _weatherCode = null;
+      });
+    }
+    final location = kIsWeb
+        ? _webWeatherLocation
+        : const _LoginWeatherLocation('Sungai Petani', '5.6436', '100.4890');
     try {
       final uri = Uri.https('api.open-meteo.com', '/v1/forecast', {
-        'latitude': '5.6436',
-        'longitude': '100.4890',
+        'latitude': location.latitude,
+        'longitude': location.longitude,
         'current': 'temperature_2m,weather_code',
         'timezone': 'Asia/Kuala_Lumpur',
       });
@@ -142,14 +176,19 @@ class _LoginScreenState extends State<LoginScreen>
       }
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final current = data['current'] as Map<String, dynamic>?;
-      if (!mounted || current == null) return;
+      if (!mounted || request != _weatherRequest) return;
       setState(() {
-        _temperature = (current['temperature_2m'] as num?)?.toDouble();
-        _weatherCode = (current['weather_code'] as num?)?.round();
+        _temperature = (current?['temperature_2m'] as num?)?.toDouble();
+        _weatherCode = (current?['weather_code'] as num?)?.round();
         _weatherLoading = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _weatherLoading = false);
+      if (!mounted || request != _weatherRequest) return;
+      setState(() {
+        _temperature = null;
+        _weatherCode = null;
+        _weatherLoading = false;
+      });
     }
   }
 
@@ -1037,7 +1076,30 @@ class _LoginScreenState extends State<LoginScreen>
                     Expanded(
                       flex: 11,
                       child: kIsWeb
-                          ? _malaysianWebCaption()
+                          ? Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                _malaysianWebCaption(),
+                                IgnorePointer(
+                                  child: AnimatedOpacity(
+                                    opacity: loading ? .30 : 0,
+                                    duration: MediaQuery.disableAnimationsOf(
+                                      context,
+                                    )
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 180),
+                                    child: const Center(
+                                      child: SizedBox.square(
+                                        dimension: 230,
+                                        child: CustomPaint(
+                                          painter: _PayrollSignInIllustration(),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
                           : _sevenDayVisual(theme),
                     ),
                     Expanded(
@@ -1149,14 +1211,14 @@ class _LoginScreenState extends State<LoginScreen>
                         fontWeight: FontWeight.w800,
                       ),
                       onSelected: (_) {
-                        setState(() => _previewWeekday = index + 1);
+                        _selectWeatherPreview(index + 1);
                       },
                     ),
                   ),
                 IconButton(
                   tooltip: 'Use today automatically',
                   visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() => _previewWeekday = null),
+                  onPressed: () => _selectWeatherPreview(null),
                   icon: const Icon(
                     Icons.today_outlined,
                     color: Colors.white,
@@ -1387,6 +1449,68 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
+  Widget _webLoginStatus() {
+    final temperature = _temperature;
+    final weatherText = _weatherLoading
+        ? 'Loading weather…'
+        : temperature == null
+            ? 'Weather unavailable'
+            : '${temperature.round()}°C · ${_weatherDescription(_weatherCode)}';
+
+    Widget status(IconData icon, String primary, String secondary) {
+      return Row(
+        children: [
+          Icon(icon, color: const Color(0xFFB9DEFF), size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(primary, style: const TextStyle(
+                  color: Colors.white, fontWeight: FontWeight.w700,
+                )),
+                Text(secondary, style: const TextStyle(
+                  color: Color(0xFFD2E3FC), fontSize: 11,
+                )),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return ColoredBox(
+      color: const Color(0xFF092653),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 15),
+        child: Row(
+          children: [
+            Expanded(
+              child: status(
+                Icons.schedule,
+                "${DateFormat('h:mm a').format(_displayNow)} MYT",
+                DateFormat('EEE, d MMM yyyy').format(_displayNow),
+              ),
+            ),
+            Container(
+              width: 1,
+              height: 32,
+              margin: const EdgeInsets.symmetric(horizontal: 10),
+              color: const Color(0x556BA9EF),
+            ),
+            Expanded(
+              child: status(
+                _weatherIcon(_weatherCode),
+                weatherText,
+                _webWeatherLocation.name,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _sevenDayAuthCard(
     _DailyLoginTheme theme, {
     bool compact = false,
@@ -1418,13 +1542,14 @@ class _LoginScreenState extends State<LoginScreen>
       );
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(26),
+    final form = ClipRRect(
+      borderRadius: BorderRadius.circular(kIsWeb ? 0 : 26),
       child: BackdropFilter(
         enabled: !kIsWeb,
         filter: ImageFilter.blur(sigmaX: 32, sigmaY: 32),
         child: Container(
-          padding: EdgeInsets.all(kIsWeb || compact ? 23 : 34),
+          constraints: BoxConstraints(minHeight: kIsWeb ? 450 : 0),
+          padding: EdgeInsets.all(kIsWeb ? 28 : (compact ? 23 : 34)),
           decoration: BoxDecoration(
             color: kIsWeb ? const Color(0xFFFFFBF3) : null,
             gradient: kIsWeb
@@ -1447,7 +1572,7 @@ class _LoginScreenState extends State<LoginScreen>
                               const Color(0xFF152536).withValues(alpha: .90),
                             ],
                 ),
-            borderRadius: BorderRadius.circular(26),
+            borderRadius: BorderRadius.circular(kIsWeb ? 0 : 26),
             border: Border.all(
               color: Colors.white.withValues(alpha: theme.isLight ? .68 : .22),
               width: 1.5,
@@ -1470,6 +1595,7 @@ class _LoginScreenState extends State<LoginScreen>
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (kIsWeb) ...[
@@ -1686,6 +1812,15 @@ class _LoginScreenState extends State<LoginScreen>
             ],
           ),
         ),
+      ),
+    );
+    if (!kIsWeb) return form;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(26),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [_webLoginStatus(), form],
       ),
     );
   }
@@ -2945,6 +3080,87 @@ class _WateringPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _WateringPainter oldDelegate) =>
       oldDelegate.color != color;
+}
+
+class _LoginWeatherLocation {
+  const _LoginWeatherLocation(this.name, this.latitude, this.longitude);
+
+  final String name;
+  final String latitude;
+  final String longitude;
+}
+
+class _PayrollSignInIllustration extends CustomPainter {
+  const _PayrollSignInIllustration();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 230, size.height / 230);
+    final ink = Paint()
+      ..color = const Color(0xFFE8F4FF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+
+    final document = Path()
+      ..moveTo(52, 142)
+      ..lineTo(52, 27)
+      ..quadraticBezierTo(52, 14, 65, 14)
+      ..lineTo(156, 14)
+      ..lineTo(187, 45)
+      ..lineTo(187, 120)
+      ..moveTo(156, 14)
+      ..lineTo(156, 40)
+      ..quadraticBezierTo(156, 45, 161, 45)
+      ..lineTo(187, 45);
+    canvas.drawPath(document, ink);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(70, 45, 45, 28),
+        const Radius.circular(6),
+      ),
+      ink,
+    );
+    final label = TextPainter(
+      text: const TextSpan(
+        text: 'RM',
+        style: TextStyle(color: Color(0xFFE8F4FF), fontSize: 17),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    label.paint(canvas, const Offset(80, 48));
+    canvas.drawLine(const Offset(127, 60), const Offset(167, 60), ink);
+    for (final y in [88.0, 105.0, 122.0]) {
+      canvas.drawLine(Offset(70, y), Offset(164, y), ink);
+    }
+
+    void box(double x, double y, double width, double height) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, y, width, height),
+          const Radius.circular(3),
+        ),
+        ink,
+      );
+    }
+
+    box(17, 133, 71, 82);
+    box(25, 142, 55, 13);
+    for (var row = 0; row < 3; row++) {
+      for (var column = 0; column < 3; column++) {
+        box(25.0 + column * 19, 163.0 + row * 15, 13, 9);
+      }
+    }
+    box(116, 173, 23, 42);
+    box(151, 152, 23, 63);
+    box(186, 129, 23, 86);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PayrollSignInIllustration oldDelegate) => false;
 }
 
 class _DailyLoginTheme {
