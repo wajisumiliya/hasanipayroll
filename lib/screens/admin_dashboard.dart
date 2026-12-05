@@ -13165,9 +13165,7 @@ class _AdminDashboardState extends State<AdminDashboard>
     return value?.toString().trim().toUpperCase() ?? '';
   }
 
-  /// Payroll exports follow the business roster order: management first, then
-  /// staff by joining date.  Missing/identical dates fall back to employee ID
-  /// so the output remains stable and predictable.
+  /// Keep management first and sort each group by staff ID.
   int _comparePayrollExportRecords(
     Map<String, dynamic> a,
     Map<String, dynamic> b,
@@ -13186,31 +13184,6 @@ class _AdminDashboardState extends State<AdminDashboard>
     final aManagement = isManagement(aEmployee);
     final bManagement = isManagement(bEmployee);
     if (aManagement != bManagement) return aManagement ? -1 : 1;
-
-    DateTime? joiningDate(Map<String, dynamic> employee) {
-      final text = (employee['joining_date'] ?? employee['joiningDate'] ?? '')
-          .toString()
-          .trim();
-      if (text.isEmpty) return null;
-      final isoDate = DateTime.tryParse(text);
-      if (isoDate != null) return isoDate;
-      try {
-        return DateFormat('dd/MM/yyyy').parseStrict(text);
-      } catch (_) {
-        return null;
-      }
-    }
-
-    final aJoiningDate = joiningDate(aEmployee);
-    final bJoiningDate = joiningDate(bEmployee);
-    if (aJoiningDate != null && bJoiningDate != null) {
-      final dateOrder = aJoiningDate.compareTo(bJoiningDate);
-      if (dateOrder != 0) return dateOrder;
-    } else if (aJoiningDate != null) {
-      return -1;
-    } else if (bJoiningDate != null) {
-      return 1;
-    }
 
     return aId.compareTo(bId);
   }
