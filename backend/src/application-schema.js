@@ -137,6 +137,14 @@ export async function ensureApplicationSchema(pool) {
       await client.query(await readFile(new URL('../migrations/20261104_payslip_push_registration_recovery.sql', import.meta.url), 'utf8'));
       await client.query('INSERT INTO app_private.schema_migrations(version) VALUES ($1)', [recoveryVersion]);
     }
+    const branchReleaseVersion = '20261205_branch_payslip_release_v1';
+    const branchReleaseMigration = await client.query(
+      'SELECT 1 FROM app_private.schema_migrations WHERE version=$1', [branchReleaseVersion],
+    );
+    if (!branchReleaseMigration.rowCount) {
+      await client.query(await readFile(new URL('../migrations/20261205_branch_payslip_release.sql', import.meta.url), 'utf8'));
+      await client.query('INSERT INTO app_private.schema_migrations(version) VALUES ($1)', [branchReleaseVersion]);
+    }
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK'); throw error;

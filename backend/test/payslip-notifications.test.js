@@ -155,5 +155,37 @@ test('payslip notifications follow actual publication, are scoped, durable and d
       assert.deepEqual(row.last_error_codes,['SENDER_ID_MISMATCH']);
       assert.equal(await count(),5);
     });
+    await t.test('branches in the same month can release at different times', async () => {
+      await pool.query(`INSERT INTO branches(id,name) VALUES('B','B');
+        UPDATE employees SET payroll_branch_id='B' WHERE employee_id='E2';
+        INSERT INTO payroll(id,employee_id,period,is_published) VALUES
+          ('BR-A','E1','2027-02-01',false),('BR-B','E2','2027-02-01',false);`);
+      const admin = await pool.connect();
+      try {
+        await admin.query('BEGIN');
+        await admin.query('SET LOCAL ROLE authenticated');
+        await admin.query("SELECT set_config('request.jwt.claims',$1,true)", [
+          JSON.stringify({role:'authenticated',app_metadata:{role:'admin'}}),
+        ]);
+        const first = await admin.query(`SELECT public.schedule_monthly_payslip_release(
+          '2027-02-01',now(),'[{"employee_id":"E2","increment_amount":50}]','A') AS result`);
+        assert.equal(first.rows[0].result.payroll_count, 1);
+        assert.equal(first.rows[0].result.increment_count, 0);
+        const later = await admin.query(`SELECT public.schedule_monthly_payslip_release(
+          '2027-02-01',now()+interval '1 hour','[]','B') AS result`);
+        assert.equal(later.rows[0].result.payroll_count, 1);
+        await admin.query('COMMIT');
+      } finally { admin.release(); }
+      await pool.query('SELECT public.release_due_payslips()');
+      const rows = await pool.query(`SELECT id, release_at <= now() AS available
+        FROM payroll WHERE period='2027-02-01' ORDER BY id`);
+      assert.deepEqual(rows.rows, [
+        {id:'BR-A',available:true},
+        {id:'BR-B',available:false},
+      ]);
+      const inbox = await pool.query(`SELECT employee_id FROM app_notifications
+        WHERE body LIKE '%February 2027%'`);
+      assert.deepEqual(inbox.rows, [{employee_id:'E1'}]);
+    });
   }finally{await pool.end();await dropFixtureDatabase(bootstrap,'hasani_payslip_notice_test');await bootstrap.end();}
 });

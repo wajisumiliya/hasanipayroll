@@ -15712,7 +15712,9 @@ class _AdminDashboardState extends State<AdminDashboard>
 
   Future<void> _showSchedulePayslipPublicationDialog({
     required DateTime month,
-    required int payrollCount,
+    required List<Map<String, dynamic>> payrollRecords,
+    required Map<String, String> branchNames,
+    String? initialBranchId,
     required List<Map<String, dynamic>> increments,
   }) async {
     final malaysiaNowUtcFields =
@@ -15729,12 +15731,27 @@ class _AdminDashboardState extends State<AdminDashboard>
         ? standardRelease
         : malaysiaNow.add(const Duration(minutes: 2));
     var saving = false;
+    var branchId = branchNames.containsKey(initialBranchId)
+        ? initialBranchId
+        : null;
+    final branchIds = branchNames.keys.toList()
+      ..sort((a, b) => branchNames[a]!.compareTo(branchNames[b]!));
 
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setModalState) {
+          final selectedRecords = payrollRecords.where((row) =>
+              branchId == null ||
+              _normalizeBranchValue(row['branch_id']) == branchId);
+          final selectedEmployees = selectedRecords
+              .map((row) => _normalizeBranchValue(row['employee_id']))
+              .toSet();
+          final selectedIncrements = increments.where((row) =>
+              selectedEmployees.contains(
+                _normalizeBranchValue(row['employee_id']),
+              )).toList();
           Future<void> chooseDate() async {
             final selected = await showDatePicker(
               context: dialogContext,
@@ -15779,9 +15796,9 @@ class _AdminDashboardState extends State<AdminDashboard>
 
           Future<void> showNotificationPreview() async {
             final monthText = DateFormat('MMMM yyyy').format(month);
-            final previewIncrementAmount = increments.isEmpty
+            final previewIncrementAmount = selectedIncrements.isEmpty
                 ? 150.0
-                : _payrollNumber(increments.first['increment_amount']);
+                : _payrollNumber(selectedIncrements.first['increment_amount']);
 
             Widget notificationTile({
               required IconData icon,
@@ -15864,7 +15881,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                           ],
                         ),
                       ),
-                      if (increments.isEmpty) ...[
+                      if (selectedIncrements.isEmpty) ...[
                         const SizedBox(height: 10),
                         const Text(
                           'RM 150.00 is an example because this month has no '
@@ -15905,7 +15922,7 @@ class _AdminDashboardState extends State<AdminDashboard>
 
             setModalState(() => saving = true);
             try {
-              final incrementEmployees = increments
+              final incrementEmployees = selectedIncrements
                   .map(
                     (item) => {
                       'employee_id': item['employee_id']?.toString().trim(),
@@ -15919,13 +15936,14 @@ class _AdminDashboardState extends State<AdminDashboard>
                         _payrollNumber(item['increment_amount']) > 0,
                   )
                   .toList();
-              await SupabaseService.database.rpc(
+              final result = await SupabaseService.database.rpc(
                 'schedule_monthly_payslip_release',
                 params: {
                   'p_payroll_month': DateFormat('yyyy-MM-dd')
                       .format(DateTime(month.year, month.month)),
                   'p_release_at': releaseUtc.toIso8601String(),
                   'p_increment_employees': incrementEmployees,
+                  'p_branch_id': branchId,
                 },
               );
               await service.loadPayrollMonthFromSupabase(month);
@@ -15933,9 +15951,10 @@ class _AdminDashboardState extends State<AdminDashboard>
               Navigator.of(dialogContext).pop();
               setState(() {});
               _message(
-                '$payrollCount payslips scheduled for '
+                '${result['payroll_count']} payslips for '
+                '${branchNames[branchId] ?? 'all branches'} scheduled for '
                 '${DateFormat('dd MMM yyyy, hh:mm a').format(releaseTime)} '
-                'Malaysia time. ${incrementEmployees.length} increment '
+                'Malaysia time. ${result['increment_count']} increment '
                 'employee(s) will receive an additional notification.',
               );
             } catch (error) {
@@ -15950,6 +15969,7 @@ class _AdminDashboardState extends State<AdminDashboard>
 
           return AlertDialog(
             title: const Text('Publish Payslips'),
+            scrollable: true,
             content: SizedBox(
               width: 500,
               child: Column(
@@ -15964,9 +15984,32 @@ class _AdminDashboardState extends State<AdminDashboard>
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text('$payrollCount employee payslip(s) will be published.'),
+                  DropdownButtonFormField<String>(
+                    initialValue: branchId ?? '',
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Payroll branch',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('All branches'),
+                      ),
+                      for (final id in branchIds)
+                        DropdownMenuItem(
+                          value: id,
+                          child: Text(branchNames[id] ?? id),
+                        ),
+                    ],
+                    onChanged: saving ? null : (value) => setModalState(() {
+                      branchId = value == null || value.isEmpty ? null : value;
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('${selectedRecords.length} pending payslip(s).'),
                   Text(
-                    '${increments.length} increment employee(s) will also '
+                    '${selectedIncrements.length} increment employee(s) will also '
                     'receive an increment notification.',
                   ),
                   const SizedBox(height: 18),
@@ -16007,7 +16050,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                 child: const Text('Cancel'),
               ),
               FilledButton.icon(
-                onPressed: saving ? null : scheduleRelease,
+                onPressed: saving || selectedRecords.isEmpty ? null : scheduleRelease,
                 icon: saving
                     ? const SizedBox(
                         width: 18,
@@ -16046,6 +16089,12 @@ class _AdminDashboardState extends State<AdminDashboard>
       bool flag(String key) =>
           row[key] == true || row[key]?.toString().toLowerCase() == 'true';
       final savedStatus = '${row['status']}'.toLowerCase();
+      final releaseAt = DateTime.tryParse('${row['release_at'] ?? ''}');
+      if (flag('is_published') &&
+          releaseAt != null &&
+          releaseAt.isAfter(DateTime.now())) {
+        return 'Scheduled';
+      }
       if (flag('is_paid') ||
           flag('isPaid') ||
           row['paid_at'] != null ||
@@ -16326,6 +16375,12 @@ class _AdminDashboardState extends State<AdminDashboard>
           for (final employee in employees)
             _normalizeBranchValue(employee['employee_id']): employee,
         };
+        final pendingReleaseRecords = eligibleMonthPayroll.where((row) {
+          final published = row['is_published'] == true ||
+              row['is_published']?.toString().toLowerCase() == 'true';
+          final releaseAt = DateTime.tryParse('${row['release_at'] ?? ''}');
+          return !published || (releaseAt?.isAfter(DateTime.now()) ?? false);
+        }).toList();
         final incrementPayrollRecords = eligibleMonthPayroll;
         final allMonthlyIncrements = <Map<String, dynamic>>[];
         for (final current in incrementPayrollRecords) {
@@ -16499,11 +16554,13 @@ class _AdminDashboardState extends State<AdminDashboard>
                       label: const Text('Edit Payroll'),
                     ),
                     FilledButton.icon(
-                      onPressed: incrementPayrollRecords.isEmpty
+                      onPressed: pendingReleaseRecords.isEmpty
                           ? null
                           : () => _showSchedulePayslipPublicationDialog(
                                 month: selectedPayrollMonth,
-                                payrollCount: incrementPayrollRecords.length,
+                                payrollRecords: pendingReleaseRecords,
+                                branchNames: branchNames,
+                                initialBranchId: selectedPayrollBranchId,
                                 increments: allMonthlyIncrements,
                               ),
                       icon: const Icon(Icons.publish_outlined),
