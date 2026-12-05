@@ -23331,6 +23331,8 @@ class _AdminDashboardState extends State<AdminDashboard>
       }
       if (onFile != null) return true;
 
+      final rhbEmployeeCount =
+          rhbByBranch.values.fold<int>(0, (total, rows) => total + rows.length);
       _message(only == null
           ? 'Downloaded 4 separate Excel files for $selectedMonth: '
               'RHB Layout, EPF, EIS and SOCSO (export $exportStamp). '
@@ -23340,7 +23342,7 @@ class _AdminDashboardState extends State<AdminDashboard>
               '${socsoForeign.length} foreign employee(s).'
           : only == 'rhb'
               ? '${rhbByBranch.length} branch-wise RHB Excel file(s) exported '
-                  'for $selectedMonth with ${rhb.length} employee(s).'
+                  'for $selectedMonth with $rhbEmployeeCount employee(s).'
               : '${only.toUpperCase()} Excel exported for $selectedMonth.');
       return true;
     } catch (e) {
