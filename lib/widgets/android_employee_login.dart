@@ -39,16 +39,6 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin>
   static const _rememberKey = 'android_employee_login_remember';
   static const _identifierKey = 'android_employee_login_identifier';
 
-  static const _scenes = {
-    'kuala_lumpur': 'Petronas Twin Towers, Kuala Lumpur',
-    'penang': 'George Town, Penang',
-    'kedah': 'Paddy fields, Kedah',
-    'melaka': 'Historic waterfront, Melaka',
-    'putrajaya': 'Putra Mosque, Putrajaya',
-    'sabah': 'Mount Kinabalu, Sabah',
-    'sarawak': 'Kuching waterfront, Sarawak',
-  };
-
   int _weekday = malaysiaTime(DateTime.now()).weekday;
   Timer? _sceneTimer;
   bool _remember = false;
@@ -149,7 +139,7 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin>
 
   @override
   Widget build(BuildContext context) {
-    final scene = _scenes.entries.elementAt(_weekday - DateTime.monday);
+    final scene = malaysianLoginScene(_weekday);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(

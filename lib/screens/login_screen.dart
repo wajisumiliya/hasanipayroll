@@ -173,7 +173,7 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_usesAndroidLayout || _loginImagesPrecached) return;
+    if (kIsWeb || _usesAndroidLayout || _loginImagesPrecached) return;
     _loginImagesPrecached = true;
     precacheImage(AssetImage(_habitatScene.asset), context);
   }
@@ -939,39 +939,41 @@ class _LoginScreenState extends State<LoginScreen>
       backgroundColor: theme.pageBackground,
       body: Stack(
         children: [
-          Positioned.fill(
-            child: AnimatedWaterfallScene(
-              scene: scene,
-              alignment: Alignment.bottomLeft,
-              errorBuilder: (_, __, ___) => DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: theme.pageGradient,
+          if (!kIsWeb) ...[
+            Positioned.fill(
+              child: AnimatedWaterfallScene(
+                scene: scene,
+                alignment: Alignment.bottomLeft,
+                errorBuilder: (_, __, ___) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: theme.pageGradient,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [
-                    Colors.black
-                        .withValues(alpha: scene.period == 'night' ? .12 : .24),
-                    (scene.period == 'night'
-                            ? const Color(0xFF081728)
-                            : theme.pageBackground)
-                        .withValues(alpha: .18),
-                  ],
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Colors.black
+                          .withValues(alpha: scene.period == 'night' ? .12 : .24),
+                      (scene.period == 'night'
+                              ? const Color(0xFF081728)
+                              : theme.pageBackground)
+                          .withValues(alpha: .18),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
           Positioned(
             left: -120,
             bottom: -150,
@@ -1004,6 +1006,10 @@ class _LoginScreenState extends State<LoginScreen>
                               child: _sevenDayTopbar(theme, compact: true),
                             ),
                             const SizedBox(height: 20),
+                            if (kIsWeb) ...[
+                              _malaysianWebVisual(),
+                              const SizedBox(height: 16),
+                            ],
                             _sevenDayAuthCard(theme, compact: true),
                             const SizedBox(height: 16),
                           ],
@@ -1017,7 +1023,9 @@ class _LoginScreenState extends State<LoginScreen>
                   children: [
                     Expanded(
                       flex: 11,
-                      child: _sevenDayVisual(theme),
+                      child: kIsWeb
+                          ? Center(child: _malaysianWebVisual())
+                          : _sevenDayVisual(theme),
                     ),
                     Expanded(
                       flex: 9,
@@ -1139,6 +1147,46 @@ class _LoginScreenState extends State<LoginScreen>
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _malaysianWebVisual() {
+    final scene = malaysianLoginScene(_habitatScene.weekday);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: ColoredBox(
+          color: const Color(0xFF092653),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AspectRatio(
+                aspectRatio: 3,
+                child: Image.asset(
+                  'assets/login_malaysia/${scene.key}.webp',
+                  fit: BoxFit.cover,
+                  excludeFromSemantics: true,
+                  errorBuilder: (context, error, stackTrace) =>
+                      const ColoredBox(color: Color(0xFF143D6E)),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  '${_todayTheme.day} · ${scene.value}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

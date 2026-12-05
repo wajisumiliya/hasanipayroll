@@ -2,6 +2,19 @@
 DateTime malaysiaTime(DateTime instant) =>
     instant.toUtc().add(const Duration(hours: 8));
 
+const _malaysianLoginScenes = {
+  'kuala_lumpur': 'Petronas Twin Towers, Kuala Lumpur',
+  'penang': 'George Town, Penang',
+  'kedah': 'Paddy fields, Kedah',
+  'melaka': 'Historic waterfront, Melaka',
+  'putrajaya': 'Putra Mosque, Putrajaya',
+  'sabah': 'Mount Kinabalu, Sabah',
+  'sarawak': 'Kuching waterfront, Sarawak',
+};
+
+MapEntry<String, String> malaysianLoginScene(int weekday) =>
+    _malaysianLoginScenes.entries.elementAt(weekday - DateTime.monday);
+
 class LoginHabitatScene {
   const LoginHabitatScene(this.weekday, this.period);
   final int weekday;
