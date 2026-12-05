@@ -121,9 +121,11 @@ class _LoginScreenState extends State<LoginScreen>
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _now = DateTime.now());
     });
-    _loadWeather();
-    _weatherTimer =
-        Timer.periodic(const Duration(minutes: 30), (_) => _loadWeather());
+    if (!kIsWeb) {
+      _loadWeather();
+      _weatherTimer =
+          Timer.periodic(const Duration(minutes: 30), (_) => _loadWeather());
+    }
   }
 
   Future<void> _loadWeather() async {
@@ -945,7 +947,7 @@ class _LoginScreenState extends State<LoginScreen>
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [Color(0x25061936), Color(0x99061936)],
+                    colors: [Color(0x00061936), Color(0x38061936)],
                   ),
                 ),
               ),
@@ -1005,18 +1007,22 @@ class _LoginScreenState extends State<LoginScreen>
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(18, 22, 18, 24),
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 520),
+                        constraints: const BoxConstraints(
+                          maxWidth: kIsWeb ? 390 : 520,
+                        ),
                         child: Column(
                           children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: .86),
-                                borderRadius: BorderRadius.circular(16),
+                            if (!kIsWeb) ...[
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: .86),
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: _sevenDayTopbar(theme, compact: true),
                               ),
-                              child: _sevenDayTopbar(theme, compact: true),
-                            ),
-                            const SizedBox(height: 20),
+                              const SizedBox(height: 20),
+                            ],
                             _sevenDayAuthCard(theme, compact: true),
                             const SizedBox(height: 16),
                           ],
@@ -1037,44 +1043,49 @@ class _LoginScreenState extends State<LoginScreen>
                     Expanded(
                       flex: 9,
                       child: Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [
-                              Colors.transparent,
-                              theme.pageBackground.withValues(
-                                alpha: theme.isLight ? .16 : .24,
+                        decoration: kIsWeb
+                            ? null
+                            : BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.centerLeft,
+                                end: Alignment.centerRight,
+                                colors: [
+                                  Colors.transparent,
+                                  theme.pageBackground.withValues(
+                                    alpha: theme.isLight ? .16 : .24,
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                          border: Border(
-                            left: BorderSide(
-                              color: Colors.white.withValues(alpha: .18),
+                              border: Border(
+                                left: BorderSide(
+                                  color: Colors.white.withValues(alpha: .18),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 42,
                           vertical: 26,
                         ),
                         child: Column(
                           children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: .82),
-                                borderRadius: BorderRadius.circular(16),
+                            if (!kIsWeb) ...[
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: .82),
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: _sevenDayTopbar(theme, compact: true),
                               ),
-                              child: _sevenDayTopbar(theme, compact: true),
-                            ),
-                            const SizedBox(height: 18),
+                              const SizedBox(height: 18),
+                            ],
                             Expanded(
                               child: Center(
                                 child: SingleChildScrollView(
                                   child: ConstrainedBox(
-                                    constraints:
-                                        const BoxConstraints(maxWidth: 520),
+                                    constraints: const BoxConstraints(
+                                      maxWidth: kIsWeb ? 390 : 520,
+                                    ),
                                     child: _sevenDayAuthCard(theme),
                                   ),
                                 ),
@@ -1163,7 +1174,7 @@ class _LoginScreenState extends State<LoginScreen>
   Widget _malaysianWebBackground() {
     final scene = malaysianLoginScene(_habitatScene.weekday);
     return Image.asset(
-      'assets/login_malaysia/${scene.key}.webp',
+      'assets/login_malaysia_desktop/${scene.key}.webp',
       fit: BoxFit.cover,
       excludeFromSemantics: true,
       errorBuilder: (context, error, stackTrace) =>
@@ -1174,12 +1185,12 @@ class _LoginScreenState extends State<LoginScreen>
   Widget _malaysianWebCaption() {
     final scene = malaysianLoginScene(_habitatScene.weekday);
     return Align(
-      alignment: Alignment.bottomLeft,
+      alignment: Alignment.topLeft,
       child: Padding(
         padding: const EdgeInsets.all(40),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: const Color(0xCC092653),
+            color: const Color(0xF2FFFBF3),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Padding(
@@ -1187,7 +1198,7 @@ class _LoginScreenState extends State<LoginScreen>
             child: Text(
               '${_todayTheme.day} · ${scene.value}',
               style: const TextStyle(
-                color: Colors.white,
+                color: Color(0xFF092653),
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
               ),
@@ -1410,28 +1421,32 @@ class _LoginScreenState extends State<LoginScreen>
     return ClipRRect(
       borderRadius: BorderRadius.circular(26),
       child: BackdropFilter(
+        enabled: !kIsWeb,
         filter: ImageFilter.blur(sigmaX: 32, sigmaY: 32),
         child: Container(
-          padding: EdgeInsets.all(compact ? 23 : 34),
+          padding: EdgeInsets.all(kIsWeb || compact ? 23 : 34),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: compact
-                  ? [
-                      Colors.white.withValues(alpha: .90),
-                      Colors.white.withValues(alpha: .78)
-                    ]
-                  : theme.isLight
+            color: kIsWeb ? const Color(0xFFFFFBF3) : null,
+            gradient: kIsWeb
+                ? null
+                : LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: compact
                       ? [
-                          Colors.white.withValues(alpha: .86),
-                          Colors.white.withValues(alpha: .66),
+                          Colors.white.withValues(alpha: .90),
+                          Colors.white.withValues(alpha: .78)
                         ]
-                      : [
-                          const Color(0xFF24384D).withValues(alpha: .82),
-                          const Color(0xFF152536).withValues(alpha: .90),
-                        ],
-            ),
+                      : theme.isLight
+                          ? [
+                              Colors.white.withValues(alpha: .86),
+                              Colors.white.withValues(alpha: .66),
+                            ]
+                          : [
+                              const Color(0xFF24384D).withValues(alpha: .82),
+                              const Color(0xFF152536).withValues(alpha: .90),
+                            ],
+                ),
             borderRadius: BorderRadius.circular(26),
             border: Border.all(
               color: Colors.white.withValues(alpha: theme.isLight ? .68 : .22),
@@ -1457,11 +1472,29 @@ class _LoginScreenState extends State<LoginScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              HasaniLoginLedger(compact: compact),
+              if (kIsWeb) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Image.asset(
+                    'assets/hasani_books_logo.jpg',
+                    width: 150,
+                    semanticLabel: 'Hasani Books',
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Payroll',
+                  style: TextStyle(
+                    color: Color(0xFF092653),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ] else
+                HasaniLoginLedger(compact: compact),
               SizedBox(height: compact ? 18 : 24),
               Text(
-                'Welcome Back',
-                textAlign: TextAlign.center,
+                kIsWeb ? 'Sign in' : 'Welcome Back',
+                textAlign: kIsWeb ? TextAlign.start : TextAlign.center,
                 style: TextStyle(
                   color: foreground,
                   fontSize: 29,
@@ -1469,15 +1502,17 @@ class _LoginScreenState extends State<LoginScreen>
                   letterSpacing: -.7,
                 ),
               ),
-              const SizedBox(height: 7),
-              Text(
-                theme.cardMessage,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: foreground.withValues(alpha: .65),
-                  fontSize: 13,
+              if (!kIsWeb) ...[
+                const SizedBox(height: 7),
+                Text(
+                  theme.cardMessage,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: foreground.withValues(alpha: .65),
+                    fontSize: 13,
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(height: 25),
               TextField(
                 controller: usernameController,
@@ -1545,7 +1580,9 @@ class _LoginScreenState extends State<LoginScreen>
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(12),
                     gradient: LinearGradient(
-                      colors: [theme.buttonStart, theme.buttonEnd],
+                      colors: kIsWeb
+                          ? const [Color(0xFF0754B8), Color(0xFF092653)]
+                          : [theme.buttonStart, theme.buttonEnd],
                     ),
                   ),
                   child: ElevatedButton(
@@ -1591,7 +1628,7 @@ class _LoginScreenState extends State<LoginScreen>
                   ),
                 ),
               ),
-              if (compact) ...[
+              if (!kIsWeb && compact) ...[
                 const SizedBox(height: 18),
                 Text('People  •  Payroll  •  Progress',
                     textAlign: TextAlign.center,
@@ -1599,7 +1636,7 @@ class _LoginScreenState extends State<LoginScreen>
                         color: foreground.withValues(alpha: .65),
                         fontSize: 10)),
               ],
-              if (!compact) ...[
+              if (!kIsWeb && !compact) ...[
                 const SizedBox(height: 21),
                 Row(
                   children: [
