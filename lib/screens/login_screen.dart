@@ -939,7 +939,18 @@ class _LoginScreenState extends State<LoginScreen>
       backgroundColor: theme.pageBackground,
       body: Stack(
         children: [
-          if (!kIsWeb) ...[
+          if (kIsWeb) ...[
+            Positioned.fill(child: _malaysianWebBackground()),
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0x25061936), Color(0x99061936)],
+                  ),
+                ),
+              ),
+            ),
+          ] else ...[
             Positioned.fill(
               child: AnimatedWaterfallScene(
                 scene: scene,
@@ -1006,10 +1017,6 @@ class _LoginScreenState extends State<LoginScreen>
                               child: _sevenDayTopbar(theme, compact: true),
                             ),
                             const SizedBox(height: 20),
-                            if (kIsWeb) ...[
-                              _malaysianWebVisual(),
-                              const SizedBox(height: 16),
-                            ],
                             _sevenDayAuthCard(theme, compact: true),
                             const SizedBox(height: 16),
                           ],
@@ -1024,7 +1031,7 @@ class _LoginScreenState extends State<LoginScreen>
                     Expanded(
                       flex: 11,
                       child: kIsWeb
-                          ? Center(child: _malaysianWebVisual())
+                          ? _malaysianWebCaption()
                           : _sevenDayVisual(theme),
                     ),
                     Expanded(
@@ -1153,40 +1160,38 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  Widget _malaysianWebVisual() {
+  Widget _malaysianWebBackground() {
     final scene = malaysianLoginScene(_habitatScene.weekday);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: ColoredBox(
-          color: const Color(0xFF092653),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AspectRatio(
-                aspectRatio: 3,
-                child: Image.asset(
-                  'assets/login_malaysia/${scene.key}.webp',
-                  fit: BoxFit.cover,
-                  excludeFromSemantics: true,
-                  errorBuilder: (context, error, stackTrace) =>
-                      const ColoredBox(color: Color(0xFF143D6E)),
-                ),
+    return Image.asset(
+      'assets/login_malaysia/${scene.key}.webp',
+      fit: BoxFit.cover,
+      excludeFromSemantics: true,
+      errorBuilder: (context, error, stackTrace) =>
+          const ColoredBox(color: Color(0xFF143D6E)),
+    );
+  }
+
+  Widget _malaysianWebCaption() {
+    final scene = malaysianLoginScene(_habitatScene.weekday);
+    return Align(
+      alignment: Alignment.bottomLeft,
+      child: Padding(
+        padding: const EdgeInsets.all(40),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0xCC092653),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Text(
+              '${_todayTheme.day} · ${scene.value}',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
               ),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  '${_todayTheme.day} · ${scene.value}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
