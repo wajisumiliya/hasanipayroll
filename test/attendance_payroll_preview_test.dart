@@ -57,6 +57,22 @@ void main() {
     expect(result.elaunKedatangan, 100);
   });
 
+  test('HED2018 has one recurring salary day plus any unpaid attendance', () async {
+    final ordinary = await preview([], id: 'TEST001');
+    final recurring = await preview([], id: 'hed2018');
+    final withLeave = await preview([
+      {'attendance_date': '2026-10-01', 'status': 'EL'},
+    ], id: 'HED2018');
+
+    expect(ordinary.unpaidDeduction, 0);
+    expect(recurring.unpaidDays, 0);
+    expect(recurring.unpaidDeduction, 83.87);
+    expect(recurring.statutoryWage, 2516.13);
+    expect(recurring.elaunKedatangan, 100);
+    expect(withLeave.unpaidDays, 1);
+    expect(withLeave.unpaidDeduction, 167.74);
+  });
+
   test('print estimate does not pay unapproved OT or ordinary absence',
       () async {
     final result = await preview([

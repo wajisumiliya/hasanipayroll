@@ -57,12 +57,23 @@ class PdfService {
     final savedUnpaidDays = int.tryParse(
         RegExp(r'Unpaid days: (\d+)\.').firstMatch(p.remarks ?? '')?.group(1) ??
             '');
-    final payrollUnpaidDays = p.unpaidLeave <= 0
+    final savedRecurringDeduction = double.tryParse(
+          RegExp(r'Recurring salary deduction: (\d+\.\d{2})\.')
+                  .firstMatch(remarks)
+                  ?.group(1) ??
+              '',
+        ) ??
+        0.0;
+    final recurringDeduction = savedRecurringDeduction
+        .clamp(0.0, p.unpaidLeave > 0 ? p.unpaidLeave : 0.0)
+        .toDouble();
+    final unpaidLeaveDeduction = p.unpaidLeave - recurringDeduction;
+    final payrollUnpaidDays = unpaidLeaveDeduction <= 0
         ? 0
         : savedUnpaidDays != null && savedUnpaidDays > 0
             ? savedUnpaidDays.clamp(0, calendarDays)
             : unpaidDailyRate > 0
-                ? (p.unpaidLeave / unpaidDailyRate)
+                ? (unpaidLeaveDeduction / unpaidDailyRate)
                     .round()
                     .clamp(0, calendarDays)
                 : 0;
@@ -108,7 +119,8 @@ class PdfService {
     final deductions = <String, double>{
       'ADVANCE': p.advanceDeduction,
       'LOAN': p.loanDeduction,
-      'UNPAID LEAVE': p.unpaidLeave + p.lateDeduction,
+      'UNPAID LEAVE': unpaidLeaveDeduction + p.lateDeduction,
+      if (recurringDeduction > 0) 'MONTHLY SALARY DEDUCTION': recurringDeduction,
       'EPF': p.epfEmployee,
       'SOCSO': p.socsoEmployee,
       'EIS': p.eisEmployee,

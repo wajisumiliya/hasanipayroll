@@ -1923,6 +1923,8 @@ class _EmployeePortalState extends State<EmployeePortal>
       records: records,
       loading: _payrollLoading,
       money: _moneyText,
+      showAmounts: _showFinancialDetails,
+      onToggleAmounts: _toggleFinancialDetails,
       onRefresh: _refreshPayroll,
       onDownload: _pdf,
       onView: (record) => _openPayslipDocument(record, preview: true),

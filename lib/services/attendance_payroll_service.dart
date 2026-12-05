@@ -761,8 +761,13 @@ class AttendancePayrollService {
     totalLateDeduction =
         PayrollCalculationService.payableLateDeduction(totalLateDeduction, waiver: shortageWaiver);
 
+    final recurringSalaryDeduction =
+        PayrollCalculationService.recurringMonthlySalaryDeduction(
+      employeeId: employeeId,
+      dailyRate: unpaidDailySalary,
+    );
     final unpaidDeduction = _roundMoney(
-      unpaidDailySalary * unpaidDays,
+      _roundMoney(unpaidDailySalary * unpaidDays) + recurringSalaryDeduction,
     );
 
     foreignWorkedOffDays = foreignWorkedOffDates.length;
@@ -954,7 +959,8 @@ class AttendancePayrollService {
       // Debug / audit information
       'remarks': 'Attendance allowance: ${elaunKedatangan.toStringAsFixed(2)}; '
               'configured: ${configuredAttendanceAllowance.toStringAsFixed(2)}; '
-              'MC / UL-UNPAID / late-list disqualification: $disqualifiedForAttendanceAllowance. ' +
+              'MC / UL-UNPAID / late-list disqualification: $disqualifiedForAttendanceAllowance. '
+              '${recurringSalaryDeduction > 0 ? "Recurring salary deduction: ${recurringSalaryDeduction.toStringAsFixed(2)}. " : ""}' +
           (isPayrollOnlyStaff
               ? 'Generated payroll-only staff payroll from salary defaults; attendance and roster calculations were excluded.'
               : 'Generated payroll. '

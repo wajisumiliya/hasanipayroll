@@ -265,18 +265,22 @@ class AttendancePdfService {
     // only a fallback; saved payroll amounts are never rewritten by printing.
     final unpaidSalary = sheet.payrollBasicSalary ??
         (sheet.basicSalary > 0 ? sheet.basicSalary : null);
-    final calculatedUnpaid = unpaidDays.isEmpty
-        ? 0.0
-        : unpaidSalary != null && unpaidSalary.isFinite && unpaidSalary >= 0
-            ? (PayrollCalculationService.unpaidDailyRate(
-                            basicSalary: unpaidSalary,
-                            month: month,
-                            isForeignEmployee: isForeignEmployee) *
-                        unpaidDays.length *
-                        100)
-                    .round() /
-                100.0
-            : null;
+    final dailyRate = unpaidSalary != null && unpaidSalary.isFinite && unpaidSalary >= 0
+        ? PayrollCalculationService.unpaidDailyRate(
+            basicSalary: unpaidSalary,
+            month: month,
+            isForeignEmployee: isForeignEmployee,
+          )
+        : null;
+    final recurringSalaryDeduction =
+        PayrollCalculationService.recurringMonthlySalaryDeduction(
+      employeeId: sheet.employeeId,
+      dailyRate: dailyRate ?? 0,
+    );
+    final calculatedUnpaid = dailyRate == null
+        ? (unpaidDays.isEmpty ? 0.0 : null)
+        : (dailyRate * unpaidDays.length * 100).round() / 100.0 +
+            recurringSalaryDeduction;
     final unpaidDeductionAmount =
         calculatedUnpaid ?? sheet.unpaidDeductionAmount;
     final unpaidMismatch = calculatedUnpaid != null &&
@@ -355,13 +359,14 @@ class AttendancePdfService {
                   ),
                 ],
               ),
-              if (unpaidDays.isNotEmpty || unpaidMismatch)
+              if (unpaidDays.isNotEmpty || recurringSalaryDeduction > 0 || unpaidMismatch)
                 pw.Padding(
                   padding: const pw.EdgeInsets.only(top: 5),
                   child: pw.Text(
                     calculatedUnpaid == null
                         ? 'Unpaid deduction cannot be verified: basic salary is unavailable. The displayed RM amount is from saved payroll.'
                         : 'Unpaid RM: ${unpaidDays.length} unpaid day(s), '
+                            '${recurringSalaryDeduction > 0 ? "plus one recurring salary day (RM ${recurringSalaryDeduction.toStringAsFixed(2)}). " : ""}'
                             '${isForeignEmployee ? "basic salary / 28, daily rate rounded to nearest RM 0.10. " : "basic salary / calendar days. "}'
                             '${sheet.payrollBasicSalary == null ? "Current salary default estimate. " : "Saved payroll salary basis. "}'
                             '${unpaidMismatch ? "Current attendance estimate: RM ${calculatedUnpaid.toStringAsFixed(2)}; saved payroll deduction: RM ${sheet.unpaidDeductionAmount!.toStringAsFixed(2)}. Review and save payroll to apply the correction. " : ""}'

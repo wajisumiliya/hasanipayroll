@@ -12,6 +12,8 @@ class EmployeePayslips extends StatefulWidget {
     required this.records,
     required this.loading,
     required this.money,
+    required this.showAmounts,
+    required this.onToggleAmounts,
     required this.onRefresh,
     required this.onView,
     required this.onDownload,
@@ -21,9 +23,9 @@ class EmployeePayslips extends StatefulWidget {
   final Employee employee;
   final String branch;
   final List<PayrollRecord> records;
-  final bool loading;
+  final bool loading, showAmounts;
   final String Function(double) money;
-  final VoidCallback onRefresh;
+  final VoidCallback onRefresh, onToggleAmounts;
   final ValueChanged<PayrollRecord> onView, onDownload, onPrint;
 
   @override
@@ -37,6 +39,7 @@ class _EmployeePayslipsState extends State<EmployeePayslips> {
 
   bool? _history;
   int? _year, _month;
+  String? _historyRecordId;
   int _from = 1, _to = 12;
 
   String _monthName(int month) => DateFormat.MMMM().format(DateTime(2020, month));
@@ -150,81 +153,161 @@ class _EmployeePayslipsState extends State<EmployeePayslips> {
     color: color,
   );
 
-  Widget _historyRows(List<PayrollRecord> filtered, bool wide) {
-    if (filtered.isEmpty) return _panel(const Text('No published payslips in this period.'));
-    if (!wide) {
-      return Column(children: [
-        for (final record in filtered)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: _panel(ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(_period(record), style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Net pay • ${widget.money(record.netPay)}'),
-                  const SizedBox(height: 3),
-                  _status(record),
-                ],
-              ),
-              trailing: _rowActions(record),
-            )),
-          ),
-      ]);
+  Widget _amountVisibility() => OutlinedButton.icon(
+        onPressed: widget.onToggleAmounts,
+        icon: Icon(widget.showAmounts
+            ? Icons.visibility_off_outlined
+            : Icons.visibility_outlined),
+        label: Text(widget.showAmounts ? 'Hide amounts' : 'Show amounts'),
+      );
+
+  Widget _historyWorkspace(List<PayrollRecord> filtered, bool wide) {
+    if (filtered.isEmpty) {
+      return _panel(const Text('No published payslips in this period.'));
     }
-    final scheme = Theme.of(context).colorScheme;
-    return _panel(SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        columnSpacing: 20,
-        headingRowColor: const WidgetStatePropertyAll(_navy),
-        headingTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-        columns: const [
-          DataColumn(label: Text('Month')),
-          DataColumn(label: Text('Gross pay'), numeric: true),
-          DataColumn(label: Text('Deductions'), numeric: true),
-          DataColumn(label: Text('Net pay'), numeric: true),
-          DataColumn(label: Text('Status')),
-          DataColumn(label: Text('Actions')),
-        ],
-        rows: [
-          for (var index = 0; index < filtered.length; index++)
-            DataRow.byIndex(
-              index: index,
-              color: WidgetStatePropertyAll(index.isOdd ? scheme.primary.withValues(alpha: .04) : Colors.transparent),
-              cells: [
-                DataCell(Text(_period(filtered[index]))),
-                DataCell(Text(widget.money(_gross(filtered[index])))),
-                DataCell(Text(widget.money(_deductions(filtered[index])))),
-                DataCell(Text(widget.money(filtered[index].netPay))),
-                DataCell(_status(filtered[index])),
-                DataCell(_rowActions(filtered[index])),
-              ],
+    final selected =
+        filtered.where((record) => record.id == _historyRecordId).firstOrNull ??
+            filtered.first;
+    final summary = _historySummary(selected);
+    final monthList = _panel(
+      Column(
+        children: [
+          for (final record in filtered)
+            ListTile(
+              selected: record.id == selected.id,
+              selectedTileColor: const Color(0xFFDCEEFF),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              leading: const Icon(Icons.description_outlined, color: _blue),
+              title: Text(
+                _period(record),
+                style: TextStyle(
+                  color: _navy,
+                  fontWeight: record.id == selected.id
+                      ? FontWeight.w800
+                      : FontWeight.w500,
+                ),
+              ),
+              trailing: _status(record),
+              onTap: () => setState(() => _historyRecordId = record.id),
             ),
         ],
       ),
-    ));
+    );
+
+    if (!wide) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _panel(
+            DropdownButtonFormField<String>(
+              key: ValueKey(selected.id),
+              initialValue: selected.id,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Payslip month'),
+              items: [
+                for (final record in filtered)
+                  DropdownMenuItem(
+                    value: record.id,
+                    child: Text(_period(record)),
+                  ),
+              ],
+              onChanged: (id) => setState(() => _historyRecordId = id),
+            ),
+          ),
+          const SizedBox(height: 12),
+          summary,
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(flex: 3, child: monthList),
+        const SizedBox(width: 14),
+        Expanded(flex: 7, child: summary),
+      ],
+    );
   }
 
-  void _openMonth(PayrollRecord record) => setState(() {
-    _year = record.period.year;
-    _month = record.period.month;
-    _history = false;
-  });
-
-  Widget _rowActions(PayrollRecord record) => Row(mainAxisSize: MainAxisSize.min, children: [
-    IconButton(
-      tooltip: 'View ${_period(record)} payslip',
-      onPressed: () => _openMonth(record),
-      icon: const Icon(Icons.visibility_outlined, color: _blue),
-    ),
-    IconButton(
-      tooltip: 'Download ${_period(record)} PDF',
-      onPressed: () => widget.onDownload(record),
-      icon: const Icon(Icons.download_outlined, color: _blue),
-    ),
-  ]);
+  Widget _historySummary(PayrollRecord record) => _panel(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              _period(record),
+              style: const TextStyle(
+                color: _navy,
+                fontSize: 23,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _panel(
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Net pay',
+                            style: TextStyle(color: Colors.white)),
+                        Text(
+                          widget.money(record.netPay),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 25,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _status(record),
+                ],
+              ),
+              color: _navy,
+            ),
+            const SizedBox(height: 10),
+            _panel(
+              Column(
+                children: [
+                  _amount('Gross pay', _gross(record)),
+                  const Divider(height: 1),
+                  _amount('Deductions', _deductions(record)),
+                ],
+              ),
+              color: const Color(0xFFEAF1FA),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: () => widget.onView(record),
+                  icon: const Icon(Icons.visibility_outlined),
+                  label: const Text('View payslip'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => widget.onDownload(record),
+                  icon: const Icon(Icons.download_outlined),
+                  label: const Text('Download PDF'),
+                ),
+                TextButton(
+                  onPressed: () => setState(() {
+                    _year = record.period.year;
+                    _month = record.period.month;
+                    _history = false;
+                  }),
+                  child: const Text('Pay breakdown'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
 
   Widget _amount(String label, double amount, {Color? highlight}) => Container(
     color: highlight,
@@ -323,30 +406,28 @@ class _EmployeePayslipsState extends State<EmployeePayslips> {
           const SizedBox(height: 9),
           _identity(),
           const SizedBox(height: 12),
-          Align(alignment: Alignment.centerLeft, child: SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: Text('My Payslip')),
-              ButtonSegment(value: true, label: Text('Payslip History')),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('My Payslip')),
+                  ButtonSegment(value: true, label: Text('Payslip History')),
+                ],
+                selected: {history},
+                onSelectionChanged: (value) =>
+                    setState(() => _history = value.first),
+              ),
+              if (records.isNotEmpty) _amountVisibility(),
             ],
-            selected: {history},
-            onSelectionChanged: (value) => setState(() => _history = value.first),
-          )),
+          ),
           const SizedBox(height: 12),
           if (year == null)
             _panel(Text(widget.loading ? 'Loading payslips…' : 'No payslips have been published.'))
           else ...[
-            if (history) ...[
-              _grid([
-                _metric('Total payslips', '${filtered.length}', Icons.receipt_long_outlined, const Color(0xFFE5F1FF)),
-                _metric('Total gross pay', widget.money(filtered.fold<double>(0, (sum, record) => sum + _gross(record))),
-                  Icons.payments_outlined, const Color(0xFFE9F8ED)),
-                _metric('Total deductions', widget.money(filtered.fold<double>(0, (sum, record) => sum + _deductions(record))),
-                  Icons.remove_circle_outline, const Color(0xFFFCE9EC)),
-                _metric('Total net pay', widget.money(filtered.fold<double>(0, (sum, record) => sum + record.netPay)),
-                  Icons.account_balance_wallet_outlined, const Color(0xFFE5F1FF)),
-              ], wide ? 4 : 2),
-              const SizedBox(height: 11),
-            ],
             _panel(_grid([
               _select('Year', year, years, (value) => '$value', (value) => setState(() {
                 _year = value;
@@ -361,9 +442,19 @@ class _EmployeePayslipsState extends State<EmployeePayslips> {
                 _select('Month', month, months.keys, _monthName, (value) => setState(() => _month = value)),
             ], history ? (wide ? 3 : 1) : (constraints.maxWidth >= 390 ? 2 : 1))),
             const SizedBox(height: 12),
-            if (history)
-              _historyRows(filtered, wide)
-            else if (selected != null)
+            if (history) ...[
+              _historyWorkspace(filtered, wide),
+              const SizedBox(height: 12),
+              _grid([
+                _metric('Total payslips', '${filtered.length}', Icons.receipt_long_outlined, const Color(0xFFE5F1FF)),
+                _metric('Total gross pay', widget.money(filtered.fold<double>(0, (sum, record) => sum + _gross(record))),
+                  Icons.payments_outlined, const Color(0xFFE9F8ED)),
+                _metric('Total deductions', widget.money(filtered.fold<double>(0, (sum, record) => sum + _deductions(record))),
+                  Icons.remove_circle_outline, const Color(0xFFFCE9EC)),
+                _metric('Total net pay', widget.money(filtered.fold<double>(0, (sum, record) => sum + record.netPay)),
+                  Icons.account_balance_wallet_outlined, const Color(0xFFE5F1FF)),
+              ], wide ? 4 : 2),
+            ] else if (selected != null)
               _details(selected, wide),
           ],
         ]),

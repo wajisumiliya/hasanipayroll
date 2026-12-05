@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../services/login_habitat_scene.dart';
 
 class AndroidEmployeeLogin extends StatefulWidget {
   const AndroidEmployeeLogin({
@@ -29,12 +33,24 @@ class AndroidEmployeeLogin extends StatefulWidget {
   State<AndroidEmployeeLogin> createState() => _AndroidEmployeeLoginState();
 }
 
-class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin> {
+class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin>
+    with WidgetsBindingObserver {
   static const _navy = Color(0xFF092653);
-  static const _blue = Color(0xFF075DBB);
   static const _rememberKey = 'android_employee_login_remember';
   static const _identifierKey = 'android_employee_login_identifier';
 
+  static const _scenes = {
+    'kuala_lumpur': 'Petronas Twin Towers, Kuala Lumpur',
+    'penang': 'George Town, Penang',
+    'kedah': 'Paddy fields, Kedah',
+    'melaka': 'Historic waterfront, Melaka',
+    'putrajaya': 'Putra Mosque, Putrajaya',
+    'sabah': 'Mount Kinabalu, Sabah',
+    'sarawak': 'Kuching waterfront, Sarawak',
+  };
+
+  int _weekday = malaysiaTime(DateTime.now()).weekday;
+  Timer? _sceneTimer;
   bool _remember = false;
   bool _rememberChanged = false;
   bool _submitting = false;
@@ -42,7 +58,32 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _updateDailyScene();
     _restoreIdentifier();
+  }
+
+  void _updateDailyScene() {
+    _sceneTimer?.cancel();
+    final now = malaysiaTime(DateTime.now());
+    if (now.weekday != _weekday) {
+      setState(() => _weekday = now.weekday);
+    }
+
+    final nextMidnight = DateTime.utc(now.year, now.month, now.day + 1);
+    _sceneTimer = Timer(nextMidnight.difference(now), _updateDailyScene);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _updateDailyScene();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _sceneTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _restoreIdentifier() async {
@@ -108,6 +149,7 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin> {
 
   @override
   Widget build(BuildContext context) {
+    final scene = _scenes.entries.elementAt(_weekday - DateTime.monday);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -121,41 +163,44 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin> {
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Column(
                   children: [
-                    Stack(
-                      alignment: Alignment.topCenter,
-                      children: [
-                        SizedBox(
-                          width: double.infinity,
-                          height: 236,
-                          child: ShaderMask(
-                            shaderCallback: (bounds) => const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Colors.transparent, Colors.transparent, Colors.white],
-                              stops: [0, .21, .82],
-                            ).createShader(bounds),
-                            blendMode: BlendMode.dstIn,
-                            child: Image.asset('assets/login_office_background.png', fit: BoxFit.cover),
+                    Container(
+                      width: double.infinity,
+                      color: _navy,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Column(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: Image.asset(
+                              'assets/hasani_books_logo_card.jpg',
+                              width: 150,
+                              semanticLabel: 'Hasani Books',
+                            ),
                           ),
-                        ),
-                        const Positioned.fill(
-                          child: IgnorePointer(child: CustomPaint(painter: _RibbonPainter())),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(30, 44, 30, 0),
-                          child: Column(
-                            children: [
-                              Image.asset('assets/hasani_books_logo_card.jpg',
-                                width: 296, semanticLabel: 'Hasani Books',
-                                color: const Color(0xFFEAF3FC), colorBlendMode: BlendMode.multiply),
-                              const Text('PAYROLL', style: TextStyle(
-                                color: _navy, fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: 6,
-                              )),
-                            ],
+                          const SizedBox(height: 3),
+                          const Text(
+                            'PAYROLL',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 4,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 158,
+                      child: Image.asset(
+                        'assets/login_malaysia/${scene.key}.webp',
+                        semanticLabel: scene.value,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            const ColoredBox(color: Color(0xFFD6E6F7)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: Material(
@@ -169,6 +214,18 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
+                                const Padding(
+                                  padding: EdgeInsets.only(bottom: 12),
+                                  child: Text(
+                                    'Employee Sign In',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: _navy,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
                                 TextField(
                                   controller: widget.username,
                                   enabled: !widget.loading,
@@ -196,6 +253,26 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin> {
                                     ),
                                   ),
                                 ),
+                                if (widget.error != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 10),
+                                    child: Semantics(liveRegion: true, child: Text(widget.error!,
+                                      style: TextStyle(color: Theme.of(context).colorScheme.error))),
+                                  ),
+                                FilledButton.icon(
+                                  onPressed: widget.loading ? null : _submit,
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size.fromHeight(50),
+                                    backgroundColor: _navy,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                  ),
+                                  icon: widget.loading
+                                      ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                                      : const Icon(Icons.lock_rounded),
+                                  label: Text(widget.loading ? 'Please wait…' : 'Secure Login',
+                                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                                ),
                                 Wrap(
                                   alignment: WrapAlignment.spaceBetween,
                                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -222,64 +299,23 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin> {
                                 ),
                                 if (widget.onFingerprint != null)
                                   Center(
-                                  child: TextButton(
-                                    onPressed: widget.loading ? null : widget.onFingerprint,
-                                    child: Column(children: [
-                                      Container(
-                                        width: 58,
-                                        height: 58,
-                                        decoration: const BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          gradient: LinearGradient(colors: [_blue, _navy]),
-                                          boxShadow: [BoxShadow(color: Color(0x40709FC9), blurRadius: 8, offset: Offset(0, 4))],
-                                        ),
-                                        child: const Icon(Icons.fingerprint, color: Colors.white, size: 36),
-                                      ),
-                                      const SizedBox(height: 7),
-                                      const Text('Login with Fingerprint', style: TextStyle(color: _navy)),
-                                    ]),
+                                    child: TextButton.icon(
+                                      onPressed: widget.loading
+                                          ? null
+                                          : widget.onFingerprint,
+                                      icon: const Icon(Icons.fingerprint),
+                                      label: const Text('Login with Fingerprint'),
+                                    ),
                                   ),
-                                ),
                                 if (widget.fingerprintEnabled)
                                   Center(child: TextButton(
                                     onPressed: widget.loading ? null : widget.onRemoveFingerprint,
                                     child: const Text('Remove fingerprint login'),
                                   )),
-                                if (widget.error != null)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 10),
-                                    child: Semantics(liveRegion: true, child: Text(widget.error!,
-                                      style: TextStyle(color: Theme.of(context).colorScheme.error))),
-                                  ),
-                                FilledButton.icon(
-                                  onPressed: widget.loading ? null : _submit,
-                                  style: FilledButton.styleFrom(
-                                    minimumSize: const Size.fromHeight(50),
-                                    backgroundColor: _navy,
-                                    foregroundColor: Colors.white,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                                  ),
-                                  icon: widget.loading
-                                      ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                                      : const Icon(Icons.lock_rounded),
-                                  label: Text(widget.loading ? 'Please wait…' : 'Secure Login',
-                                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                                ),
                               ],
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(26, 18, 26, 0),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _Feature(Icons.groups_rounded, 'Employee Profile'),
-                          _Feature(Icons.event_available_rounded, 'Attendance Tracking'),
-                          _Feature(Icons.payments_outlined, 'Payslip & Salary'),
-                        ],
                       ),
                     ),
                   ],
@@ -291,43 +327,4 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin> {
       ),
     );
   }
-}
-
-class _Feature extends StatelessWidget {
-  const _Feature(this.icon, this.label);
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Expanded(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Column(children: [
-        Icon(icon, color: _AndroidEmployeeLoginState._navy, size: 27),
-        const SizedBox(height: 4),
-        Text(label, textAlign: TextAlign.center,
-          style: const TextStyle(color: _AndroidEmployeeLoginState._navy, fontWeight: FontWeight.w600)),
-      ]),
-    ),
-  );
-}
-
-class _RibbonPainter extends CustomPainter {
-  const _RibbonPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..moveTo(0, 0)
-      ..lineTo(size.width * .5, 0)
-      ..quadraticBezierTo(size.width * .19, 15, 0, 91)
-      ..close();
-    canvas.drawPath(path, Paint()..shader = const LinearGradient(colors: [
-      Color(0xFF063875), Color(0xFF087FD0), Color(0xFF9BD8F8),
-    ]).createShader(Rect.fromLTWH(0, 0, size.width * .5, 91)));
-  }
-
-  @override
-  bool shouldRepaint(_RibbonPainter oldDelegate) => false;
 }

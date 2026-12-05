@@ -108,6 +108,14 @@ class PayrollCalculationService {
     return basicSalary / calendarDays;
   }
 
+  static double recurringMonthlySalaryDeduction({
+    required String employeeId,
+    required double dailyRate,
+  }) =>
+      employeeId.trim().toUpperCase() == 'HED2018'
+          ? _roundMoney(dailyRate)
+          : 0.0;
+
   /// Wage used to calculate a local employee's EPF, SOCSO and SIP/EIS.
   /// Late deductions and CUTI TANPA GAJI reduce the statutory salary basis.
   static double localStatutoryWage({
