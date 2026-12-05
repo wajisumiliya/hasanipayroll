@@ -197,11 +197,13 @@ test('payslip notifications follow actual publication, are scoped, durable and d
           JSON.stringify({role:'authenticated',app_metadata:{role:'admin'}}),
         ]);
         const first = await admin.query(`SELECT public.schedule_monthly_payslip_release(
-          '2027-02-01',now(),'[{"employee_id":"E2","increment_amount":50}]','A') AS result`);
+          '2027-02-01',now(),'[{"employee_id":"E2","increment_amount":50}]','A',
+          'Payroll is ready', 'Open Hb Payroll to view your February 2027 payslip.') AS result`);
         assert.equal(first.rows[0].result.payroll_count, 1);
         assert.equal(first.rows[0].result.increment_count, 0);
         const later = await admin.query(`SELECT public.schedule_monthly_payslip_release(
-          '2027-02-01',now()+interval '1 hour','[]','B') AS result`);
+          '2027-02-01',now()+interval '1 hour','[]','B',
+          'Branch B payroll', 'Your February 2027 branch payslip is available.') AS result`);
         assert.equal(later.rows[0].result.payroll_count, 1);
         await admin.query('COMMIT');
       } finally { admin.release(); }
@@ -212,9 +214,36 @@ test('payslip notifications follow actual publication, are scoped, durable and d
         {id:'BR-A',available:true},
         {id:'BR-B',available:false},
       ]);
-      const inbox = await pool.query(`SELECT employee_id FROM app_notifications
-        WHERE body LIKE '%February 2027%'`);
-      assert.deepEqual(inbox.rows, [{employee_id:'E1'}]);
+      const inbox = await pool.query(`SELECT n.employee_id, n.title, n.body
+        FROM app_notifications n JOIN app_private.payslip_notice_delivery d
+          ON d.notification_id=n.id WHERE d.payroll_month='2027-02-01'`);
+      assert.deepEqual(inbox.rows, [{
+        employee_id:'E1',
+        title:'Payroll is ready',
+        body:'Open Hb Payroll to view your February 2027 payslip.',
+      }]);
+
+      // Move both timestamps into the past without firing the publication
+      // trigger. This models the scheduled worker observing the time passing.
+      const due = await pool.connect();
+      try {
+        await due.query('BEGIN');
+        await due.query('SET LOCAL session_replication_role = replica');
+        await due.query(`UPDATE payslip_release_schedules SET release_at=now()
+          WHERE payroll_month='2027-02-01' AND branch_scope='B';
+          UPDATE payroll SET release_at=now() WHERE id='BR-B';`);
+        await due.query('COMMIT');
+      } finally { due.release(); }
+      await pool.query('SELECT public.release_due_payslips()');
+      await pool.query('SELECT public.release_due_payslips()');
+      const scheduled = await pool.query(`SELECT n.title, n.body
+        FROM app_notifications n JOIN app_private.payslip_notice_delivery d
+          ON d.notification_id=n.id WHERE d.payroll_month='2027-02-01'
+          AND d.employee_id='E2'`);
+      assert.deepEqual(scheduled.rows, [{
+        title:'Branch B payroll',
+        body:'Your February 2027 branch payslip is available.',
+      }]);
     });
   }finally{await pool.end();await dropFixtureDatabase(bootstrap,'hasani_payslip_notice_test');await bootstrap.end();}
 });

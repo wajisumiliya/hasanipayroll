@@ -15734,6 +15734,12 @@ class _AdminDashboardState extends State<AdminDashboard>
     var branchId = branchNames.containsKey(initialBranchId)
         ? initialBranchId
         : null;
+    const defaultTitle = 'New Payslip Available';
+    final monthLabel = DateFormat('MMMM yyyy').format(month);
+    final defaultBody = 'Your $monthLabel payslip is ready to view in Hb Payroll.';
+    var notificationTitle = defaultTitle;
+    var notificationBody = defaultBody;
+
     final branchIds = branchNames.keys.toList()
       ..sort((a, b) => branchNames[a]!.compareTo(branchNames[b]!));
 
@@ -15866,8 +15872,12 @@ class _AdminDashboardState extends State<AdminDashboard>
                           children: [
                             notificationTile(
                               icon: Icons.receipt_long_outlined,
-                              title: 'New Payslip Available',
-                              body: 'Your $monthText payslip is ready to view.',
+                              title: notificationTitle.trim().isEmpty
+                                  ? defaultTitle
+                                  : notificationTitle.trim(),
+                              body: notificationBody.trim().isEmpty
+                                  ? defaultBody
+                                  : notificationBody.trim(),
                             ),
                             const Divider(height: 1),
                             notificationTile(
@@ -15944,6 +15954,12 @@ class _AdminDashboardState extends State<AdminDashboard>
                   'p_release_at': releaseUtc.toIso8601String(),
                   'p_increment_employees': incrementEmployees,
                   'p_branch_id': branchId,
+                  'p_notification_title': notificationTitle.trim().isEmpty
+                      ? defaultTitle
+                      : notificationTitle.trim(),
+                  'p_notification_body': notificationBody.trim().isEmpty
+                      ? defaultBody
+                      : notificationBody.trim(),
                 },
               );
               await service.loadPayrollMonthFromSupabase(month);
@@ -16018,6 +16034,31 @@ class _AdminDashboardState extends State<AdminDashboard>
                     'release time. Both notifications are released together.',
                   ),
                   const SizedBox(height: 16),
+                  TextFormField(
+                    initialValue: defaultTitle,
+                    enabled: !saving,
+                    maxLength: 80,
+                    decoration: const InputDecoration(
+                      labelText: 'Notification title',
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (value) => notificationTitle = value,
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    initialValue: defaultBody,
+                    enabled: !saving,
+                    minLines: 2,
+                    maxLines: 3,
+                    maxLength: 240,
+                    decoration: const InputDecoration(
+                      labelText: 'Notification message',
+                      helperText: 'This text can appear on a locked phone.',
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (value) => notificationBody = value,
+                  ),
+                  const SizedBox(height: 12),
                   Wrap(
                     spacing: 12,
                     runSpacing: 10,
