@@ -88,6 +88,23 @@ class _EmployeeBankInformationState extends State<EmployeeBankInformation> {
         ),
       );
 
+  Widget? _bankLogo(String bankCode) {
+    final code = bankCode.toUpperCase().replaceAll(RegExp(r'\s+'), '');
+    if (code != 'RHB' &&
+        code != 'RHBBANK' &&
+        !RegExp(r'^RHBBMY(?:[A-Z0-9]{2}(?:[A-Z0-9]{3})?)?$').hasMatch(code)) {
+      return null;
+    }
+
+    // RHB badge from Omise's FPX bank assets.
+    return Image.asset(
+      'assets/banks/rhb.png',
+      width: 44,
+      height: 44,
+      semanticLabel: 'RHB Bank logo',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final employee = widget.employee;
@@ -100,7 +117,7 @@ class _EmployeeBankInformationState extends State<EmployeeBankInformation> {
         children: [
           _detail('Employee name', employee.name),
           const Divider(height: 12),
-          _detail('Bank code', bankCode),
+          _detail('Bank code', bankCode, action: _bankLogo(bankCode)),
           const Divider(height: 12),
           _detail(
             'Account number',
