@@ -156,7 +156,7 @@ void main() {
         rosterRows: [roster]);
     expect(minutes, 60);
     expect(result.shortageMinutes, minutes);
-    expect(result.lateDeduction, 13.3);
+    expect(result.lateDeduction, 13.35);
     final madeUp = <Map<String, dynamic>>[
       {
         'attendance_date': '2026-10-01',

@@ -535,18 +535,20 @@ void main() {
       expect(PayrollCalculationService.payableLateDeduction(10), 10);
     });
 
-    test('rounds a chargeable total to the nearest ten sen', () {
-      expect(PayrollCalculationService.payableLateDeduction(130.74), 130.7);
-      expect(PayrollCalculationService.payableLateDeduction(130.75), 130.8);
-      expect(PayrollCalculationService.payableLateDeduction(130.77), 130.8);
+    test('rounds a chargeable total to the nearest five sen', () {
+      expect(PayrollCalculationService.payableLateDeduction(130.74), 130.75);
+      expect(PayrollCalculationService.payableLateDeduction(130.75), 130.75);
+      expect(PayrollCalculationService.payableLateDeduction(130.77), 130.75);
     });
   });
 
   group('Payroll earning rounding', () {
-    test('rounds OT and public-holiday amounts to the nearest ten sen', () {
-      expect(PayrollCalculationService.roundPayrollAmount(130.74), 130.7);
-      expect(PayrollCalculationService.roundPayrollAmount(130.75), 130.8);
-      expect(PayrollCalculationService.roundPayrollAmount(130.77), 130.8);
+    test('rounds OT and public-holiday amounts to the nearest five sen', () {
+      expect(PayrollCalculationService.roundPayrollAmount(0.03), 0.05);
+      expect(PayrollCalculationService.roundPayrollAmount(0.07), 0.05);
+      expect(PayrollCalculationService.roundPayrollAmount(130.74), 130.75);
+      expect(PayrollCalculationService.roundPayrollAmount(130.75), 130.75);
+      expect(PayrollCalculationService.roundPayrollAmount(130.77), 130.75);
     });
   });
 

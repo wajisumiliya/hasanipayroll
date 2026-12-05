@@ -89,7 +89,7 @@ class PayrollCalculationService {
     String employeeId = '',
   }) {
     if (basicSalary <= 0 || payableDays <= 0) return 0;
-    return roundPayrollAmount(
+    return _roundToTenSen(
       basicSalary / offDayOvertimeDivisor(employeeId) * payableDays,
     );
   }
@@ -103,7 +103,7 @@ class PayrollCalculationService {
     bool isForeignEmployee = false,
   }) {
     if (basicSalary <= 0) return 0;
-    if (isForeignEmployee) return roundPayrollAmount(basicSalary / 28);
+    if (isForeignEmployee) return _roundToTenSen(basicSalary / 28);
     final calendarDays = DateTime(month.year, month.month + 1, 0).day;
     return basicSalary / calendarDays;
   }
@@ -656,17 +656,18 @@ class PayrollCalculationService {
   /// Applies the payroll rule for the final monthly late deduction.
   ///
   /// Totals below RM10 are waived. Chargeable totals are rounded to the
-  /// nearest ten sen (for example, RM130.77 becomes RM130.80).
+  /// nearest five sen (for example, RM130.77 becomes RM130.75).
   static double payableLateDeduction(double amount, {double waiver = 10}) {
     if (!amount.isFinite || amount < waiver) return 0;
     return roundPayrollAmount(amount);
   }
 
-  /// Rounds payroll earnings to the nearest ten sen.
-  static double roundPayrollAmount(double amount) {
-    if (!amount.isFinite) return 0;
-    return (amount * 10).roundToDouble() / 10;
-  }
+  /// Rounds payable payroll components to the nearest five sen.
+  static double roundPayrollAmount(double amount) =>
+      amount.isFinite ? _roundToFiveSen(amount) : 0;
+
+  static double _roundToTenSen(double amount) =>
+      amount.isFinite ? (amount * 10).roundToDouble() / 10 : 0;
 
   static double _roundMoney(double value) =>
       (value * 100).roundToDouble() / 100;
@@ -676,6 +677,10 @@ class PayrollCalculationService {
   static double roundNetPay(double amount) {
     if (!amount.isFinite)
       throw ArgumentError.value(amount, 'amount', 'Net pay must be finite');
+    return _roundToFiveSen(amount);
+  }
+
+  static double _roundToFiveSen(double amount) {
     final cents = (amount * 100).round();
     final rounded = ((cents.abs() + 2) ~/ 5) * 5;
     if (rounded == 0) return 0;
