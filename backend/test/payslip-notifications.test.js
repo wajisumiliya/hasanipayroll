@@ -1,10 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {ensureApplicationSchema} from '../src/application-schema.js';
+import {ensureApplicationSchema, startPayslipReleaseWorker} from '../src/application-schema.js';
 import {drainPayslipNotifications} from '../src/payslip-notifications.js';
 import {installNotificationApi} from '../src/notification-api.js';
 import {dropFixtureDatabase} from './fixtures/database-cleanup.js';
+
+test('publishing during a push queue check requests another check immediately', async () => {
+  let scans = 0;
+  let finishFirstScan;
+  let secondScanStarted;
+  const firstScan = new Promise(resolve => { finishFirstScan = resolve; });
+  const secondScan = new Promise(resolve => { secondScanStarted = resolve; });
+  const worker = startPayslipReleaseWorker({
+    async query(sql) {
+      if (sql.includes('release_due_payslips')) {
+        scans++;
+        if (scans === 1) await firstScan;
+      } else if (scans === 2) {
+        secondScanStarted();
+      }
+      return {rows: []};
+    },
+  });
+  try {
+    await Promise.all([worker.wake(), worker.wake()]);
+    assert.equal(scans, 1);
+    finishFirstScan();
+    await secondScan;
+    assert.equal(scans, 2);
+  } finally {
+    finishFirstScan();
+    worker.stop();
+  }
+});
 
 const fixture = process.env.BOOTSTRAP_TEST_DATABASE_URL;
 test('payslip notifications follow actual publication, are scoped, durable and deduplicated', {skip:!fixture}, async t=>{

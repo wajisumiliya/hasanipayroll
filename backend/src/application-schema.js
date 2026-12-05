@@ -155,18 +155,35 @@ export async function ensureApplicationSchema(pool) {
 // schedules with SKIP LOCKED, so overlapping Render instances are safe.
 export function startPayslipReleaseWorker(pool) {
   let running = false;
-  const tick = async () => {
+  let pending = false;
+  let stopped = false;
+  const wake = async () => {
+    if (stopped) return;
+    pending = true;
     if (running) return;
     running = true;
     try {
-      await pool.query('SELECT public.release_due_payslips()');
-      await drainPayslipNotifications(pool);
+      while (pending && !stopped) {
+        pending = false;
+        try {
+          await pool.query('SELECT public.release_due_payslips()');
+          await drainPayslipNotifications(pool);
+        } catch (error) {
+          console.error('PAYSLIP RELEASE ERROR:', error.code || 'release_error');
+        }
+      }
+    } finally {
+      running = false;
     }
-    catch (error) { console.error('PAYSLIP RELEASE ERROR:', error.code || 'release_error'); }
-    finally { running = false; }
   };
-  void tick();
-  const timer = setInterval(tick, 60000);
+  void wake();
+  const timer = setInterval(wake, 60000);
   timer.unref();
-  return () => clearInterval(timer);
+  return {
+    wake,
+    stop() {
+      stopped = true;
+      clearInterval(timer);
+    },
+  };
 }

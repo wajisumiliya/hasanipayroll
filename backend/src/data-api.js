@@ -194,7 +194,7 @@ function employeeRequestFeatures() {
   };
 }
 
-export function installDataApi(app, { pool, authenticate }) {
+export function installDataApi(app, { pool, authenticate, wakePayslipRelease = () => {} }) {
   const metadataCache = new Map();
   app.get('/api/employee/request-features', authenticate, (req, res) => {
     if (String(req.user?.role ?? '').toLowerCase() !== 'employee') {
@@ -242,6 +242,10 @@ export function installDataApi(app, { pool, authenticate }) {
       const call = `public.${q(name)}(${names.map((key, i) => q(key) + ' => $' + (i + 1)).join(',')})`;
       const sql = functionInfo.rows[0].proretset ? `SELECT to_jsonb(r) AS data FROM ${call} AS r` : `SELECT to_jsonb(${call}) AS data`;
       const result = await withDatabaseIdentity(pool, claimsForRequest(req), (client) => client.query(sql, values));
+      if (name === 'schedule_monthly_payslip_release' &&
+          result.rows[0]?.data?.released === true) {
+        void wakePayslipRelease();
+      }
       res.set('Cache-Control', 'no-store');
       res.json(functionInfo.rows[0].proretset ? result.rows.map((row) => row.data) : result.rows[0]?.data ?? null);
     } catch (error) { console.error('DATA RPC ERROR:', error.code || 'rpc_error'); sendError(res, error); }
@@ -267,6 +271,10 @@ export function installDataApi(app, { pool, authenticate }) {
       const body = table === 'attendance' && !readOnly ? (Array.isArray(req.body) ? req.body.map(normalizeAttendanceWrite) : normalizeAttendanceWrite(req.body)) : req.body;
       const query = compileTableQuery({ table, method: req.method, params, body, ...schema, prefer });
       const rows = query.empty ? [] : await withDatabaseIdentity(pool, claimsForRequest(req), async (client) => (await client.query(query.sql, query.values)).rows.map((row) => row.data));
+      if (!query.empty && req.method === 'PATCH' && table === 'payroll' &&
+          body?.is_published === true) {
+        void wakePayslipRelease();
+      }
       res.set('Cache-Control', 'no-store');
       if (String(req.get('Accept')).includes('application/vnd.pgrst.object+json')) {
         if (rows.length !== 1) throw new DataApiError('JSON object requested, multiple (or no) rows returned', 406, 'PGRST116');

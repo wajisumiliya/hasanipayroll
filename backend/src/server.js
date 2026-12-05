@@ -4368,7 +4368,12 @@ app.get("/api/neon/preview/employees", authenticate, async (req, res) => {
   }
 });
 
-installDataApi(app, { pool, authenticate });
+let payslipReleaseWorker;
+installDataApi(app, {
+  pool,
+  authenticate,
+  wakePayslipRelease: () => payslipReleaseWorker?.wake(),
+});
 installNotificationApi(app, { pool, authenticate });
 installSalaryReportApi(app, { pool, authenticate });
 installEmployeeWelfareApi(app, { pool, authenticate });
@@ -4521,7 +4526,7 @@ async function startServer() {
   await testDatabase();
   await ensureApplicationSchema(pool);
   await ensureAdministrationSchema(pool);
-  startPayslipReleaseWorker(pool);
+  payslipReleaseWorker = startPayslipReleaseWorker(pool);
   startBirthdayWishWorker(pool);
   startAnniversaryWishWorker(pool);
   const hashPassword = (password) => bcrypt.hash(password, 12);
