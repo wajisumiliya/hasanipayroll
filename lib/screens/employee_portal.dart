@@ -2186,47 +2186,239 @@ class _EmployeePortalState extends State<EmployeePortal>
   // =============================================================
 
   Widget _profile() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+    final current = employee!;
+    final employment = _profileSection(
+      'Employment Details',
+      Icons.work_outline,
+      {
+        'Employee ID': current.employeeId,
+        'Designation': current.designation,
+        'Department': current.department,
+        'Branch':
+            service.getBranch(current.branchId)?.name ?? current.branchId,
+        'Joining Date': current.joiningDate == null
+            ? ''
+            : DateFormat('dd MMM yyyy').format(current.joiningDate!),
+      },
+    );
+    final personal = _profileSection(
+      'Personal Details',
+      Icons.person_outline,
+      {
+        'Email': current.email,
+        'Phone': current.phone,
+        'New IC Number': current.newIcNo,
+        'Address': current.address,
+      },
+    );
+
+    return ColoredBox(
+      color: const Color(0xFFF1F6FD),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1080),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 680;
+                final portrait = EmployeePhoto(
+                  name: current.name,
+                  photoUrl: current.photoUrl,
+                  radius: wide ? 58 : 40,
+                  borderColor: Colors.white,
+                  backgroundColor: const Color(0xFFEAF0FF),
+                );
+                final identity = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Employee Profile',
+                      style: TextStyle(color: Color(0xFFD7E9FF)),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      current.name,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: wide ? 32 : 23,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 6,
+                      children: [
+                        Text(
+                          current.employeeId,
+                          style: const TextStyle(
+                            color: Color(0xFFD7E9FF),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          current.designation,
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: () => _selectTab(5),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xFF08336F),
+                      ),
+                      icon: const Icon(Icons.lock_outline, size: 18),
+                      label: const Text('Change Password'),
+                    ),
+                  ],
+                );
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF082958),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: ExcludeSemantics(
+                              child: Image.asset(
+                                'assets/login_office_background.png',
+                                fit: BoxFit.cover,
+                                alignment: Alignment.centerRight,
+                              ),
+                            ),
+                          ),
+                          Positioned.fill(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    const Color(0xFF082958),
+                                    const Color(0xFF064092),
+                                    const Color(0xFF082958).withAlpha(190),
+                                  ],
+                                  stops: const [0, 0.52, 1],
+                                ),
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: EdgeInsets.all(wide ? 30 : 20),
+                            child: wide
+                                ? Row(
+                                    children: [
+                                      portrait,
+                                      const SizedBox(width: 26),
+                                      Expanded(child: identity),
+                                    ],
+                                  )
+                                : Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      portrait,
+                                      const SizedBox(height: 14),
+                                      identity,
+                                    ],
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (wide)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: employment),
+                          const SizedBox(width: 16),
+                          Expanded(child: personal),
+                        ],
+                      )
+                    else ...[
+                      employment,
+                      const SizedBox(height: 12),
+                      personal,
+                    ],
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _profileSection(
+    String title,
+    IconData icon,
+    Map<String, String> fields,
+  ) {
+    const navy = Color(0xFF092A57);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFD8E5F5)),
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          EmployeePhoto(
-            name: employee!.name,
-            photoUrl: employee!.photoUrl,
-            radius: 48,
-            backgroundColor: const Color(0xFFEAF0FF),
+          Row(
+            children: [
+              Icon(icon, color: const Color(0xFF075BC2)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: navy,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            employee!.name,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 5),
-          Text(
-            employee!.designation,
-            style: const TextStyle(color: Colors.black54),
-          ),
-          const SizedBox(height: 20),
-          OutlinedButton.icon(
-            onPressed: () => _selectTab(5),
-            icon: const Icon(Icons.lock_outline),
-            label: const Text('Change Password'),
-          ),
-          const SizedBox(height: 12),
-          _info('Employee ID', employee!.employeeId),
-          _info('Email', employee!.email),
-          _info('Designation', employee!.designation),
-          _info('Department', employee!.department),
-          _info('New IC Number', employee!.newIcNo),
-          _info('Phone', employee!.phone),
-          _info('Address', employee!.address),
-          _info(
-            'Joining Date',
-            employee!.joiningDate == null
-                ? '-'
-                : DateFormat('dd MMM yyyy').format(employee!.joiningDate!),
-          ),
+          const SizedBox(height: 8),
+          for (final field in fields.entries) ...[
+            const Divider(height: 1, color: Color(0xFFE0EAF6)),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      field.key,
+                      style: const TextStyle(color: Color(0xFF506481)),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      field.value.trim().isEmpty ? '—' : field.value,
+                      style: const TextStyle(
+                        color: navy,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -2240,26 +2432,6 @@ class _EmployeePortalState extends State<EmployeePortal>
         employee: employee!,
         localDate: malaysiaTime(DateTime.now()),
       );
-
-  // =============================================================
-  // INFO CARD
-  // =============================================================
-
-  Widget _info(String title, String value) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
-        title: Text(
-          title,
-          style: const TextStyle(fontSize: 12, color: Colors.black54),
-        ),
-        subtitle: Text(
-          value,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-      ),
-    );
-  }
 
   // =============================================================
   // PDF
