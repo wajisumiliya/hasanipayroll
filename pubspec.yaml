@@ -4,7 +4,7 @@ description: Hasani Books payroll portal for Android, iOS and Web.
 
 publish_to: "none"
 
-version: 1.0.39+46
+version: 1.0.40+47
 environment:
   sdk: ">=3.5.0 <4.0.0"
 

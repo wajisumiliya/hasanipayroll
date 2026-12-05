@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 
@@ -22,6 +25,11 @@ Future<void> main() async {
     runApp(const NeonPreviewApp());
     return;
   }
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    runApp(const _AndroidStartup());
+    return;
+  }
+
   await SupabaseService.initialize();
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
@@ -32,6 +40,88 @@ Future<void> main() async {
     branchId: AppService.instance.currentBranchId,
   );
   runApp(const HasaniPayrollApp());
+}
+
+class _AndroidStartup extends StatefulWidget {
+  const _AndroidStartup();
+
+  @override
+  State<_AndroidStartup> createState() => _AndroidStartupState();
+}
+
+class _AndroidStartupState extends State<_AndroidStartup> {
+  late Future<void> _startup = _restoreSession();
+
+  Future<void> _restoreSession() async {
+    await SupabaseService.initialize();
+    await AppService.instance.restore();
+    unawaited(_initializeNotifications());
+  }
+
+  Future<void> _initializeNotifications() async {
+    try {
+      await Firebase.initializeApp(options: DefaultFirebaseOptions.android);
+      final service = AppService.instance;
+      await NotificationService.initialize(
+        employeeId: service.currentEmployeeId,
+        branchId: service.currentBranchId,
+      );
+    } catch (_) {
+      debugPrint('Android notification setup was unavailable at startup.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<void>(
+        future: _startup,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.done &&
+              !snapshot.hasError) {
+            return const HasaniPayrollApp();
+          }
+          return MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: Scaffold(
+              backgroundColor: const Color(0xFFEFF3F8),
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Hb Payroll',
+                        style: TextStyle(
+                          color: Color(0xFF08255F),
+                          fontSize: 25,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      if (snapshot.hasError) ...[
+                        const Text(
+                          'Unable to start Hb Payroll. Please try again.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: () =>
+                              setState(() => _startup = _restoreSession()),
+                          child: const Text('Retry'),
+                        ),
+                      ] else ...[
+                        const CircularProgressIndicator(),
+                        const SizedBox(height: 12),
+                        const Text('Opening Hb Payroll…'),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
 }
 
 class HasaniPayrollApp extends StatelessWidget {
