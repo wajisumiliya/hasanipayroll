@@ -241,7 +241,7 @@ test('payslip notifications follow actual publication, are scoped, durable and d
       const scheduled = await pool.query(`SELECT n.title, n.body
         FROM app_notifications n JOIN app_private.payslip_notice_delivery d
           ON d.notification_id=n.id WHERE d.payroll_month='2027-02-01'
-          AND d.employee_id='E2'`);
+          AND d.employee_id='E2' AND d.notice_kind='payslip'`);
       assert.deepEqual(scheduled.rows, [{
         title:'Branch B payroll',
         body:'Your February 2027 branch payslip is available.',
@@ -251,6 +251,21 @@ test('payslip notifications follow actual publication, are scoped, durable and d
       assert.deepEqual(increment.rows, [{
         title:'Pay update',
         body:'Your RM 100.00 increase is in your February 2027 payslip.',
+      }]);
+      const sent = [];
+      await drainPayslipNotifications(pool, {
+        send: async (_pool, message) => {
+          if (message.type === 'increment') sent.push(message);
+          return {pushStatus: 'sent'};
+        },
+      });
+      assert.deepEqual(sent, [{
+        title:'Pay update',
+        body:'Your RM 100.00 increase is in your February 2027 payslip.',
+        type:'increment',
+        audience:'employee',
+        branchId:null,
+        employeeIds:['E2'],
       }]);
     });
     await t.test('multi-branch publication is atomic and leaves other branches untouched', async () => {
@@ -317,6 +332,12 @@ test('payslip notifications follow actual publication, are scoped, durable and d
       assert.deepEqual(all.body.rows.map(row => row.employee_id), ['E1','E2']);
       await pool.query(`UPDATE app_private.payslip_notice_delivery SET last_status='sent'
         WHERE payroll_month='2027-03-01' AND employee_id='E2'`);
+      await pool.query(`UPDATE app_private.payslip_notice_delivery
+        SET last_status='failed' WHERE payroll_month='2027-02-01'
+          AND notice_kind='increment' AND employee_id='E2'`);
+      const increment = await run({month: '2027-02', branch_id: 'B'});
+      assert.deepEqual(increment.body.rows.map(({notice_kind,status}) => ({notice_kind,status})),
+        [{notice_kind:'increment',status:'failed'}]);
       const accepted = await run({month: '2027-03', branch_id: 'B'});
       assert.deepEqual(accepted.body.rows, []);
     });

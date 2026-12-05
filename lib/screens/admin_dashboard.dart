@@ -16199,7 +16199,7 @@ class _AdminDashboardState extends State<AdminDashboard>
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('Payslip Push Exceptions · $monthLabel'),
+        title: Text('Payroll Push Exceptions · $monthLabel'),
         content: SizedBox(
           width: 650,
           height: 420,
@@ -16221,11 +16221,11 @@ class _AdminDashboardState extends State<AdminDashboard>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Released payslips with push exceptions. Firebase acceptance '
+                    'Payslip and salary increment push exceptions. Firebase acceptance '
                     'does not confirm that a notification appeared on a phone.',
                   ),
                   const SizedBox(height: 10),
-                  Text('${rows.length} employee(s)'),
+                  Text('${rows.length} notification(s)'),
                   const Divider(),
                   Expanded(
                     child: rows.isEmpty
@@ -16247,6 +16247,9 @@ class _AdminDashboardState extends State<AdminDashboard>
                               };
                               final status =
                                   statusLabels[row['status']] ?? 'Push failed';
+                              final notice = row['notice_kind'] == 'increment'
+                                  ? 'Salary increment'
+                                  : 'Payslip';
                               final errors =
                                   (row['error_codes'] as List? ?? const [])
                                       .join(', ');
@@ -16256,7 +16259,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                                   '${row['name']} · ${row['employee_id']}',
                                 ),
                                 subtitle: Text(
-                                  '${row['branch_name']} · $status'
+                                  '${row['branch_name']} · $notice · $status'
                                   '${errors.isEmpty ? '' : ' · $errors'}',
                                 ),
                                 trailing: Text('${row['attempts']} attempt(s)'),

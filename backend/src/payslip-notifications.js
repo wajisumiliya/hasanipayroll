@@ -6,7 +6,7 @@ export async function drainPayslipNotifications(pool, {send = pushNotifications,
   let handled = 0;
   for (let index = 0; index < limit; index++) {
     const claimed = await pool.query(`WITH candidate AS (
-      SELECT d.employee_id,d.payroll_month FROM app_private.payslip_notice_delivery d
+      SELECT d.employee_id,d.payroll_month,d.notice_kind FROM app_private.payslip_notice_delivery d
       WHERE d.completed_at IS NULL AND d.notification_id IS NOT NULL
         AND d.available_at<=now() AND (d.claimed_until IS NULL OR d.claimed_until<=now())
         AND EXISTS (SELECT 1 FROM public.payroll p WHERE p.employee_id=d.employee_id
@@ -17,13 +17,13 @@ export async function drainPayslipNotifications(pool, {send = pushNotifications,
       SET claim_token=gen_random_uuid(),claimed_until=now()+interval '5 minutes',attempts=d.attempts+1
       FROM candidate c,public.app_notifications n
       WHERE d.employee_id=c.employee_id AND d.payroll_month=c.payroll_month
-        AND n.id=d.notification_id
-      RETURNING d.employee_id,d.payroll_month,d.claim_token,n.title,n.body`);
+        AND d.notice_kind=c.notice_kind AND n.id=d.notification_id
+      RETURNING d.employee_id,d.payroll_month,d.claim_token,d.notice_kind,n.title,n.body`);
     const row = claimed.rows[0];
     if (!row) break;
     let result;
     try {
-      result = await send(pool, {title:row.title,body:row.body,type:'payslip',
+      result = await send(pool, {title:row.title,body:row.body,type:row.notice_kind,
         audience:'employee',branchId:null,employeeIds:[row.employee_id]});
     } catch {
       result = {pushStatus:'failed'};

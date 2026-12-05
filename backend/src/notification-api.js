@@ -20,7 +20,7 @@ export function installNotificationApi(app,{pool,authenticate,env=process.env}) 
         pool.query('SELECT platform,count(*)::int AS count FROM public.notification_devices WHERE employee_id=$1 GROUP BY platform',[employeeId]),
         pool.query(`SELECT to_char(payroll_month,'YYYY-MM') AS payroll_month,attempts,last_status,last_error_codes,
           available_at,completed_at FROM app_private.payslip_notice_delivery
-          WHERE employee_id=$1 ORDER BY payroll_month DESC LIMIT 6`,[employeeId]),
+          WHERE employee_id=$1 AND notice_kind='payslip' ORDER BY payroll_month DESC LIMIT 6`,[employeeId]),
         pool.query(`SELECT to_char(p.period,'YYYY-MM') AS payroll_month,p.is_published,p.release_at,
           (p.is_published AND (p.release_at IS NULL OR p.release_at<=now())) AS available,
           EXISTS(SELECT 1 FROM public.app_notifications n WHERE n.employee_id=p.employee_id
@@ -29,7 +29,7 @@ export function installNotificationApi(app,{pool,authenticate,env=process.env}) 
               OR EXISTS (SELECT 1 FROM app_private.payslip_notice_delivery d
                 WHERE d.notification_id=n.id
                   AND d.payroll_month=date_trunc('month',p.period::timestamp)::date))) AS inbox_saved,
-          EXISTS(SELECT 1 FROM app_private.payslip_notice_delivery d WHERE d.employee_id=p.employee_id
+          EXISTS(SELECT 1 FROM app_private.payslip_notice_delivery d WHERE d.employee_id=p.employee_id AND d.notice_kind='payslip'
             AND d.payroll_month=date_trunc('month',p.period::timestamp)::date) AS push_queued
           FROM public.payroll p WHERE p.employee_id=$1 ORDER BY p.period DESC LIMIT 6`,[employeeId]),
         pool.query(`SELECT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='public.payroll'::regclass
@@ -63,7 +63,7 @@ export function installNotificationApi(app,{pool,authenticate,env=process.env}) 
           WHERE p.period >= $1::date AND p.period < $1::date + interval '1 month'
             AND p.is_published AND (p.release_at IS NULL OR p.release_at <= now())
         ), delivery AS (
-          SELECT r.*, coalesce(b.name, r.branch_id) AS branch_name,
+          SELECT r.*, coalesce(b.name, r.branch_id) AS branch_name, notice.kind AS notice_kind,
             coalesce(d.attempts, 0) AS attempts,
             coalesce(d.last_error_codes, ARRAY[]::text[]) AS error_codes,
             device.mobile_devices,
@@ -76,16 +76,19 @@ export function installNotificationApi(app,{pool,authenticate,env=process.env}) 
             END AS status
           FROM released r
           LEFT JOIN public.branches b ON upper(trim(b.id::text)) = r.branch_id
+          CROSS JOIN (VALUES ('payslip'), ('increment')) AS notice(kind)
           LEFT JOIN app_private.payslip_notice_delivery d
             ON d.employee_id = r.employee_id AND d.payroll_month = $1::date
+            AND d.notice_kind = notice.kind
           CROSS JOIN LATERAL (
             SELECT count(*)::int AS mobile_devices FROM public.notification_devices n
               WHERE n.employee_id = r.employee_id AND n.platform IN ('android', 'ios')
           ) device
-          WHERE $2 = '' OR r.branch_id = $2
+          WHERE ($2 = '' OR r.branch_id = $2)
+            AND (notice.kind = 'payslip' OR d.notification_id IS NOT NULL)
         )
         SELECT * FROM delivery WHERE status <> 'accepted'
-        ORDER BY branch_name, employee_id
+        ORDER BY branch_name, employee_id, notice_kind DESC
       `, [`${month}-01`, branchId]);
       res.set?.('Cache-Control', 'no-store');
       res.json({ok: true, month, rows: result.rows});
