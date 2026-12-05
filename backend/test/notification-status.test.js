@@ -18,7 +18,7 @@ test('configuration diagnostics distinguish missing, invalid and wrong-project c
 
 function setup(){
   let handler;const queries=[];
-  installNotificationApi({get(path,auth,fn){assert.equal(path,'/api/notifications/status');handler=fn;},post(){}},
+  installNotificationApi({get(path,auth,fn){if(path==='/api/notifications/status')handler=fn;},post(){}},
     {authenticate:()=>{},env:{},pool:{async query(sql,values){
       queries.push({sql,values});
       if(sql.includes('FROM public.employees'))return {rows:[{employee_id:'HED2073'}]};

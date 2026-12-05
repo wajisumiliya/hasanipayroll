@@ -25,7 +25,10 @@ export function installNotificationApi(app,{pool,authenticate,env=process.env}) 
           (p.is_published AND (p.release_at IS NULL OR p.release_at<=now())) AS available,
           EXISTS(SELECT 1 FROM public.app_notifications n WHERE n.employee_id=p.employee_id
             AND n.audience='employee' AND n.notification_type='payslip'
-            AND n.body=format('Your %s payslip is ready to view.',to_char(p.period,'FMMonth YYYY'))) AS inbox_saved,
+            AND (n.body=format('Your %s payslip is ready to view.',to_char(p.period,'FMMonth YYYY'))
+              OR EXISTS (SELECT 1 FROM app_private.payslip_notice_delivery d
+                WHERE d.notification_id=n.id
+                  AND d.payroll_month=date_trunc('month',p.period::timestamp)::date))) AS inbox_saved,
           EXISTS(SELECT 1 FROM app_private.payslip_notice_delivery d WHERE d.employee_id=p.employee_id
             AND d.payroll_month=date_trunc('month',p.period::timestamp)::date) AS push_queued
           FROM public.payroll p WHERE p.employee_id=$1 ORDER BY p.period DESC LIMIT 6`,[employeeId]),
@@ -41,6 +44,52 @@ export function installNotificationApi(app,{pool,authenticate,env=process.env}) 
         publication_notifications_ready:trigger.rows[0]?.ready===true,
         devices:counts,recent:recent.rows,payroll:payroll.rows});
     } catch(error) { fail(res,error); }
+  });
+  app.get('/api/notifications/payslip-delivery', authenticate, async (req, res) => {
+    try {
+      admin(req);
+      const month = String(req.query.month || '');
+      const branchId = String(req.query.branch_id || '').trim().toUpperCase();
+      if (!/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/.test(month) || branchId.length > 100) {
+        throw new DataApiError('Choose a valid payroll month and branch', 400);
+      }
+      const result = await pool.query(`
+        WITH released AS (
+          SELECT DISTINCT p.employee_id, e.name,
+            upper(coalesce(nullif(trim(e.payroll_branch_id::text), ''),
+              trim(e.branch_id::text), '')) AS branch_id
+          FROM public.payroll p
+          JOIN public.employees e ON e.employee_id = p.employee_id
+          WHERE p.period >= $1::date AND p.period < $1::date + interval '1 month'
+            AND p.is_published AND (p.release_at IS NULL OR p.release_at <= now())
+        ), delivery AS (
+          SELECT r.*, coalesce(b.name, r.branch_id) AS branch_name,
+            coalesce(d.attempts, 0) AS attempts,
+            coalesce(d.last_error_codes, ARRAY[]::text[]) AS error_codes,
+            device.mobile_devices,
+            CASE
+              WHEN d.last_status = 'partial' THEN 'partial'
+              WHEN device.mobile_devices = 0 THEN 'no_mobile_device'
+              WHEN d.last_status = 'sent' THEN 'accepted'
+              WHEN d.notification_id IS NULL THEN 'not_queued'
+              ELSE coalesce(d.last_status, 'queued')
+            END AS status
+          FROM released r
+          LEFT JOIN public.branches b ON upper(trim(b.id::text)) = r.branch_id
+          LEFT JOIN app_private.payslip_notice_delivery d
+            ON d.employee_id = r.employee_id AND d.payroll_month = $1::date
+          CROSS JOIN LATERAL (
+            SELECT count(*)::int AS mobile_devices FROM public.notification_devices n
+              WHERE n.employee_id = r.employee_id AND n.platform IN ('android', 'ios')
+          ) device
+          WHERE $2 = '' OR r.branch_id = $2
+        )
+        SELECT * FROM delivery WHERE status <> 'accepted'
+        ORDER BY branch_name, employee_id
+      `, [`${month}-01`, branchId]);
+      res.set?.('Cache-Control', 'no-store');
+      res.json({ok: true, month, rows: result.rows});
+    } catch (error) { fail(res, error); }
   });
   app.post('/api/notifications/send',authenticate,async(req,res)=>{
     try {

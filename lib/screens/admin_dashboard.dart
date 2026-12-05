@@ -16183,6 +16183,102 @@ class _AdminDashboardState extends State<AdminDashboard>
     );
   }
 
+  Future<void> _showPayslipDeliveryReport(
+    DateTime month,
+    String? branchId,
+  ) async {
+    final monthLabel = DateFormat('MMMM yyyy').format(month);
+    final query = Uri(queryParameters: {
+      'month': DateFormat('yyyy-MM').format(month),
+      if (branchId != null) 'branch_id': branchId,
+    }).query;
+    final report = NeonApi.jsonRequest(
+      '/api/notifications/payslip-delivery?$query',
+      method: 'GET',
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Payslip Push Exceptions · $monthLabel'),
+        content: SizedBox(
+          width: 650,
+          height: 420,
+          child: FutureBuilder<Map<String, dynamic>>(
+            future: report,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Center(
+                  child: Text('Unable to load the delivery report.'),
+                );
+              }
+              if (!snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final rows = (snapshot.data?['rows'] as List? ?? const [])
+                  .whereType<Map>()
+                  .toList();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Released payslips with push exceptions. Firebase acceptance '
+                    'does not confirm that a notification appeared on a phone.',
+                  ),
+                  const SizedBox(height: 10),
+                  Text('${rows.length} employee(s)'),
+                  const Divider(),
+                  Expanded(
+                    child: rows.isEmpty
+                        ? const Center(child: Text('No push exceptions found.'))
+                        : ListView.separated(
+                            itemCount: rows.length,
+                            separatorBuilder: (_, __) => const Divider(),
+                            itemBuilder: (context, index) {
+                              final row = rows[index];
+                              const statusLabels = {
+                                'no_mobile_device': 'No registered mobile device',
+                                'no_devices': 'No registered mobile device',
+                                'not_queued': 'No push record',
+                                'queued': 'Waiting to send',
+                                'partial': 'Some devices were rejected',
+                                'not_configured': 'Firebase setup missing',
+                                'invalid_configuration': 'Firebase setup invalid',
+                                'authentication_failed': 'Firebase sign-in failed',
+                              };
+                              final status =
+                                  statusLabels[row['status']] ?? 'Push failed';
+                              final errors =
+                                  (row['error_codes'] as List? ?? const [])
+                                      .join(', ');
+                              return ListTile(
+                                dense: true,
+                                title: Text(
+                                  '${row['name']} · ${row['employee_id']}',
+                                ),
+                                subtitle: Text(
+                                  '${row['branch_name']} · $status'
+                                  '${errors.isEmpty ? '' : ' · $errors'}',
+                                ),
+                                trailing: Text('${row['attempts']} attempt(s)'),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _payrollActionMenu(String label, IconData icon, List<Widget> actions) {
     return MenuAnchor(
       menuChildren: actions,
@@ -16682,6 +16778,15 @@ class _AdminDashboardState extends State<AdminDashboard>
                       icon: const Icon(Icons.publish_outlined),
                       label: const Text('Publish Payslips'),
                     ),
+                    if (service.currentUser?.isReviewer != true)
+                      OutlinedButton.icon(
+                        onPressed: () => _showPayslipDeliveryReport(
+                          selectedPayrollMonth,
+                          selectedPayrollBranchId,
+                        ),
+                        icon: const Icon(Icons.notifications_paused_outlined),
+                        label: const Text('Push Delivery Report'),
+                      ),
                     _payrollActionMenu(
                         'Allowances & Bonus', Icons.card_giftcard_outlined, [
                       if (service.currentUser?.isReviewer != true)

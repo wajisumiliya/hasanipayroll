@@ -289,5 +289,36 @@ test('payslip notifications follow actual publication, are scoped, durable and d
         {id:'MULTI-C',is_published:false},
       ]);
     });
+    await t.test('delivery exceptions include released staff and respect branch and admin scope', async () => {
+      let handler;
+      installNotificationApi({
+        get(path, auth, callback) {
+          if (path === '/api/notifications/payslip-delivery') handler = callback;
+        },
+        post() {},
+      }, {pool, authenticate: () => {}});
+      const run = async (query, role = 'admin') => {
+        const res = {
+          code: 200,
+          set() {},
+          status(code) { this.code = code; return this; },
+          json(body) { this.body = body; return this; },
+        };
+        await handler({user: {role}, query}, res);
+        return res;
+      };
+      assert.equal((await run({month: '2027-03'}, 'employee')).code, 403);
+      assert.equal((await run({month: '2027-13'})).code, 400);
+      const report = await run({month: '2027-03', branch_id: 'a'});
+      assert.equal(report.code, 200);
+      assert.deepEqual(report.body.rows.map(({employee_id,status}) => ({employee_id,status})),
+        [{employee_id:'E1',status:'no_mobile_device'}]);
+      const all = await run({month: '2027-03'});
+      assert.deepEqual(all.body.rows.map(row => row.employee_id), ['E1','E2']);
+      await pool.query(`UPDATE app_private.payslip_notice_delivery SET last_status='sent'
+        WHERE payroll_month='2027-03-01' AND employee_id='E2'`);
+      const accepted = await run({month: '2027-03', branch_id: 'B'});
+      assert.deepEqual(accepted.body.rows, []);
+    });
   }finally{await pool.end();await dropFixtureDatabase(bootstrap,'hasani_payslip_notice_test');await bootstrap.end();}
 });
