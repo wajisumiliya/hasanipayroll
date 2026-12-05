@@ -458,7 +458,9 @@ class _AdminDashboardState extends State<AdminDashboard>
             _branchIdFromMap(branch):
                 _branchNameFromMap(branch, _branchIdFromMap(branch))
         };
-        await _exportPayrollAllBranchesExcel(records, names, onFile: collect);
+        await _exportPayrollAllBranchesExcel(
+          records, names, month: month, onFile: collect,
+        );
       }
       for (final type in const ['EPF', 'SOCSO', 'EIS']) {
         if (!selected.contains(type)) continue;
@@ -477,7 +479,9 @@ class _AdminDashboardState extends State<AdminDashboard>
           (selected.contains('Payroll Summary PDF') ? 1 : 0);
       if (files.length != ordinaryReports) return false;
       if (selected.contains('RHB Layout')) {
-        if (!await _exportRhbLayout(only: 'rhb', onFile: collect)) return false;
+        if (!await _exportRhbLayout(month: month, only: 'rhb', onFile: collect)) {
+          return false;
+        }
       }
       for (final file in files.entries) {
         await FileSaver.instance.saveFile(
@@ -13211,6 +13215,72 @@ class _AdminDashboardState extends State<AdminDashboard>
     return aId.compareTo(bId);
   }
 
+  static const _sungaiPetaniForeignerGroup = '__SUNGAI_PETANI_FOREIGNER__';
+  static const _temporaryStaffGroup = '__TEMPORARY_STAFF__';
+  static const _branchPayrollSheetOrder = [
+    'sungaipetani',
+    _temporaryStaffGroup,
+    _sungaiPetaniForeignerGroup,
+    'amanjaya',
+    'gurun',
+    'prai',
+    'alorsetar',
+    'jitra',
+    'kulim',
+    'astana',
+    'langkawi',
+  ];
+
+  String _branchPayrollGroup(
+    Map<String, dynamic> payroll,
+    Map<String, dynamic> employee,
+    Map<String, dynamic> salary,
+    Map<String, String> branchNames,
+  ) {
+    final branchId = employee.isEmpty
+        ? _normalizeBranchValue(payroll['branch_id'])
+        : _payrollBranchIdFromEmployee(employee);
+    if (branchId.isEmpty) return '';
+
+    final id = _normalizeBranchValue(payroll['employee_id']);
+    final temporary = _normalizeBranchValue(employee['is_temp_staff']);
+    if (const {'TRUE', '1', 'YES'}.contains(temporary) || id.contains('TEMP')) {
+      return _temporaryStaffGroup;
+    }
+
+    String compact(String value) =>
+        value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    const aliases = {
+      'spedar': 'sungaipetani',
+      'hbsp': 'sungaipetani',
+      'hpspfrn': 'sungaipetani',
+      'hbspfrn': 'sungaipetani',
+      'perai': 'prai',
+      'hbperai': 'prai',
+      'hbperaifrn': 'prai',
+      'hbas': 'alorsetar',
+      'hbasfrn': 'alorsetar',
+      'hbjitra': 'jitra',
+      'hbjitrafrn': 'jitra',
+      'hbkulim': 'kulim',
+      'hbkulimfrn': 'kulim',
+      'hbastana': 'astana',
+      'hbastanafrn': 'astana',
+      'hbamj': 'amanjaya',
+      'hbamjfrn': 'amanjaya',
+      'hbgurun': 'gurun',
+      'hbgurunfrn': 'gurun',
+      'hblkw': 'langkawi',
+      'hblkwfrn': 'langkawi',
+    };
+    final nameKey = compact(branchNames[branchId] ?? branchId);
+    final branch = aliases[nameKey] ?? nameKey;
+    final address = '${employee['address'] ?? ''} ${salary['address'] ?? ''}';
+    return branch == 'sungaipetani' && address.toUpperCase().contains('FRN')
+        ? _sungaiPetaniForeignerGroup
+        : branch;
+  }
+
   List<Map<String, dynamic>> _visibleMonthPayroll(
     List<Map<String, dynamic>> records,
     Iterable<Map<String, dynamic>> employees,
@@ -18577,6 +18647,7 @@ class _AdminDashboardState extends State<AdminDashboard>
   Future<void> _exportPayrollAllBranchesExcel(
     List<Map<String, dynamic>> records,
     Map<String, String> branchNames, {
+    DateTime? month,
     void Function(String, Uint8List)? onFile,
   }) async {
     if (records.isEmpty) {
@@ -18584,6 +18655,7 @@ class _AdminDashboardState extends State<AdminDashboard>
       return;
     }
 
+    final exportMonth = month ?? selectedPayrollMonth;
     try {
       _message('Preparing the formatted payroll workbook...');
 
@@ -18612,8 +18684,8 @@ class _AdminDashboardState extends State<AdminDashboard>
           .select()
           .inFilter('employee_id', employeeIds);
 
-      final historyStart = DateTime(selectedPayrollMonth.year, selectedPayrollMonth.month - 7);
-      final historyEnd = DateTime(selectedPayrollMonth.year, selectedPayrollMonth.month + 1);
+      final historyStart = DateTime(exportMonth.year, exportMonth.month - 7);
+      final historyEnd = DateTime(exportMonth.year, exportMonth.month + 1);
       final payrollHistory = <Map<String, dynamic>>[];
       const historyPageSize = 500;
       for (var offset = 0;; offset += historyPageSize) {
@@ -18635,7 +18707,7 @@ class _AdminDashboardState extends State<AdminDashboard>
       records = _visibleMonthPayroll(
         records,
         employeeMap.values,
-        selectedPayrollMonth,
+        exportMonth,
       );
       if (records.isEmpty) {
         _message('No eligible employee payroll for the selected month.');
@@ -18653,73 +18725,18 @@ class _AdminDashboardState extends State<AdminDashboard>
         if (id.isNotEmpty) payrollHistoryByEmployee.putIfAbsent(id, () => []).add(row);
       }
 
-      const sungaiPetaniForeignerGroup = '__SUNGAI_PETANI_FOREIGNER__';
-      const temporaryStaffGroup = '__TEMPORARY_STAFF__';
-
-      String canonicalBranchKey(String branchId) {
-        final raw = (branchNames[branchId] ?? branchId)
-            .toLowerCase()
-            .replaceAll(RegExp(r'[^a-z0-9]'), '');
-        const aliases = <String, String>{
-          'spedar': 'sungaipetani',
-          'hbsp': 'sungaipetani',
-          'hpspfrn': 'sungaipetani',
-          'hbspfrn': 'sungaipetani',
-          'hbperai': 'prai',
-          'hbperaifrn': 'prai',
-          'hbas': 'alorsetar',
-          'hbasfrn': 'alorsetar',
-          'hbjitra': 'jitra',
-          'hbjitrafrn': 'jitra',
-          'hbkulim': 'kulim',
-          'hbkulimfrn': 'kulim',
-          'hbastana': 'astana',
-          'hbastanafrn': 'astana',
-          'hbamj': 'amanjaya',
-          'hbamjfrn': 'amanjaya',
-          'hbgurun': 'gurun',
-          'hbgurunfrn': 'gurun',
-          'hblkw': 'langkawi',
-          'hblkwfrn': 'langkawi',
-        };
-        return aliases[raw] ?? raw;
-      }
-
-      bool isTrue(dynamic value) {
-        if (value is bool) return value;
-        final text = value?.toString().trim().toLowerCase() ?? '';
-        return text == 'true' || text == '1' || text == 'yes';
-      }
-
-      bool isForeignEmployee(
-        Map<String, dynamic> employee,
-        Map<String, dynamic> salary,
-      ) {
-        final marker = '${employee['address'] ?? ''} ${salary['address'] ?? ''}'
-            .toUpperCase();
-        return marker.contains('FRN');
-      }
-
       final grouped = <String, List<Map<String, dynamic>>>{};
       for (final payroll in records) {
         final employeeId = _normalizeBranchValue(payroll['employee_id']);
-        final employee = employeeMap[employeeId] ?? <String, dynamic>{};
-        final salary = salaryMap[employeeId] ?? <String, dynamic>{};
-        final branchId = employee.isEmpty
-            ? _normalizeBranchValue(payroll['branch_id'])
-            : _payrollBranchIdFromEmployee(employee);
-        if (branchId.isEmpty) continue;
-
-        final isTemporary = isTrue(employee['is_temp_staff']) ||
-            employeeId.toUpperCase().contains('TEMP');
-        final canonicalBranch = canonicalBranchKey(branchId);
-        final groupKey = isTemporary
-            ? temporaryStaffGroup
-            : canonicalBranch == 'sungaipetani' &&
-                    isForeignEmployee(employee, salary)
-                ? sungaiPetaniForeignerGroup
-                : canonicalBranch;
-        grouped.putIfAbsent(groupKey, () => []).add(payroll);
+        final groupKey = _branchPayrollGroup(
+          payroll,
+          employeeMap[employeeId] ?? const {},
+          salaryMap[employeeId] ?? const {},
+          branchNames,
+        );
+        if (groupKey.isNotEmpty) {
+          grouped.putIfAbsent(groupKey, () => []).add(payroll);
+        }
       }
 
       final templateData = await rootBundle.load(
@@ -18749,7 +18766,7 @@ class _AdminDashboardState extends State<AdminDashboard>
         {
           'sheet': 'Edar (Temp)',
           'branchHeaderRange': 'L2:P2',
-          'group': temporaryStaffGroup,
+          'group': _temporaryStaffGroup,
           'totalRow': 22,
           'layout': 'standard21',
           // The template merges Q:R for labels and S:U for values.
@@ -18770,7 +18787,7 @@ class _AdminDashboardState extends State<AdminDashboard>
         {
           'sheet': 'Edar (F)',
           'branchHeaderRange': 'L2:Q2',
-          'group': sungaiPetaniForeignerGroup,
+          'group': _sungaiPetaniForeignerGroup,
           'totalRow': 21,
           'layout': 'foreign21',
           'footerValueColumn': 19,
@@ -18968,7 +18985,7 @@ class _AdminDashboardState extends State<AdminDashboard>
 
       void writeMonthHeader(xls.Sheet sheet, int lastColumnIndex) {
         final monthText =
-            '${monthNames[selectedPayrollMonth.month - 1]} ${selectedPayrollMonth.year}';
+            '${monthNames[exportMonth.month - 1]} ${exportMonth.year}';
         final cell = sheet.cell(
           xls.CellIndex.indexByString('A3'),
         );
@@ -19248,7 +19265,7 @@ class _AdminDashboardState extends State<AdminDashboard>
             final historyHasAllowance = history.any((row) {
               final period = DateTime.tryParse('${row['period']}');
               return period != null && period.isBefore(DateTime(
-                selectedPayrollMonth.year, selectedPayrollMonth.month,
+                exportMonth.year, exportMonth.month,
               )) && (row['attendance_allowance_default'] != null || money(row['elaun_kedatangan']) > 0);
             });
             final configuredAttendance = money(payroll['attendance_allowance_default'] ??
@@ -19269,15 +19286,15 @@ class _AdminDashboardState extends State<AdminDashboard>
                   ),
             ];
             final increment = PayrollCalculationService.payrollIncrementForMonth(
-              comparison, selectedPayrollMonth,
+              comparison, exportMonth,
             );
             if (increment != null) {
               const monthLabels = [
                 'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
                 'JUL', 'AUG', 'SEPT', 'OCT', 'NOV', 'DEC',
               ];
-              final month = monthLabels[selectedPayrollMonth.month - 1];
-              final year = (selectedPayrollMonth.year % 100).toString().padLeft(2, '0');
+              final month = monthLabels[exportMonth.month - 1];
+              final year = (exportMonth.year % 100).toString().padLeft(2, '0');
               return '$month-$year/${increment.toStringAsFixed(0)}';
             }
             return salaryMap[employeeId]?['inc_details']?.toString().trim() ?? '';
@@ -19791,7 +19808,7 @@ class _AdminDashboardState extends State<AdminDashboard>
         }
       }
 
-      final monthFile = '${selectedPayrollMonth.year}_${twoDigits(selectedPayrollMonth.month)}';
+      final monthFile = '${exportMonth.year}_${twoDigits(exportMonth.month)}';
       final fileName = 'Penyata_Gaji_All_Branches_$monthFile.xlsx';
       final output = excel.encode();
       if (output == null || output.isEmpty) {
@@ -22532,8 +22549,12 @@ class _AdminDashboardState extends State<AdminDashboard>
     );
   }
 
-  Future<bool> _exportRhbLayout(
-      {String? only, void Function(String, Uint8List)? onFile}) async {
+  Future<bool> _exportRhbLayout({
+    DateTime? month,
+    String? only,
+    void Function(String, Uint8List)? onFile,
+  }) async {
+    final exportMonth = month ?? selectedPayrollMonth;
     try {
       _message(
         only == 'rhb'
@@ -22542,49 +22563,16 @@ class _AdminDashboardState extends State<AdminDashboard>
       );
 
       final selectedMonth =
-          DateFormat('MMMM yyyy').format(selectedPayrollMonth);
+          DateFormat('MMMM yyyy').format(exportMonth);
 
-      final monthFile = DateFormat('yyyy_MM').format(selectedPayrollMonth);
+      final monthFile = DateFormat('yyyy_MM').format(exportMonth);
       final exportStamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
 
       // ============================================================
       // LOAD PAYROLL
       // ============================================================
 
-      final monthStart = DateTime(
-        selectedPayrollMonth.year,
-        selectedPayrollMonth.month,
-        1,
-      );
-      final nextMonth = DateTime(
-        selectedPayrollMonth.year,
-        selectedPayrollMonth.month + 1,
-        1,
-      );
-      final payrollRows = <Map<String, dynamic>>[];
-      const payrollPageSize = 1000;
-      for (var offset = 0;; offset += payrollPageSize) {
-        final response = await SupabaseService.database
-            .from('payroll')
-            .select()
-            .gte('period', DateFormat('yyyy-MM-dd').format(monthStart))
-            .lt('period', DateFormat('yyyy-MM-dd').format(nextMonth))
-            .order('employee_id')
-            .range(offset, offset + payrollPageSize - 1);
-        final page = List<Map<String, dynamic>>.from(response);
-        payrollRows.addAll(page);
-        if (page.length < payrollPageSize) break;
-      }
-
-      // Keep this defensive check for legacy period representations while the
-      // database query ensures historical rows cannot consume Supabase's row
-      // limit before the selected month is reached.
-      payrollRows.removeWhere(
-        (row) => !_payrollPeriodMatchesMonth(
-          row['period'],
-          selectedPayrollMonth,
-        ),
-      );
+      var payrollRows = await SupabaseService.getPayrollForMonth(exportMonth);
       if (payrollRows.isEmpty) {
         _message(
           'No generated payroll found for $selectedMonth.',
@@ -22627,11 +22615,9 @@ class _AdminDashboardState extends State<AdminDashboard>
           employeeMap[id] = employee;
         }
       }
-      payrollRows.removeWhere((row) {
-        final employee = employeeMap[_normalizeBranchValue(row['employee_id'])];
-        return employee == null ||
-            !PayrollMonthScope.activeInMonth(employee, selectedPayrollMonth);
-      });
+      payrollRows = _visibleMonthPayroll(
+        payrollRows, employeeMap.values, exportMonth,
+      );
       if (payrollRows.isEmpty) {
         _message('No eligible employee payroll for $selectedMonth.');
         return false;
@@ -22663,58 +22649,28 @@ class _AdminDashboardState extends State<AdminDashboard>
         }
       }
 
-      String rhbBranchKey({
-        required String branchId,
-        required bool isForeign,
-      }) {
-        final branchName = branchNameById[branchId] ?? branchId;
-        final compact = '$branchId $branchName'
-            .toLowerCase()
-            .replaceAll(RegExp(r'[^a-z0-9]'), '');
-        if (compact.contains('sungaipetani') ||
-            compact.contains('spedar') ||
-            compact.contains('hbsp') ||
-            compact.contains('edar')) {
-          return isForeign ? 'hq_foreign' : 'hq_local';
-        }
-        if (compact.contains('prai') || compact.contains('perai')) {
-          return 'prai';
-        }
-        if (compact.contains('kulim')) return 'kulim';
-        if (compact.contains('alorsetar')) return 'alor_setar';
-        if (compact.contains('jitra')) return 'jitra';
-        if (compact.contains('amanjaya') || compact.contains('hbamj')) {
-          return 'amanjaya';
-        }
-        if (compact.contains('astana')) return 'astana';
-        if (compact.contains('gurun')) return 'gurun';
-        if (compact.contains('langkawi') || compact.contains('lkw')) {
-          return 'langkawi';
-        }
-        final fallback = branchName
-            .toUpperCase()
-            .replaceAll(RegExp(r'[^A-Z0-9]+'), '-')
-            .replaceAll(RegExp(r'^-+|-+$'), '');
-        return 'other_${fallback.isEmpty ? 'UNASSIGNED' : fallback}';
-      }
-
       String rhbFileName(String branchKey) {
-        final titleMonth = DateFormat('MMM yyyy').format(selectedPayrollMonth);
+        final titleMonth = DateFormat('MMM yyyy').format(exportMonth);
         final upperMonth = titleMonth.toUpperCase();
         final upperMonthHyphen =
-            DateFormat('MMM-yyyy').format(selectedPayrollMonth).toUpperCase();
+            DateFormat('MMM-yyyy').format(exportMonth).toUpperCase();
+        if (branchKey == _temporaryStaffGroup) {
+          return 'HB-HQ-SALARY-TEMP-$titleMonth.xlsx';
+        }
+        if (branchKey == _sungaiPetaniForeignerGroup) {
+          return 'HB-HQ-SAL-FOREIGNER-$titleMonth.xlsx';
+        }
         return switch (branchKey) {
-          'hq_local' => 'HB-HQ-SALARY-LOCAL-$titleMonth.xlsx',
-          'hq_foreign' => 'HB-HQ-SAL-FOREIGNER-$titleMonth.xlsx',
+          'sungaipetani' => 'HB-HQ-SALARY-LOCAL-$titleMonth.xlsx',
           'prai' => 'HB-CF-SAL-$upperMonth.xlsx',
           'kulim' => 'HB-KULIM-SAL-$upperMonthHyphen.xlsx',
-          'alor_setar' => 'HB-AS-SAL- $upperMonth.xlsx',
+          'alorsetar' => 'HB-AS-SAL- $upperMonth.xlsx',
           'jitra' => 'HB-JITRA-SAL- $upperMonth.xlsx',
           'amanjaya' => 'HB-AMJ-SAL-$upperMonth.xlsx',
           'astana' => 'HB-ASTANA-SALARY -$upperMonth.xlsx',
           'gurun' => 'HB-GURUN-SALARY-$upperMonth.xlsx',
           'langkawi' => 'HB-LKW-SAL -$upperMonth.xlsx',
-          _ => 'HB-${branchKey.replaceFirst('other_', '')}-SAL-'
+          _ => 'HB-${branchKey.replaceFirst('other_', '').toUpperCase()}-SAL-'
               '$upperMonth.xlsx',
         };
       }
@@ -22927,7 +22883,6 @@ class _AdminDashboardState extends State<AdminDashboard>
       // OUTPUT ROWS
       // ============================================================
 
-      final rhb = <List<dynamic>>[];
       final rhbByBranch = <String, List<List<dynamic>>>{};
 
       final epfLocal = <List<dynamic>>[];
@@ -23163,18 +23118,11 @@ class _AdminDashboardState extends State<AdminDashboard>
             rhbShortIc,
             'Salary $selectedMonth',
           ];
-          rhb.add(rhbRow);
-          final payrollBranchId = employee.isNotEmpty
-              ? _payrollBranchIdFromEmployee(employee)
-              : _normalizeBranchValue(
-                  payroll['payroll_branch_id'] ?? payroll['branch_id'],
-                );
-          final branchKey = rhbBranchKey(
-            branchId: payrollBranchId,
-            isForeign: isForeign,
+          final group = _branchPayrollGroup(
+            payroll, employee, salaryDefault, branchNameById,
           );
           rhbByBranch
-              .putIfAbsent(branchKey, () => <List<dynamic>>[])
+              .putIfAbsent(group.isEmpty ? 'other_UNASSIGNED' : group, () => [])
               .add(rhbRow);
         }
 
@@ -23249,9 +23197,19 @@ class _AdminDashboardState extends State<AdminDashboard>
       // ============================================================
 
       if (only == null || only == 'rhb') {
+        final orderedGroups = [
+          ..._branchPayrollSheetOrder.where(rhbByBranch.containsKey),
+          ...rhbByBranch.keys.where((key) => !_branchPayrollSheetOrder.contains(key)),
+        ];
         final rhbExports = only == null
-            ? <String, List<List<dynamic>>>{'ALL_BRANCHES': rhb}
-            : rhbByBranch;
+            ? <String, List<List<dynamic>>>{
+                'ALL_BRANCHES': [
+                  for (final group in orderedGroups) ...rhbByBranch[group]!,
+                ],
+              }
+            : {
+                for (final group in orderedGroups) group: rhbByBranch[group]!,
+              };
         for (final branchExport in rhbExports.entries) {
           saveExcel(
             only == null

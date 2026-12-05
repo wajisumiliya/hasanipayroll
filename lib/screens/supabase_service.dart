@@ -1066,13 +1066,21 @@ class SupabaseService {
           '${value.year.toString().padLeft(4, '0')}-'
           '${value.month.toString().padLeft(2, '0')}-'
           '${value.day.toString().padLeft(2, '0')}';
-      final response = await database
-          .from('payroll')
-          .select()
-          .gte('period', dateText(start))
-          .lt('period', dateText(end))
-          .order('employee_id', ascending: true);
-      return _mapList(response);
+      final records = <Map<String, dynamic>>[];
+      const pageSize = 500;
+      for (var offset = 0;; offset += pageSize) {
+        final response = await database
+            .from('payroll')
+            .select()
+            .gte('period', dateText(start))
+            .lt('period', dateText(end))
+            .order('employee_id', ascending: true)
+            .order('id', ascending: true)
+            .range(offset, offset + pageSize - 1);
+        final page = _mapList(response);
+        records.addAll(page);
+        if (page.length < pageSize) return records;
+      }
     } catch (e, stackTrace) {
       _debugLog('GET MONTHLY PAYROLL ERROR');
       rethrow;
