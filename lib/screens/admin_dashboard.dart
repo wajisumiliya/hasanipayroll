@@ -15731,9 +15731,6 @@ class _AdminDashboardState extends State<AdminDashboard>
         ? standardRelease
         : malaysiaNow.add(const Duration(minutes: 2));
     var saving = false;
-    var branchId = branchNames.containsKey(initialBranchId)
-        ? initialBranchId
-        : null;
     const defaultTitle = 'New Payslip Available';
     final monthLabel = DateFormat('MMMM yyyy').format(month);
     final defaultBody = 'Your $monthLabel payslip is ready to view in Hb Payroll.';
@@ -15746,8 +15743,23 @@ class _AdminDashboardState extends State<AdminDashboard>
     var incrementTitle = defaultIncrementTitle;
     var incrementBody = defaultIncrementBody;
 
-    final branchIds = branchNames.keys.toList()
-      ..sort((a, b) => branchNames[a]!.compareTo(branchNames[b]!));
+    final pendingByBranch = <String, int>{};
+    for (final row in payrollRecords) {
+      final id = _normalizeBranchValue(row['branch_id']);
+      if (id.isNotEmpty) {
+        pendingByBranch.update(id, (count) => count + 1, ifAbsent: () => 1);
+      }
+    }
+    final branchIds = {...branchNames.keys, ...pendingByBranch.keys}.toList()
+      ..sort((a, b) => (branchNames[a] ?? a).compareTo(branchNames[b] ?? b));
+    final availableBranchIds = pendingByBranch.keys.toSet();
+    final selectedBranchIds = <String>{
+      if (initialBranchId == null)
+        ...availableBranchIds
+      else if (availableBranchIds.contains(initialBranchId))
+        initialBranchId,
+    };
+    var allBranches = initialBranchId == null;
 
     await showDialog<void>(
       context: context,
@@ -15755,8 +15767,10 @@ class _AdminDashboardState extends State<AdminDashboard>
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setModalState) {
           final selectedRecords = payrollRecords.where((row) =>
-              branchId == null ||
-              _normalizeBranchValue(row['branch_id']) == branchId);
+              allBranches ||
+              selectedBranchIds.contains(
+                _normalizeBranchValue(row['branch_id']),
+              ));
           final selectedEmployees = selectedRecords
               .map((row) => _normalizeBranchValue(row['employee_id']))
               .toSet();
@@ -15961,13 +15975,16 @@ class _AdminDashboardState extends State<AdminDashboard>
                   )
                   .toList();
               final result = await SupabaseService.database.rpc(
-                'schedule_monthly_payslip_release',
+                allBranches
+                    ? 'schedule_monthly_payslip_release'
+                    : 'schedule_branch_payslip_releases',
                 params: {
                   'p_payroll_month': DateFormat('yyyy-MM-dd')
                       .format(DateTime(month.year, month.month)),
                   'p_release_at': releaseUtc.toIso8601String(),
                   'p_increment_employees': incrementEmployees,
-                  'p_branch_id': branchId,
+                  if (!allBranches)
+                    'p_branch_ids': selectedBranchIds.toList(),
                   'p_notification_title': notificationTitle.trim().isEmpty
                       ? defaultTitle
                       : notificationTitle.trim(),
@@ -15982,7 +15999,8 @@ class _AdminDashboardState extends State<AdminDashboard>
               setState(() {});
               _message(
                 '${result['payroll_count']} payslips for '
-                '${branchNames[branchId] ?? 'all branches'} scheduled for '
+                '${allBranches ? 'all branches' : '${selectedBranchIds.length} selected branch(es)'} '
+                'scheduled for '
                 '${DateFormat('dd MMM yyyy, hh:mm a').format(releaseTime)} '
                 'Malaysia time. ${result['increment_count']} increment '
                 'employee(s) will receive an additional notification.',
@@ -16014,28 +16032,44 @@ class _AdminDashboardState extends State<AdminDashboard>
                     ),
                   ),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: branchId ?? '',
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Payroll branch',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
-                      const DropdownMenuItem(
-                        value: '',
-                        child: Text('All branches'),
-                      ),
-                      for (final id in branchIds)
-                        DropdownMenuItem(
-                          value: id,
-                          child: Text(branchNames[id] ?? id),
-                        ),
-                    ],
-                    onChanged: saving ? null : (value) => setModalState(() {
-                      branchId = value == null || value.isEmpty ? null : value;
-                    }),
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: const Text('All branches'),
+                    tristate: true,
+                    value: allBranches
+                        ? true
+                        : selectedBranchIds.isEmpty ? false : null,
+                    onChanged: saving
+                        ? null
+                        : (_) => setModalState(() {
+                              allBranches = !allBranches;
+                              selectedBranchIds.clear();
+                              if (allBranches) {
+                                selectedBranchIds.addAll(availableBranchIds);
+                              }
+                            }),
                   ),
+                  for (final id in branchIds)
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(branchNames[id] ?? id),
+                      secondary: Text('${pendingByBranch[id] ?? 0}'),
+                      value: selectedBranchIds.contains(id),
+                      onChanged: saving || !availableBranchIds.contains(id)
+                          ? null
+                          : (checked) => setModalState(() {
+                                allBranches = false;
+                                if (checked == true) {
+                                  selectedBranchIds.add(id);
+                                } else {
+                                  selectedBranchIds.remove(id);
+                                }
+                              }),
+                    ),
                   const SizedBox(height: 12),
                   Text('${selectedRecords.length} pending payslip(s).'),
                   Text(

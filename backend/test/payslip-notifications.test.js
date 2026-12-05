@@ -253,5 +253,41 @@ test('payslip notifications follow actual publication, are scoped, durable and d
         body:'Your RM 100.00 increase is in your February 2027 payslip.',
       }]);
     });
+    await t.test('multi-branch publication is atomic and leaves other branches untouched', async () => {
+      await pool.query(`INSERT INTO branches(id,name) VALUES('C','C');
+        UPDATE employees SET payroll_branch_id='C' WHERE employee_id='E3';
+        INSERT INTO payroll(id,employee_id,period,is_published) VALUES
+          ('MULTI-A','E1','2027-03-01',false),
+          ('MULTI-B','E2','2027-03-01',false),
+          ('MULTI-C','E3','2027-03-01',false);`);
+      const admin = await pool.connect();
+      try {
+        await admin.query('BEGIN');
+        await admin.query('SET LOCAL ROLE authenticated');
+        await admin.query("SELECT set_config('request.jwt.claims',$1,true)", [
+          JSON.stringify({role:'authenticated',app_metadata:{role:'admin'}}),
+        ]);
+        await admin.query('SAVEPOINT invalid_selection');
+        await assert.rejects(admin.query(`SELECT public.schedule_branch_payslip_releases(
+          '2027-03-01',now(),'["A","UNKNOWN"]')`), /No unpublished or scheduled payslips/);
+        await admin.query('ROLLBACK TO SAVEPOINT invalid_selection');
+        const before = await admin.query(`SELECT count(*)::int AS count FROM payroll
+          WHERE period='2027-03-01' AND is_published`);
+        assert.equal(before.rows[0].count, 0);
+
+        const selected = await admin.query(`SELECT public.schedule_branch_payslip_releases(
+          '2027-03-01',now(),'["a","A","B"]') AS result`);
+        assert.equal(selected.rows[0].result.payroll_count, 2);
+        assert.equal(selected.rows[0].result.released, true);
+        await admin.query('COMMIT');
+      } finally { admin.release(); }
+      const rows = await pool.query(`SELECT id,is_published FROM payroll
+        WHERE period='2027-03-01' ORDER BY id`);
+      assert.deepEqual(rows.rows, [
+        {id:'MULTI-A',is_published:true},
+        {id:'MULTI-B',is_published:true},
+        {id:'MULTI-C',is_published:false},
+      ]);
+    });
   }finally{await pool.end();await dropFixtureDatabase(bootstrap,'hasani_payslip_notice_test');await bootstrap.end();}
 });

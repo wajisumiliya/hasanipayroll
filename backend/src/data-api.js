@@ -13,7 +13,7 @@ const RPCS = new Set([
   'adjust_payroll',
   'admin_branch_activity_logs', 'approve_employee_request', 'change_daily_report_pin',
   'get_employee_garden', 'record_employee_garden_visit', 'register_notification_device',
-  'schedule_monthly_payslip_release', 'set_employee_active_status', 'tend_employee_garden',
+  'schedule_branch_payslip_releases', 'schedule_monthly_payslip_release', 'set_employee_active_status', 'tend_employee_garden',
   'transfer_staff', 'verify_daily_report_pin',
 ]);
 const OPTIONS = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns']);
@@ -242,7 +242,7 @@ export function installDataApi(app, { pool, authenticate, wakePayslipRelease = (
       const call = `public.${q(name)}(${names.map((key, i) => q(key) + ' => $' + (i + 1)).join(',')})`;
       const sql = functionInfo.rows[0].proretset ? `SELECT to_jsonb(r) AS data FROM ${call} AS r` : `SELECT to_jsonb(${call}) AS data`;
       const result = await withDatabaseIdentity(pool, claimsForRequest(req), (client) => client.query(sql, values));
-      if (name === 'schedule_monthly_payslip_release' &&
+      if (['schedule_monthly_payslip_release', 'schedule_branch_payslip_releases'].includes(name) &&
           result.rows[0]?.data?.released === true) {
         void wakePayslipRelease();
       }
