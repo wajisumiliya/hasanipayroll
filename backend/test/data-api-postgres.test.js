@@ -278,8 +278,11 @@ test('Neon migration and authenticated HTTP adapter enforce imported schema poli
         ...(body ? {body: JSON.stringify(body)} : {}),
       });
       assert.equal((await call('employee')).status, 403);
+      await pool.query("UPDATE employees SET new_ic_no='040413020066' WHERE employee_id='FIX_E1'");
       const before = await (await call('branch')).json();
       assert.deepEqual(before.employees.map(row => row.employee_id), ['FIX_E1']);
+      assert.equal(before.employees[0].suggested_birthday, '2004-04-13');
+      assert.equal(Object.hasOwn(before.employees[0], 'ic'), false);
       assert.equal((await call('branch','/FIX_E2',{birthday:'1990-01-01'})).status, 409);
       assert.equal((await call('branch','/FIX_E1',{birthday:'1990-02-31'})).status, 400);
       assert.equal((await call('branch','/FIX_E1',{salary:100})).status, 400);

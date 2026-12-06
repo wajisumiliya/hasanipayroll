@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {installEmployeeEditorApi} from '../src/employee-editor.js';
+import {installEmployeeEditorApi, suggestBirthdayFromIc} from '../src/employee-editor.js';
 function response(){return {code:200,status(code){this.code=code;return this;},json(body){this.body=body;return this;}};}
 function route(pool) {let handler;installEmployeeEditorApi({get:(path,auth,fn)=>{handler=fn;}},{authenticate:()=>{},pool});return handler;}
 test('edit data is one joined query with full existing defaults and no writes',async()=>{
@@ -24,4 +24,13 @@ test('validates IDs, handles missing defaults, and enforces local/foreign scope'
  const bad=response();await handler({user:{role:'ADMIN'},params:{employeeId:"' OR 1=1"}},bad);assert.equal(bad.code,400);
  const denied=response();await handler({user:{role:'ADMIN'},auth:{app_metadata:{staff_scope:'local'}},params:{employeeId:'E1'}},denied);assert.equal(denied.code,403);
  const ok=response();await handler({user:{role:'ADMIN'},auth:{app_metadata:{staff_scope:'foreign'}},params:{employeeId:'E1'}},ok);assert.deepEqual(ok.body.salary_defaults,{});
+});
+
+test('local IC birthday uses YYMMDD, validates the date, and checks the joining year',()=>{
+  const today = '2026-12-06';
+  assert.equal(suggestBirthdayFromIc('040413020066',null,today),'2004-04-13');
+  assert.equal(suggestBirthdayFromIc('991231-01-1234',null,today),'1999-12-31');
+  assert.equal(suggestBirthdayFromIc('040413020066','2002-01-01',today),'1904-04-13');
+  assert.equal(suggestBirthdayFromIc('040231020066',null,today),null);
+  assert.equal(suggestBirthdayFromIc('PASSPORT1234',null,today),null);
 });

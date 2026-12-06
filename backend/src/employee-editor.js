@@ -39,11 +39,31 @@ const branchDateFilter = `
   AND (coalesce(e.address, '') ILIKE '%FRN%') = $2::boolean
 `;
 
-function validEmployeeDate(value) {
+function malaysiaDate() {
+  return new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function validEmployeeDate(value, latest = malaysiaDate()) {
   if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + 'T00:00:00Z');
-  const today = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === value && value <= today;
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value && value <= latest;
+}
+
+export function suggestBirthdayFromIc(ic, joiningDate, today = malaysiaDate()) {
+  const digits = String(ic ?? '').trim().replace(/[\s-]/g, '');
+  if (!/^\d{12}$/.test(digits)) return null;
+  const latest = validEmployeeDate(joiningDate, today) ? joiningDate : today;
+  const year = Number(digits.slice(0, 2));
+  const month = digits.slice(2, 4);
+  const day = digits.slice(4, 6);
+  const century = Math.floor(Number(latest.slice(0, 4)) / 100) * 100;
+  for (const fullYear of [century + year, century + year - 100]) {
+    if (fullYear >= 1900) {
+      const candidate = `${fullYear}-${month}-${day}`;
+      if (validEmployeeDate(candidate, latest)) return candidate;
+    }
+  }
+  return null;
 }
 
 export function installBranchEmployeeDatesApi(app, {authenticate, pool}) {
@@ -52,13 +72,18 @@ export function installBranchEmployeeDatesApi(app, {authenticate, pool}) {
     if (!scope) return res.status(403).json({ok:false,message:'Branch access required.'});
     try {
       const result = await pool.query(`
-        SELECT e.employee_id,e.name,e.joining_date,e.birthday
+        SELECT e.employee_id,e.name,e.joining_date::text,e.birthday::text,
+          CASE WHEN NOT $2::boolean AND e.birthday IS NULL THEN e.new_ic_no END AS ic
         FROM public.employees e WHERE ${branchDateFilter}
           AND (e.joining_date IS NULL OR e.birthday IS NULL)
         ORDER BY e.employee_id
       `, scope);
       res.set('Cache-Control', 'no-store');
-      return res.json({ok:true,employees:result.rows});
+      const employees = result.rows.map(({ic, ...employee}) => ({
+        ...employee,
+        suggested_birthday: suggestBirthdayFromIc(ic, employee.joining_date),
+      }));
+      return res.json({ok:true,employees});
     } catch (error) {
       console.error('BRANCH EMPLOYEE DATES READ ERROR:', error.code || 'query_error');
       return res.status(503).json({ok:false,message:'Unable to load missing dates.'});

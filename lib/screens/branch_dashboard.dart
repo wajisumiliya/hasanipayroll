@@ -2747,7 +2747,12 @@ class _BranchPortalState extends State<BranchPortal>
   }
 
   Future<bool> _editMissingEmployeeDates(Map<dynamic, dynamic> employee) async {
-    final dates = <String, DateTime>{};
+    final suggestedBirthday = employee['birthday'] == null
+        ? DateTime.tryParse('${employee['suggested_birthday'] ?? ''}')
+        : null;
+    final dates = <String, DateTime>{
+      if (suggestedBirthday != null) 'birthday': suggestedBirthday,
+    };
     var saving = false;
     String? error;
     final result = await showDialog<bool>(
@@ -2785,6 +2790,8 @@ class _BranchPortalState extends State<BranchPortal>
                       }
                     },
                   ),
+              if (suggestedBirthday != null)
+                const Text('Birthday suggested from the IC. Check it before saving.'),
               if (error != null)
                 Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ],
