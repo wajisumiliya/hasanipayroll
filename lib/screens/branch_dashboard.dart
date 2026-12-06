@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../models/payroll.dart';
 import '../services/app_service.dart';
+import '../services/neon_api.dart';
 import '../theme/daily_portal_theme.dart';
 import 'login_screen.dart';
 import 'supabase_service.dart';
@@ -2666,6 +2667,166 @@ class _BranchPortalState extends State<BranchPortal>
   // EMPLOYEES
   // ==========================================================================
 
+  Future<void> _showMissingEmployeeDates() async {
+    Future<Map<String, dynamic>> load() => NeonApi.jsonRequest(
+          '/api/branch/employee-dates',
+          method: 'GET',
+        );
+    var report = load();
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('Missing Employee Dates'),
+          content: SizedBox(
+            width: 520,
+            height: 400,
+            child: FutureBuilder<Map<String, dynamic>>(
+              future: report,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Center(
+                    child: TextButton(
+                      onPressed: () => refresh(() => report = load()),
+                      child: const Text('Unable to load employee dates. Retry'),
+                    ),
+                  );
+                }
+                final employees = (snapshot.data?['employees'] as List? ?? [])
+                    .whereType<Map>()
+                    .toList();
+                if (employees.isEmpty) {
+                  return const Center(child: Text('All employee dates are recorded.'));
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${employees.length} employee(s) need dates'),
+                    const Divider(),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: employees.length,
+                        itemBuilder: (context, index) {
+                          final employee = employees[index];
+                          final missing = [
+                            if (employee['joining_date'] == null) 'Joining date',
+                            if (employee['birthday'] == null) 'Birthday',
+                          ];
+                          return ListTile(
+                            title: Text('${employee['employee_id']} · ${employee['name']}'),
+                            subtitle: Text(missing.join(' and ')),
+                            trailing: const Icon(Icons.edit_outlined),
+                            onTap: () async {
+                              final saved = await _editMissingEmployeeDates(employee);
+                              if (saved && mounted) {
+                                _refreshEmployees();
+                                if (dialogContext.mounted) refresh(() => report = load());
+                              }
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _editMissingEmployeeDates(Map<dynamic, dynamic> employee) async {
+    final dates = <String, DateTime>{};
+    var saving = false;
+    String? error;
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: Text('Update dates · ${employee['name']}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final field in const {
+                'joining_date': 'Joining date',
+                'birthday': 'Birthday',
+              }.entries)
+                if (employee[field.key] == null)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    label: Text(dates[field.key] == null
+                        ? 'Select ${field.value.toLowerCase()}'
+                        : '${field.value} · ${DateFormat('dd MMM yyyy').format(dates[field.key]!)}'),
+                    onPressed: saving ? null : () async {
+                      final malaysiaNow = DateTime.now().toUtc().add(const Duration(hours: 8));
+                      final today = DateTime(malaysiaNow.year, malaysiaNow.month, malaysiaNow.day);
+                      final date = await showDatePicker(
+                        context: dialogContext,
+                        helpText: field.value,
+                        firstDate: DateTime(1900),
+                        lastDate: today,
+                        initialDate: dates[field.key] ?? today,
+                      );
+                      if (date != null && dialogContext.mounted) {
+                        refresh(() => dates[field.key] = date);
+                      }
+                    },
+                  ),
+              if (error != null)
+                Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving || dates.isEmpty ? null : () async {
+                refresh(() {
+                  saving = true;
+                  error = null;
+                });
+                try {
+                  final id = Uri.encodeComponent('${employee['employee_id']}');
+                  await NeonApi.jsonRequest(
+                    '/api/branch/employee-dates/$id',
+                    method: 'PATCH',
+                    body: {
+                      for (final date in dates.entries)
+                        date.key: DateFormat('yyyy-MM-dd').format(date.value),
+                    },
+                  );
+                  if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+                } catch (failure) {
+                  if (dialogContext.mounted) refresh(() {
+                    saving = false;
+                    error = failure.toString();
+                  });
+                }
+              },
+              child: Text(saving ? 'Saving…' : 'Save Dates'),
+            ),
+          ],
+        ),
+      ),
+    );
+    return result ?? false;
+  }
+
   Widget _employeesPage() {
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: _liveAllBranchEmployees(),
@@ -2773,6 +2934,12 @@ class _BranchPortalState extends State<BranchPortal>
                     label: const Text('Request Employee'),
                   ),
                 ],
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _showMissingEmployeeDates,
+                icon: const Icon(Icons.event_note_outlined),
+                label: const Text('Missing Employee Dates'),
               ),
               const SizedBox(height: 8),
               Text(

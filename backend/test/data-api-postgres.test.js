@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { ensureApplicationSchema } from '../src/application-schema.js';
+import { installBranchEmployeeDatesApi } from '../src/employee-editor.js';
 import { installLateReportApi } from '../src/late-report.js';
 import { installDataApi } from '../src/data-api.js';
 import { installNeonPhotoApi, MAX_PHOTO_BYTES } from '../src/neon-employee-photos.js';
@@ -46,6 +47,7 @@ test('Neon migration and authenticated HTTP adapter enforce imported schema poli
       req.user=user; req.auth={sub:user.username, app_metadata:user.metadata || {}}; next();
     };
     installDataApi(app, { pool, authenticate });
+    installBranchEmployeeDatesApi(app, { pool, authenticate });
     installNeonPhotoApi(app, { pool, authenticate });
     installLateReportApi(app, { pool, authenticate });
     server = await new Promise(resolve => { const s=app.listen(0,'127.0.0.1',()=>resolve(s)); });
@@ -267,6 +269,25 @@ test('Neon migration and authenticated HTTP adapter enforce imported schema poli
       const employee=await (await request('/employees?select=employee_id','employee')).json();
       assert.deepEqual(employee,[{employee_id:'FIX_E1'}]);
       assert.equal((await pool.query('SELECT current_user AS role')).rows[0].role,'bootstrap_test');
+    });
+    await t.test('branches fill only missing dates for their own staff', async () => {
+      const url = base.replace('/api/data', '/api/branch/employee-dates');
+      const call = (identity, id = '', body) => fetch(url + id, {
+        method: body ? 'PATCH' : 'GET',
+        headers: {Authorization: 'Bearer ' + identity, 'Content-Type': 'application/json'},
+        ...(body ? {body: JSON.stringify(body)} : {}),
+      });
+      assert.equal((await call('employee')).status, 403);
+      const before = await (await call('branch')).json();
+      assert.deepEqual(before.employees.map(row => row.employee_id), ['FIX_E1']);
+      assert.equal((await call('branch','/FIX_E2',{birthday:'1990-01-01'})).status, 409);
+      assert.equal((await call('branch','/FIX_E1',{birthday:'1990-02-31'})).status, 400);
+      assert.equal((await call('branch','/FIX_E1',{salary:100})).status, 400);
+      const saved = await call('branch','/FIX_E1',{birthday:'1990-01-01',joining_date:'2020-01-01'});
+      assert.equal(saved.status, 200);
+      assert.equal((await call('branch','/FIX_E1',{birthday:'1991-01-01'})).status, 409);
+      const after = await (await call('branch')).json();
+      assert.deepEqual(after.employees, []);
     });
   } finally {
     if(server) await new Promise(resolve=>server.close(resolve));

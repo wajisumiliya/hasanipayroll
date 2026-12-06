@@ -15,7 +15,7 @@ import { dashboardPayrollQuery, payrollAttendanceQuery, expandAttendanceCounts }
 import { installAttendancePrintContextApi } from './attendance-print-context.js';
 import { installIncrementReportApi } from './increment-report.js';
 import { installLateReportApi } from './late-report.js';
-import { installEmployeeEditorApi } from './employee-editor.js';
+import { installBranchEmployeeDatesApi, installEmployeeEditorApi } from './employee-editor.js';
 import { installAttendanceStatusReportApi } from './attendance-status-report.js';
 import { employeeAnnualLeaveView, employeeLeaveView } from './employee-leave-balances.js';
 import { createApiCorsOptions } from "./api-cors.js";
@@ -1911,6 +1911,7 @@ installEmployeeAttendanceMonthApi(app, { authenticate, pool });
 installEmployeeAttendanceSummaryApi(app, { authenticate, pool });
 installAttendanceBatchPrintApi(app, { authenticate, pool });
 installEmployeeEditorApi(app, { authenticate, pool });
+installBranchEmployeeDatesApi(app, { authenticate, pool });
 
 // Neon attendance-sheet dependencies: read only within the authenticated scope.
 app.get("/api/attendance-sheet/dependencies", authenticate, async (req, res) => {
