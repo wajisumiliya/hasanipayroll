@@ -2663,6 +2663,7 @@ class AppService extends ChangeNotifier {
     required Map<String, dynamic> salaryDefaults,
     String employmentStatus = 'active',
     String? payrollBranchId,
+    Map<String, dynamic> employmentDates = const {},
   }) async {
     final cleanId = employee.employeeId.trim();
 
@@ -2687,7 +2688,8 @@ class AppService extends ChangeNotifier {
     try {
       final employeePayload = _employeeToSupabase(employeeWithBranch)
         ..['employment_status'] = employmentStatus
-        ..['payroll_branch_id'] = payrollBranchId;
+        ..['payroll_branch_id'] = payrollBranchId
+        ..addAll(employmentDates);
       await _database.from('employees').insert(employeePayload);
 
       try {

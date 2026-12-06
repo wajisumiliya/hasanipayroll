@@ -256,6 +256,11 @@ test('Neon migration and authenticated HTTP adapter enforce imported schema poli
       assert.deepEqual(await loaded.json(), [{salary_transfer_method: 'cash'}]);
     });
     await t.test('permitted RPC writes work and pooled sessions do not retain another identity',async()=>{
+      const dateRequired = await request('/rpc/set_employee_active_status','admin',{
+        method:'POST',body:JSON.stringify({p_employee_id:'FIX_E2',p_is_active:false}),
+      });
+      assert.ok(dateRequired.status >= 400);
+      await pool.query("UPDATE employees SET resignation_date=current_date WHERE employee_id='FIX_E2'");
       const changed=await request('/rpc/set_employee_active_status','admin',{method:'POST',body:JSON.stringify({p_employee_id:'FIX_E2',p_is_active:false})});
       assert.equal(changed.status,200);
       assert.equal((await pool.query("SELECT is_active FROM employees WHERE employee_id='FIX_E2'")).rows[0].is_active,false);

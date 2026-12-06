@@ -105,6 +105,45 @@ class _DashboardHeaderPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
+class _EmployeeStatusDates {
+  _EmployeeStatusDates();
+  _EmployeeStatusDates.fromRow(Map<String, dynamic> row)
+      : resignation = parse(row['resignation_date']),
+        start = parse(row['vacation_start_date']),
+        end = parse(row['vacation_end_date']);
+
+  DateTime? resignation;
+  DateTime? start;
+  DateTime? end;
+
+  static DateTime? parse(dynamic value) {
+    final date = DateTime.tryParse(value?.toString() ?? '');
+    return date == null ? null : DateTime.utc(date.year, date.month, date.day);
+  }
+
+  static String? dateValue(DateTime? date) =>
+      date == null ? null : DateFormat('yyyy-MM-dd').format(date);
+
+  String? errorFor(String status) {
+    if (status == 'resigned' && resignation == null) {
+      return 'Enter the resignation date.';
+    }
+    if (status == 'vacation') {
+      if (start == null || end == null) return 'Enter both vacation dates.';
+      if (start!.isAfter(end!)) return 'Vacation end date must be on or after the start date.';
+    }
+    return null;
+  }
+
+  Map<String, dynamic> fieldsFor(String status) => {
+    if (status == 'resigned') 'resignation_date': dateValue(resignation),
+    if (status == 'vacation') ...{
+      'vacation_start_date': dateValue(start),
+      'vacation_end_date': dateValue(end),
+    },
+  };
+}
+
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key, this.superAdmin = false});
 
@@ -389,6 +428,9 @@ class _AdminDashboardState extends State<AdminDashboard>
     )..repeat();
     service.addListener(_refresh);
     _attendanceBranchesFuture = SupabaseService.getBranches();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _showVacationReview(onOpen: true);
+    });
   }
 
   @override
@@ -1528,6 +1570,245 @@ class _AdminDashboardState extends State<AdminDashboard>
         ]));
   }
 
+  bool _vacationReviewOpen = false;
+
+  DateTime _malaysiaToday() {
+    final now = DateTime.now().toUtc().add(const Duration(hours: 8));
+    return DateTime.utc(now.year, now.month, now.day);
+  }
+
+  Future<DateTime?> _pickEmployeeStatusDate(
+    BuildContext context,
+    String label,
+    DateTime? current, {
+    DateTime? earliest,
+    DateTime? latest,
+  }) async {
+    final today = _malaysiaToday();
+    final first = earliest ?? DateTime.utc(1950);
+    final last = latest ?? DateTime.utc(today.year + 5, 12, 31);
+    final date = current ?? today;
+    return showDatePicker(
+      context: context,
+      helpText: label,
+      firstDate: first,
+      lastDate: last,
+      initialDate: date.isBefore(first) ? first : (date.isAfter(last) ? last : date),
+    );
+  }
+
+  Widget _employeeStatusDateFields(
+    BuildContext context,
+    String status,
+    _EmployeeStatusDates dates,
+    StateSetter update,
+    bool saving,
+  ) {
+    Widget field(String label, DateTime? value, ValueChanged<DateTime> assign) {
+      return OutlinedButton.icon(
+        onPressed: saving ? null : () async {
+          final selected = await _pickEmployeeStatusDate(context, label, value);
+          if (selected != null && context.mounted) update(() => assign(selected));
+        },
+        icon: const Icon(Icons.calendar_today_outlined),
+        label: Text(value == null
+            ? '$label (required)'
+            : '$label · ${DateFormat('dd MMM yyyy').format(value)}'),
+      );
+    }
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (status == 'resigned')
+          field('Resignation date', dates.resignation, (value) => dates.resignation = value),
+        if (status == 'vacation') ...[
+          field('Vacation start date', dates.start, (value) => dates.start = value),
+          field('Vacation end date', dates.end, (value) => dates.end = value),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _showVacationReview({bool onOpen = false}) async {
+    if (!mounted || _vacationReviewOpen || _attendanceOnly ||
+        service.currentUser?.isReviewer == true) return;
+    _vacationReviewOpen = true;
+    try {
+      final data = await SupabaseService.database.from('employees')
+          .select('employee_id,name,address,vacation_start_date,vacation_end_date,vacation_follow_up,vacation_arrival_date')
+          .eq('employment_status', 'vacation')
+          .order('vacation_end_date');
+      if (!mounted) return;
+      final today = _malaysiaToday();
+      final rows = _scopedEmployeeRows(
+        (data as List).map((row) => Map<String, dynamic>.from(row as Map)),
+      ).where((row) {
+        final end = _EmployeeStatusDates.parse(row['vacation_end_date']);
+        return end != null && end.difference(today).inDays <= 3 &&
+            row['vacation_arrival_date'] == null;
+      }).toList();
+      if (rows.isEmpty && onOpen) return;
+
+      await showDialog<void>(
+        context: context,
+        builder: (reviewContext) => StatefulBuilder(
+          builder: (context, refreshReview) => AlertDialog(
+            title: const Text('Vacation return reminders'),
+            scrollable: true,
+            content: SizedBox(
+              width: 540,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (rows.isEmpty) const Text('No vacation returns need attention.'),
+                  for (final row in rows)
+                    Builder(builder: (context) {
+                      final end = _EmployeeStatusDates.parse(row['vacation_end_date'])!;
+                      final days = end.difference(today).inDays;
+                      final overdue = days < -3;
+                      final status = overdue ? 'Urgent: ${-days} days overdue'
+                          : days < 0 ? 'Follow-up due'
+                          : days == 0 ? 'Vacation ends today'
+                          : 'Vacation ends in $days day(s)';
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          overdue ? Icons.warning_amber_rounded : Icons.event_outlined,
+                          color: overdue ? Theme.of(context).colorScheme.error : null,
+                        ),
+                        title: Text('${row['name']} · ${row['employee_id']}'),
+                        subtitle: Text('${DateFormat('dd MMM yyyy').format(end)} · $status'),
+                        trailing: days < 0 ? TextButton(
+                          onPressed: () async {
+                            final confirmed = await _recordVacationFollowUp(row);
+                            if (confirmed && reviewContext.mounted) {
+                              refreshReview(() => rows.remove(row));
+                            }
+                          },
+                          child: const Text('Follow up'),
+                        ) : null,
+                      );
+                    }),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(reviewContext),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) _message('Unable to load vacation return reminders.');
+    } finally {
+      _vacationReviewOpen = false;
+    }
+  }
+
+  Future<bool> _recordVacationFollowUp(Map<String, dynamic> row) async {
+    var note = row['vacation_follow_up']?.toString() ?? '';
+    DateTime? arrival;
+    var saving = false;
+    String? error;
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text('Vacation follow-up · ${row['name']}'),
+          scrollable: true,
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextFormField(
+                  initialValue: note,
+                  enabled: !saving,
+                  minLines: 2,
+                  maxLines: 4,
+                  maxLength: 1000,
+                  decoration: const InputDecoration(labelText: 'Follow-up note (required)'),
+                  onChanged: (value) => note = value,
+                ),
+                OutlinedButton.icon(
+                  onPressed: saving ? null : () async {
+                    final value = await _pickEmployeeStatusDate(
+                      dialogContext, 'Confirmed arrival date', arrival,
+                      earliest: _EmployeeStatusDates.parse(row['vacation_start_date']),
+                      latest: _malaysiaToday(),
+                    );
+                    if (value != null && dialogContext.mounted) {
+                      update(() => arrival = value);
+                    }
+                  },
+                  icon: const Icon(Icons.event_available_outlined),
+                  label: Text(arrival == null ? 'Select confirmed arrival date'
+                      : DateFormat('dd MMM yyyy').format(arrival!)),
+                ),
+                if (error != null) Text(error!, style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                )),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving ? null : () async {
+                if (note.trim().isEmpty) {
+                  update(() => error = 'Enter a follow-up note.');
+                  return;
+                }
+                update(() {
+                  saving = true;
+                  error = null;
+                });
+                try {
+                  await SupabaseService.database.from('employees').update({
+                    'vacation_follow_up': note.trim(),
+                    if (arrival != null) ...{
+                      'vacation_arrival_date': _EmployeeStatusDates.dateValue(arrival),
+                      'employment_status': 'active',
+                    },
+                  }).eq('employee_id', row['employee_id'])
+                      .eq('employment_status', 'vacation')
+                      .eq('vacation_end_date', row['vacation_end_date'])
+                      .select('employee_id').single();
+                  row['vacation_follow_up'] = note.trim();
+                  if (!dialogContext.mounted) return;
+                  Navigator.pop(dialogContext, arrival != null);
+                  if (mounted) {
+                    _refresh();
+                    _message(arrival == null
+                        ? 'Follow-up saved. Arrival confirmation is still pending.'
+                        : 'Arrival confirmed. Employee marked active.');
+                  }
+                } catch (_) {
+                  if (dialogContext.mounted) update(() {
+                    saving = false;
+                    error = 'Unable to save. Reopen the reminder and try again.';
+                  });
+                }
+              },
+              child: Text(arrival == null ? 'Save Follow-up' : 'Confirm Arrival'),
+            ),
+          ],
+        ),
+      ),
+    );
+    return result ?? false;
+  }
+
   Future<void> _changeEmployeeStatus(
     Map<String, dynamic> employee,
     bool isActive,
@@ -1535,6 +1816,11 @@ class _AdminDashboardState extends State<AdminDashboard>
     final employeeId = employee['employee_id'] ?? employee['id'];
     if (employeeId == null) {
       throw Exception('Employee ID was not found.');
+    }
+
+    if (!isActive) {
+      await _showSupabaseEmployeeEdit(employee, initialStatus: 'resigned');
+      return;
     }
 
     await service.updateEmployeeActiveStatus(
@@ -4814,6 +5100,11 @@ class _AdminDashboardState extends State<AdminDashboard>
                       icon: const Icon(Icons.person_add),
                       label: const Text('Add Employee'),
                     ),
+                    OutlinedButton.icon(
+                      onPressed: _showVacationReview,
+                      icon: const Icon(Icons.event_busy_outlined),
+                      label: const Text('Vacation Follow-up'),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 20),
@@ -5163,6 +5454,11 @@ class _AdminDashboardState extends State<AdminDashboard>
                   ]);
                   final addButton =
                       Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      tooltip: 'Vacation Follow-up',
+                      onPressed: _showVacationReview,
+                      icon: const Icon(Icons.event_busy_outlined),
+                    ),
                     IconButton(
                         tooltip: 'Refresh employees',
                         icon: const Icon(Icons.refresh, size: 19),
@@ -5933,6 +6229,7 @@ class _AdminDashboardState extends State<AdminDashboard>
     String payrollBranchId = '';
 
     DateTime joiningDate = DateTime.now();
+    final employmentDates = _EmployeeStatusDates();
     DateTime? birthday;
     String employmentStatus = 'active';
     bool managementStaff = false;
@@ -6309,6 +6606,10 @@ class _AdminDashboardState extends State<AdminDashboard>
                           }).toList(),
                         ),
                       ),
+                      _employeeStatusDateFields(
+                        dialogContext, employmentStatus, employmentDates,
+                        setDialogState, saving,
+                      ),
                       const Divider(height: 28),
                       sectionHeading(
                         Icons.groups_outlined,
@@ -6453,6 +6754,11 @@ class _AdminDashboardState extends State<AdminDashboard>
                             return;
                           }
 
+                          final dateError = employmentDates.errorFor(employmentStatus);
+                          if (dateError != null) {
+                            _message(dateError);
+                            return;
+                          }
                           setDialogState(() => saving = true);
                           final active = employmentStatus == 'active' ||
                               employmentStatus == 'vacation';
@@ -6482,6 +6788,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                             ),
                             branchId: branchId,
                             employmentStatus: employmentStatus,
+                            employmentDates: employmentDates.fieldsFor(employmentStatus),
                             payrollBranchId: payrollBranchId.isEmpty
                                 ? null
                                 : payrollBranchId,
@@ -6565,7 +6872,6 @@ class _AdminDashboardState extends State<AdminDashboard>
     DateTime joiningDate = employee.joiningDate ?? DateTime.now();
     DateTime? birthday = employee.birthday;
 
-    bool active = employee.isActive;
     bool managementStaff = employee.isManagementStaff;
     bool tempStaff = employee.isTempStaff;
     bool supportStaff = employee.isSupportStaff;
@@ -6712,15 +7018,13 @@ class _AdminDashboardState extends State<AdminDashboard>
                           }
                         },
                       ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Active'),
-                        value: active,
-                        onChanged: (value) {
-                          setDialogState(() {
-                            active = value;
-                          });
+                      TextButton.icon(
+                        onPressed: () {
+                          Navigator.pop(dialogContext);
+                          _showSupabaseEmployeeEdit({'employee_id': employee.employeeId});
                         },
+                        icon: const Icon(Icons.badge_outlined),
+                        label: const Text('Change Employment Status'),
                       ),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
@@ -6813,7 +7117,6 @@ class _AdminDashboardState extends State<AdminDashboard>
                       address: address.text.trim(),
                       joiningDate: joiningDate,
                       birthday: birthday,
-                      isActive: active,
                       isManagementStaff: managementStaff,
                       isTempStaff: tempStaff,
                       isSupportStaff: supportStaff,
@@ -7244,6 +7547,15 @@ class _AdminDashboardState extends State<AdminDashboard>
                         _showSupabaseEmployeeEdit(employee);
                       },
                     ),
+                    for (final field in const {
+                      'resignation_date': 'Resignation date',
+                      'vacation_start_date': 'Vacation start date',
+                      'vacation_end_date': 'Vacation end date',
+                      'vacation_follow_up': 'Vacation follow-up',
+                      'vacation_arrival_date': 'Confirmed arrival date',
+                    }.entries)
+                      if (employee[field.key] != null)
+                        _employeeDetail(field.value, employee[field.key]),
                     _employeeDetail(
                       'Employee ID',
                       employee['employee_id'],
@@ -7537,13 +7849,17 @@ class _AdminDashboardState extends State<AdminDashboard>
     ).whenComplete(reason.dispose);
   }
 
-  Future<void> _showSupabaseEmployeeEdit(Map<String, dynamic> employee) async {
+  Future<void> _showSupabaseEmployeeEdit(
+    Map<String, dynamic> employee, {
+    String? initialStatus,
+  }) async {
     final employeeId = employee['employee_id']?.toString().trim() ?? '';
     _ensureEmployeeSession();
     Map<String, dynamic> salaryDefault;
     final id = _dashboardBranchKey(employeeId);
     final cachedAt = _employeeSalaryCacheTime[id];
-    if (_employeeSalaryCache.containsKey(id) &&
+    if (employee.containsKey('name') &&
+        _employeeSalaryCache.containsKey(id) &&
         cachedAt != null &&
         DateTime.now().difference(cachedAt) < const Duration(seconds: 30)) {
       salaryDefault = Map<String, dynamic>.from(_employeeSalaryCache[id]!);
@@ -7675,11 +7991,12 @@ class _AdminDashboardState extends State<AdminDashboard>
         salaryDefault['socso_category']?.toString().toLowerCase() == 'type2'
             ? 'type2'
             : 'type1';
+    final employmentDates = _EmployeeStatusDates.fromRow(employee);
     DateTime? joiningDate =
         DateTime.tryParse(employee['joining_date']?.toString() ?? '');
     DateTime? birthday =
         DateTime.tryParse(employee['birthday']?.toString() ?? '');
-    var employmentStatus = _employmentStatus(employee);
+    var employmentStatus = initialStatus ?? _employmentStatus(employee);
     var managementStaff = employee['is_management_staff'] == true ||
         employee['is_management_staff']?.toString().toLowerCase() == 'true';
     var tempStaff = employee['is_temp_staff'] == true ||
@@ -8098,6 +8415,10 @@ class _AdminDashboardState extends State<AdminDashboard>
                       ),
                     ),
                   ),
+                  _employeeStatusDateFields(
+                    dialogContext, employmentStatus, employmentDates,
+                    setDialogState, saving,
+                  ),
                   const Divider(height: 28),
                   sectionHeading(
                     Icons.groups_outlined,
@@ -8248,6 +8569,17 @@ class _AdminDashboardState extends State<AdminDashboard>
                           }
                           salaryValues[field.key] = value;
                         }
+                        final dateError = employmentDates.errorFor(employmentStatus);
+                        if (dateError != null) {
+                          _message(dateError);
+                          return;
+                        }
+                        if (_employmentStatus(employee) == 'vacation' &&
+                            employmentStatus == 'active' &&
+                            (employmentDates.end?.isBefore(_malaysiaToday()) ?? false)) {
+                          _message('Use Vacation Follow-up to record the note and arrival date.');
+                          return;
+                        }
                         if (employmentStatus == 'resigned' &&
                             _employmentStatus(employee) != 'resigned') {
                           final confirmed = await showDialog<bool>(
@@ -8288,12 +8620,6 @@ class _AdminDashboardState extends State<AdminDashboard>
                         try {
                           final active = employmentStatus == 'active' ||
                               employmentStatus == 'vacation';
-                          if (active != _isActive(employee)) {
-                            await service.updateEmployeeActiveStatus(
-                              employeeId: employee['employee_id'],
-                              isActive: active,
-                            );
-                          }
                           final savedFirstName = firstName.text.trim();
                           final savedLastName = lastName.text.trim();
                           final selectedTransfer = SalaryTransfer.resolve(
@@ -8331,6 +8657,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                             'birthday':
                                 birthday?.toIso8601String().split('T').first,
                             'is_active': active,
+                            ...employmentDates.fieldsFor(employmentStatus),
                             'employment_status': employmentStatus,
                             'is_management_staff': managementStaff,
                             'is_temp_staff': tempStaff,
@@ -8342,6 +8669,12 @@ class _AdminDashboardState extends State<AdminDashboard>
                           };
                           await SupabaseService.updateEmployee(
                               employee['employee_id'], employeePayload);
+                          if (active != _isActive(employee)) {
+                            await service.updateEmployeeActiveStatus(
+                              employeeId: employee['employee_id'],
+                              isActive: active,
+                            );
+                          }
                           final salaryDefaultsPayload = <String, dynamic>{
                             'employee_id': employeeId,
                             'basic_salary': salaryValues['Basic Salary (RM)'],
@@ -23070,6 +23403,7 @@ class _AdminDashboardState extends State<AdminDashboard>
         List<String> headers,
         List<List<dynamic>> rows, {
         Set<int> moneyColumns = const <int>{},
+        String moneyFormat = '#,##0.00',
         bool includeHeader = true,
         double? rowHeight,
         double? columnWidth,
@@ -23157,7 +23491,7 @@ class _AdminDashboardState extends State<AdminDashboard>
             );
             moneyCell.cellStyle =
                 (moneyCell.cellStyle ?? xls.CellStyle()).copyWith(
-              numberFormat: xls.NumFormat.custom(formatCode: '#,##0.00'),
+              numberFormat: xls.NumFormat.custom(formatCode: moneyFormat),
             );
           }
         }
@@ -23520,6 +23854,7 @@ class _AdminDashboardState extends State<AdminDashboard>
             ],
             branchExport.value,
             moneyColumns: const {3},
+            moneyFormat: '0.00',
             includeHeader: false,
             rowHeight: 15,
             columnWidth: 19.57,
