@@ -318,16 +318,12 @@ class _AdminDashboardState extends State<AdminDashboard>
   bool _employeeDirectoryRefreshing = false;
   bool _employeeEditLoading = false;
   int _employeeEditRequest = 0;
-  final Map<String, Map<String, dynamic>> _employeeSalaryCache = {};
-  final Map<String, DateTime> _employeeSalaryCacheTime = {};
   void _ensureEmployeeSession() {
     if (_employeeSessionVersion != NeonApi.sessionVersion) {
       _employeeSessionVersion = NeonApi.sessionVersion;
       _employeeRowsSnapshot = null;
       _employeeRowsAt = null;
       _adminEmployeesFuture = null;
-      _employeeSalaryCache.clear();
-      _employeeSalaryCacheTime.clear();
       _employeeDirectoryRefreshing = false;
     }
   }
@@ -341,14 +337,6 @@ class _AdminDashboardState extends State<AdminDashboard>
     _ensureEmployeeSession();
     _employeeRowsSnapshot = _scopedEmployeeRows(rows);
     _employeeRowsAt = DateTime.now();
-    for (final row in _employeeRowsSnapshot!) {
-      if (!row.containsKey('_salary_defaults')) continue;
-      final id = _dashboardBranchKey(row['employee_id']);
-      _employeeSalaryCache[id] = row['_salary_defaults'] is Map
-          ? Map<String, dynamic>.from(row['_salary_defaults'] as Map)
-          : {};
-      _employeeSalaryCacheTime[id] = _employeeRowsAt!;
-    }
   }
 
   Future<List<Map<String, dynamic>>> _employeeDirectoryData() {
@@ -5541,8 +5529,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                         icon: const Icon(Icons.refresh, size: 19),
                         onPressed: () => setState(() {
                               _employeeRowsAt = null;
-                              _employeeSalaryCacheTime.clear();
-                              _adminEmployeesFuture = null;
+                                                      _adminEmployeesFuture = null;
                             })),
                     const SizedBox(width: 6),
                     FilledButton.icon(
@@ -7932,62 +7919,56 @@ class _AdminDashboardState extends State<AdminDashboard>
   }) async {
     final employeeId = employee['employee_id']?.toString().trim() ?? '';
     _ensureEmployeeSession();
-    Map<String, dynamic> salaryDefault;
     final id = _dashboardBranchKey(employeeId);
-    final cachedAt = _employeeSalaryCacheTime[id];
-    if (employee.containsKey('name') &&
-        _employeeSalaryCache.containsKey(id) &&
-        cachedAt != null &&
-        DateTime.now().difference(cachedAt) < const Duration(seconds: 30)) {
-      salaryDefault = Map<String, dynamic>.from(_employeeSalaryCache[id]!);
-    } else {
-      if (_employeeEditLoading) return;
-      _employeeEditLoading = true;
-      final request = ++_employeeEditRequest;
-      var cancelled = false;
-      BuildContext? loadingContext;
-      final session = NeonApi.sessionVersion;
-      unawaited(showDialog<void>(
-          context: context,
-          builder: (dialogContext) {
-            loadingContext = dialogContext;
-            return AlertDialog(
-                title: const Text('Edit Employee'),
-                content: const Row(children: [
-                  SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2)),
-                  SizedBox(width: 16),
-                  Expanded(child: Text('Loading current employee information…'))
-                ]),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(dialogContext),
-                      child: const Text('Cancel'))
-                ]);
-          }).then((_) {
-        cancelled = true;
-        if (request == _employeeEditRequest) _employeeEditLoading = false;
-      }));
-      try {
-        final data = await service.loadEmployeeEditData(employeeId);
-        if (cancelled || !mounted || session != NeonApi.sessionVersion) return;
-        employee.addAll(Map<String, dynamic>.from(data['employee'] as Map));
-        salaryDefault =
-            Map<String, dynamic>.from(data['salary_defaults'] as Map);
-        _employeeSalaryCache[id] = Map<String, dynamic>.from(salaryDefault);
-        _employeeSalaryCacheTime[id] = DateTime.now();
-        if (loadingContext?.mounted == true) Navigator.pop(loadingContext!);
-      } catch (error) {
-        if (!cancelled && loadingContext?.mounted == true)
-          Navigator.pop(loadingContext!);
-        if (mounted && !cancelled)
-          _message('Unable to load employee edit information: $error');
-        return;
-      } finally {
-        if (request == _employeeEditRequest) _employeeEditLoading = false;
-      }
+    final Map<String, dynamic> salaryDefault;
+    final Map<String, dynamic> leaveBalances;
+    if (_employeeEditLoading) return;
+    _employeeEditLoading = true;
+    final request = ++_employeeEditRequest;
+    var cancelled = false;
+    BuildContext? loadingContext;
+    final session = NeonApi.sessionVersion;
+    unawaited(showDialog<void>(
+        context: context,
+        builder: (dialogContext) {
+          loadingContext = dialogContext;
+          return AlertDialog(
+              title: const Text('Edit Employee'),
+              content: const Row(children: [
+                SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2)),
+                SizedBox(width: 16),
+                Expanded(child: Text('Loading current employee information…'))
+              ]),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('Cancel'))
+              ]);
+        }).then((_) {
+      cancelled = true;
+      if (request == _employeeEditRequest) _employeeEditLoading = false;
+    }));
+    try {
+      final data = await service.loadEmployeeEditData(employeeId);
+      if (cancelled || !mounted || session != NeonApi.sessionVersion) return;
+      employee.addAll(Map<String, dynamic>.from(data['employee'] as Map));
+      leaveBalances = Map<String, dynamic>.from(
+        data['leave_balances'] as Map? ?? const {},
+      );
+      salaryDefault =
+          Map<String, dynamic>.from(data['salary_defaults'] as Map);
+      if (loadingContext?.mounted == true) Navigator.pop(loadingContext!);
+    } catch (error) {
+      if (!cancelled && loadingContext?.mounted == true)
+        Navigator.pop(loadingContext!);
+      if (mounted && !cancelled)
+        _message('Unable to load employee edit information: $error');
+      return;
+    } finally {
+      if (request == _employeeEditRequest) _employeeEditLoading = false;
     }
     if (!mounted) return;
 
@@ -8041,12 +8022,26 @@ class _AdminDashboardState extends State<AdminDashboard>
       'medical_leave_balance': TextEditingController(
           text: employee['medical_leave_balance']?.toString() ?? ''),
     };
+    final today = _malaysiaToday();
+    final lastClosedMonth = DateFormat('yyyy-MM').format(
+      DateTime.utc(today.year, today.month, 0),
+    );
+    String balanceMonth(String key) =>
+        employee[key]?.toString().split('T').first.substring(0, 7) ??
+        lastClosedMonth;
+    final alBalanceMonth = TextEditingController(
+      text: balanceMonth('annual_leave_balance_month'),
+    );
     final mcOpeningMonth = TextEditingController(
-        text: employee['medical_leave_opening_month'] == null
-            ? DateFormat('yyyy-MM').format(selectedDashboardMonth)
-            : employee['medical_leave_opening_month']
-                .toString()
-                .substring(0, 7));
+      text: balanceMonth('medical_leave_opening_month'),
+    );
+    String remaining(String key) {
+      final amount = num.tryParse('${leaveBalances[key] ?? ''}');
+      return amount == null ? '—' : '${NumberFormat('0.##').format(amount)} days';
+    }
+    final throughMonth = DateTime.tryParse(
+      '${leaveBalances['through_month'] ?? lastClosedMonth}-01',
+    );
     final incrementDetails = TextEditingController(
       text: salaryDefault['inc_details']?.toString() ?? '',
     );
@@ -8199,7 +8194,19 @@ class _AdminDashboardState extends State<AdminDashboard>
                   sectionHeading(
                       Icons.event_available_outlined,
                       'Leave Balances',
-                      'Balances in days. AL is visible to the employee; MC is admin-only.'),
+                      'Completed attendance months deduct AL and MC. Remaining AL is visible to employees.'),
+                  if (throughMonth != null) ...[
+                    Text(
+                      'Remaining through ${DateFormat('MMMM yyyy').format(throughMonth)}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'AL ${remaining('annual_remaining')}  ·  '
+                      'MC ${remaining('medical_remaining')}',
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   _responsiveFormGrid(children: [
                     for (final entry in leaveFields.entries)
                       TextField(
@@ -8209,21 +8216,28 @@ class _AdminDashboardState extends State<AdminDashboard>
                               decimal: true),
                           decoration: InputDecoration(
                               labelText: entry.key == 'annual_leave_balance'
-                                  ? 'AL balance (days)'
-                                  : 'MC opening balance (days)',
+                                  ? 'AL month-end balance (days)'
+                                  : 'MC month-end balance (days)',
                               helperText:
                                   'Leave blank if not uploaded; decimals such as 0.5 are supported.',
                               border: const OutlineInputBorder())),
                   ]),
                   const SizedBox(height: 12),
-                  TextField(
-                      controller: mcOpeningMonth,
-                      enabled: !saving,
-                      decoration: const InputDecoration(
-                          labelText: 'MC opening month (YYYY-MM)',
-                          helperText:
-                              'MC is calculated from this opening month; previous monthly openings are retained.',
-                          border: OutlineInputBorder())),
+                  _responsiveFormGrid(children: [
+                    for (final entry in {
+                      'AL balance as of month-end (YYYY-MM)': alBalanceMonth,
+                      'MC balance as of month-end (YYYY-MM)': mcOpeningMonth,
+                    }.entries)
+                      TextField(
+                        controller: entry.value,
+                        enabled: !saving,
+                        decoration: InputDecoration(
+                          labelText: entry.key,
+                          helperText: 'Attendance deductions start the following month.',
+                          border: const OutlineInputBorder(),
+                        ),
+                      ),
+                  ]),
                   const Divider(height: 28),
                   sectionHeading(
                     Icons.payments_outlined,
@@ -8615,19 +8629,19 @@ class _AdminDashboardState extends State<AdminDashboard>
                           }
                           leaveValues[entry.key] = value;
                         }
-                        final openingText = mcOpeningMonth.text.trim();
-                        final mcMonth = RegExp(r'^\d{4}-(0[1-9]|1[0-2])$')
-                                .hasMatch(openingText)
-                            ? DateTime.tryParse('$openingText-01')
-                            : null;
-                        if (leaveValues['medical_leave_balance'] != null &&
-                            (mcMonth == null ||
-                                mcMonth.year < 2000 ||
-                                mcMonth.year > 2100)) {
-                          ScaffoldMessenger.of(dialogContext).showSnackBar(
-                              const SnackBar(
-                                  content: Text(
-                                      'Set the MC opening month as YYYY-MM, for example 2026-10.')));
+                        final alMonthText = alBalanceMonth.text.trim();
+                        final mcMonthText = mcOpeningMonth.text.trim();
+                        bool validMonth(String value) =>
+                            RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(value) &&
+                            (int.tryParse(value.substring(0, 4)) ?? 0) >= 2000 &&
+                            value.compareTo(lastClosedMonth) <= 0;
+                        if ((leaveValues['annual_leave_balance'] != null &&
+                                !validMonth(alMonthText)) ||
+                            (leaveValues['medical_leave_balance'] != null &&
+                                !validMonth(mcMonthText))) {
+                          _message(
+                            'Set each entered balance to a completed month in YYYY-MM format.',
+                          );
                           return;
                         }
                         final salaryValues = <String, double>{};
@@ -8705,10 +8719,14 @@ class _AdminDashboardState extends State<AdminDashboard>
                           );
                           final employeePayload = <String, dynamic>{
                             ...leaveValues,
+                            'annual_leave_balance_month':
+                                leaveValues['annual_leave_balance'] == null
+                                    ? null
+                                    : '$alMonthText-01',
                             'medical_leave_opening_month':
                                 leaveValues['medical_leave_balance'] == null
                                     ? null
-                                    : '$openingText-01',
+                                    : '$mcMonthText-01',
                             'name': isForeignEmployee
                                 ? '$savedFirstName $savedLastName'.trim()
                                 : fields['Name']!.text.trim(),
@@ -8797,10 +8815,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                           employee.addAll(employeePayload);
                           employee['_salary_defaults'] =
                               Map<String, dynamic>.from(salaryDefaultsPayload);
-                          _employeeSalaryCache[id] =
-                              Map<String, dynamic>.from(salaryDefaultsPayload);
-                          _employeeSalaryCacheTime[id] = DateTime.now();
-                          for (final row in _employeeRowsSnapshot ??
+                                            for (final row in _employeeRowsSnapshot ??
                               <Map<String, dynamic>>[]) {
                             if (_dashboardBranchKey(row['employee_id']) == id)
                               row.addAll(employee);
@@ -8843,6 +8858,7 @@ class _AdminDashboardState extends State<AdminDashboard>
       for (final controller in leaveFields.values) {
         controller.dispose();
       }
+      alBalanceMonth.dispose();
       mcOpeningMonth.dispose();
       incrementDetails.dispose();
       firstName.dispose();
@@ -13542,8 +13558,6 @@ class _AdminDashboardState extends State<AdminDashboard>
   }
 
   void _invalidatePayrollReportCaches() {
-    _employeeSalaryCache.clear();
-    _employeeSalaryCacheTime.clear();
     _employeeRowsAt = null;
     _adminEmployeesFuture = null;
     _dashboardReportCache.clear();

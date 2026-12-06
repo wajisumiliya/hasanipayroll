@@ -17,7 +17,7 @@ import { installIncrementReportApi } from './increment-report.js';
 import { installLateReportApi } from './late-report.js';
 import { installEmployeeEditorApi } from './employee-editor.js';
 import { installAttendanceStatusReportApi } from './attendance-status-report.js';
-import { employeeLeaveView } from './employee-leave-balances.js';
+import { employeeAnnualLeaveView, employeeLeaveView } from './employee-leave-balances.js';
 import { createApiCorsOptions } from "./api-cors.js";
 import { isDailyReportPin } from "./daily-report-pin.js";
 import { findAccountByLogin, provisionEmployeeAccount, saveAccountPassword } from "./employee-accounts.js";
@@ -870,6 +870,7 @@ async function publicAppUser(
         [normalizeEmployeeId(user.employeeId)],
       );
       employee = employeeLeaveView(result.rows[0]?.data ?? null, role);
+      if (role === 'employee') employee = await employeeAnnualLeaveView(pool, employee);
     } catch (error) {
       console.warn("PUBLIC USER EMPLOYEE LOOKUP FAILED:", error.message);
     }
@@ -2588,7 +2589,10 @@ app.get(
           : `SELECT to_jsonb(e) AS data FROM public.employees AS e ${where} ORDER BY e.employee_id ASC`,
         params,
       );
-      const employees = result.rows.map((row) => employeeLeaveView(row.data, role));
+      const visible = result.rows.map((row) => employeeLeaveView(row.data, role));
+      const employees = role === 'EMPLOYEE'
+        ? await Promise.all(visible.map(employee => employeeAnnualLeaveView(pool, employee)))
+        : visible;
       return res.json({ ok: true, count: employees.length, employees });
     } catch (error) {
       console.error("EMPLOYEE LIST ERROR:", error.message);
@@ -2618,7 +2622,9 @@ app.get(
       if (role === "BRANCH" && String(employee.branch_id ?? employee.payroll_branch_id ?? "") !== String(req.user.branchId ?? req.user.branch_id ?? "")) {
         return res.status(403).json({ ok: false, message: "Not authorized." });
       }
-      return res.json({ ok: true, employee: employeeLeaveView(employee, role) });
+      return res.json({ ok: true, employee: role === 'EMPLOYEE'
+        ? await employeeAnnualLeaveView(pool, employeeLeaveView(employee, role))
+        : employeeLeaveView(employee, role) });
     } catch (error) {
       console.error("EMPLOYEE LOOKUP ERROR:", error.message);
       return genericError(res, 503);

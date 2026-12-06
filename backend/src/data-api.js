@@ -215,7 +215,10 @@ export function installDataApi(app, { pool, authenticate, wakePayslipRelease = (
     if (table === 'employees' && String(req.user?.role ?? '').toUpperCase() !== 'ADMIN') {
       columns.delete('medical_leave_balance');
       columns.delete('medical_leave_opening_month');
-      if (!['GET', 'HEAD'].includes(req.method)) columns.delete('annual_leave_balance');
+      if (!['GET', 'HEAD'].includes(req.method)) {
+        columns.delete('annual_leave_balance');
+        columns.delete('annual_leave_balance_month');
+      }
     }
     if (table === 'attendance' && !['GET','HEAD'].includes(req.method)) {
       // These evidence fields are populated by the database trigger, not clients.

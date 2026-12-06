@@ -69,9 +69,9 @@ export function installAttendanceStatusReportApi(app,{authenticate,pool,renderEx
             COUNT(DISTINCT a.attendance_date) FILTER (WHERE a.attendance_date >= $1::date) AS current_taken
           FROM public.employees e
           LEFT JOIN LATERAL (SELECT opening_month,balance FROM app_private.employee_mc_openings
-            WHERE employee_id=e.employee_id AND opening_month <= $1::date ORDER BY opening_month DESC LIMIT 1) o ON true
+            WHERE employee_id=e.employee_id AND opening_month < $1::date ORDER BY opening_month DESC LIMIT 1) o ON true
           LEFT JOIN public.attendance a ON a.employee_id=e.employee_id
-            AND a.attendance_date >= COALESCE(o.opening_month,$1::date)
+            AND a.attendance_date >= COALESCE(o.opening_month + INTERVAL '1 month',$1::date)
             AND a.attendance_date < ($1::date + INTERVAL '1 month')
             AND UPPER(TRIM(COALESCE(a.status,''))) IN ('MC','MEDICAL LEAVE')
           WHERE e.employee_id=ANY($2::text[]) GROUP BY e.employee_id,o.opening_month,o.balance`,
