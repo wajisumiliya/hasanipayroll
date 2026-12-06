@@ -2858,45 +2858,43 @@ class _AdminDashboardState extends State<AdminDashboard>
           return branchId == selectedDashboardBranchId;
         }).toList();
 
-        final selectedActiveEmployees = employees.where((employee) {
-          if (!_isActive(employee)) return false;
-          if (selectedDashboardBranchId == null) return true;
-          return _dashboardBranchKey(_payrollBranchIdFromEmployee(employee)) ==
-              selectedDashboardBranchId;
-        }).toList();
-        bool isManagement(Map<String, dynamic> employee) {
-          final value = employee['is_management_staff'];
-          return value == true || value?.toString().toLowerCase() == 'true';
+        final branchEmployees = employees.where((employee) =>
+            selectedDashboardBranchId == null ||
+            _dashboardBranchKey(_payrollBranchIdFromEmployee(employee)) ==
+                selectedDashboardBranchId).toList();
+        final selectedActiveEmployees = branchEmployees.where(_isActive).toList();
+        final workforce = <String, List<Map<String, dynamic>>>{
+          for (final category in const [
+            'Resigned', 'Vacation', 'Local', 'Management', 'Support',
+            'Temp', 'Intern', 'Foreigner', 'Total',
+          ])
+            category: [],
+        };
+
+        for (final employee in branchEmployees) {
+          final status = _employmentStatus(employee);
+          if (status == 'resigned' || status == 'vacation') {
+            final statusLabel = status == 'resigned' ? 'Resigned' : 'Vacation';
+            workforce[statusLabel]!.add(employee);
+          }
+          if (!_isActive(employee)) continue;
+          final id = (employee['employee_id'] ?? employee['id'] ?? '')
+              .toString().toUpperCase();
+          final foreign = (employee['address'] ?? '').toString().toUpperCase().contains('FRN');
+          var category = foreign ? 'Foreigner' : 'Local';
+          if (_attendanceBool(employee['is_management_staff'])) {
+            category = 'Management';
+          } else if (_attendanceBool(employee['is_support_staff'])) {
+            category = 'Support';
+          } else if (_attendanceBool(employee['is_temp_staff']) ||
+              id.contains('TEMP')) {
+            category = 'Temp';
+          } else if (_attendanceBool(employee['is_other_staff'])) {
+            category = 'Intern';
+          }
+          workforce[category]!.add(employee);
+          workforce['Total']!.add(employee);
         }
-
-        bool isTempId(Map<String, dynamic> employee) {
-          final employeeId = employee['employee_id'] ?? employee['id'] ?? '';
-          return employeeId.toString().toUpperCase().contains('TEMP');
-        }
-
-        bool isForeign(Map<String, dynamic> employee) =>
-            (employee['address'] ?? '')
-                .toString()
-                .toUpperCase()
-                .contains('FRN');
-
-        final activeManagementEmployees =
-            selectedActiveEmployees.where(isManagement).toList();
-        final activeTempEmployees = selectedActiveEmployees
-            .where((employee) => !isManagement(employee) && isTempId(employee))
-            .toList();
-        final activeForeignEmployees = selectedActiveEmployees
-            .where((employee) =>
-                !isManagement(employee) &&
-                !isTempId(employee) &&
-                isForeign(employee))
-            .toList();
-        final activeLocalEmployees = selectedActiveEmployees
-            .where((employee) =>
-                !isManagement(employee) &&
-                !isTempId(employee) &&
-                !isForeign(employee))
-            .toList();
 
         final upcomingBirthdays = _upcomingEmployeeEvents(
           selectedActiveEmployees,
@@ -3066,12 +3064,7 @@ class _AdminDashboardState extends State<AdminDashboard>
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             _dashboardFlagsAndClock(),
             const SizedBox(height: 8),
-            _dashboardWorkforceFlashCards(
-                local: activeLocalEmployees,
-                temp: activeTempEmployees,
-                management: activeManagementEmployees,
-                foreign: activeForeignEmployees,
-                total: selectedActiveEmployees),
+            _dashboardWorkforceFlashCards(workforce),
           ]),
           analytics: AdminAnalytics(
             month: selectedDashboardMonth,
@@ -3107,11 +3100,6 @@ class _AdminDashboardState extends State<AdminDashboard>
             pcb: pcb,
             employerContributions: employerContributions,
             payrollRecords: periodPayroll.length,
-            activeLocalEmployees: activeLocalEmployees,
-            activeTempEmployees: activeTempEmployees,
-            activeManagementEmployees: activeManagementEmployees,
-            activeForeignEmployees: activeForeignEmployees,
-            selectedActiveEmployees: selectedActiveEmployees,
             availableYears: payroll
                 .map((row) =>
                     DateTime.tryParse((row['period'] ?? '').toString()))
@@ -3213,11 +3201,6 @@ class _AdminDashboardState extends State<AdminDashboard>
     required double pcb,
     required double employerContributions,
     required int payrollRecords,
-    required List<Map<String, dynamic>> activeLocalEmployees,
-    required List<Map<String, dynamic>> activeTempEmployees,
-    required List<Map<String, dynamic>> activeManagementEmployees,
-    required List<Map<String, dynamic>> activeForeignEmployees,
-    required List<Map<String, dynamic>> selectedActiveEmployees,
     required List<int> availableYears,
     required Map<String, String> branchOptions,
     required bool compact,
@@ -3580,13 +3563,9 @@ class _AdminDashboardState extends State<AdminDashboard>
     );
   }
 
-  Widget _dashboardWorkforceFlashCards({
-    required List<Map<String, dynamic>> local,
-    required List<Map<String, dynamic>> temp,
-    required List<Map<String, dynamic>> management,
-    required List<Map<String, dynamic>> foreign,
-    required List<Map<String, dynamic>> total,
-  }) {
+  Widget _dashboardWorkforceFlashCards(
+    Map<String, List<Map<String, dynamic>>> workforce,
+  ) {
     Widget card(
       String label,
       List<Map<String, dynamic>> employees,
@@ -3678,17 +3657,60 @@ class _AdminDashboardState extends State<AdminDashboard>
       );
     }
 
-    return Wrap(
+    final statusCards = Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
-        card('Locals', local, Icons.person_outline, const Color(0xFF1B2234)),
-        card('TEMP', temp, Icons.badge_outlined, const Color(0xFFF59E0B)),
-        card('Management', management, Icons.business_center_outlined,
-            const Color(0xFF8B7740)),
-        card('Foreigners', foreign, Icons.public, const Color(0xFFD6B24F)),
-        card('Total', total, Icons.groups_2_outlined, const Color(0xFF169B71)),
+        card('Resigned', workforce['Resigned']!, Icons.person_off_outlined,
+            const Color(0xFFB23A42)),
+        card('Vacation', workforce['Vacation']!, Icons.beach_access_outlined,
+            const Color(0xFF9A5800)),
       ],
+    );
+    final staffCards = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        card('Local', workforce['Local']!, Icons.person_outline,
+            const Color(0xFF1B2234)),
+        card('Management', workforce['Management']!, Icons.business_center_outlined,
+            const Color(0xFF8B7740)),
+        card('Support', workforce['Support']!, Icons.support_agent_outlined,
+            const Color(0xFF226E79)),
+        card('Temp', workforce['Temp']!, Icons.badge_outlined,
+            const Color(0xFFAA6500)),
+        card('Intern', workforce['Intern']!, Icons.school_outlined,
+            const Color(0xFF7044AC)),
+        card('Foreigner', workforce['Foreigner']!, Icons.public,
+            const Color(0xFF8A6719)),
+        card('Total', workforce['Total']!, Icons.groups_2_outlined,
+            const Color(0xFF137C5B)),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 600) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(alignment: Alignment.centerLeft, child: statusCards),
+              const SizedBox(height: 8),
+              Align(alignment: Alignment.centerRight, child: staffCards),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            statusCards,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Align(alignment: Alignment.centerRight, child: staffCards),
+            ),
+          ],
+        );
+      },
     );
   }
 
