@@ -85,7 +85,7 @@ test('payroll test pushes always target HED2073 and require an administrator', a
   }
   assert.equal((await run('branch', 'payslip')).code, 403);
   assert.equal((await run('admin', 'information')).code, 400);
-  for (const type of ['payslip', 'increment']) {
+  for (const type of ['payslip', 'increment', 'vacation']) {
     const response = await run('admin', type);
     assert.equal(response.body.employee_id, 'HED2073');
     assert.deepEqual(calls.at(-1), {
@@ -97,5 +97,5 @@ test('payroll test pushes always target HED2073 and require an administrator', a
       employeeIds: ['HED2073'],
     });
   }
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
 });

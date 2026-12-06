@@ -1651,6 +1651,7 @@ class _AdminDashboardState extends State<AdminDashboard>
       }).toList();
       if (rows.isEmpty && onOpen) return;
 
+      var sendingTest = false;
       await showDialog<void>(
         context: context,
         builder: (reviewContext) => StatefulBuilder(
@@ -1695,6 +1696,20 @@ class _AdminDashboardState extends State<AdminDashboard>
               ),
             ),
             actions: [
+              OutlinedButton.icon(
+                onPressed: sendingTest ? null : () async {
+                  refreshReview(() => sendingTest = true);
+                  try {
+                    await _testVacationNotification(reviewContext);
+                  } finally {
+                    if (reviewContext.mounted) {
+                      refreshReview(() => sendingTest = false);
+                    }
+                  }
+                },
+                icon: const Icon(Icons.notifications_active_outlined),
+                label: Text(sendingTest ? 'Testing…' : 'Test to HED2073'),
+              ),
               TextButton(
                 onPressed: () => Navigator.pop(reviewContext),
                 child: const Text('Close'),
@@ -1707,6 +1722,68 @@ class _AdminDashboardState extends State<AdminDashboard>
       if (mounted) _message('Unable to load vacation return reminders.');
     } finally {
       _vacationReviewOpen = false;
+    }
+  }
+
+  Future<void> _testVacationNotification(BuildContext context) async {
+    const samples = {
+      'Vacation dates recorded':
+          'Your vacation is recorded from 10 to 20 December. Your expected return date is 21 December.',
+      'Vacation starts tomorrow':
+          'Your vacation starts on 10 December. Please complete your handover with your branch.',
+      'Return reminder':
+          'Your vacation ends on 20 December. Please contact your branch if your return date has changed.',
+      'Welcome back':
+          'You are expected back today. Please check in with your branch so your return can be confirmed.',
+      'Vacation return needs follow-up':
+          'A sample vacation return is overdue. Open Vacation Follow-up to record an update and confirm arrival.',
+    };
+    final title = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Test vacation notification'),
+        scrollable: true,
+        content: SizedBox(
+          width: 480,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Choose a sample push to send only to HED2073.'),
+              for (final sample in samples.entries)
+                ListTile(
+                  title: Text(sample.key),
+                  subtitle: Text(sample.value),
+                  trailing: const Icon(Icons.send_outlined),
+                  onTap: () => Navigator.pop(dialogContext, sample.key),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (title == null || !context.mounted) return;
+    try {
+      final result = await NeonApi.jsonRequest(
+        '/api/notifications/payslip-test',
+        body: {'title': title, 'body': samples[title]!, 'type': 'vacation'},
+      );
+      if (!mounted) return;
+      final sent = (result['sent'] as num?)?.toInt() ?? 0;
+      final status = result['pushStatus'];
+      final errors = (result['pushErrors'] as List? ?? const []).join(', ');
+      _message(sent > 0
+          ? 'Firebase accepted the HED2073 test for $sent device(s).'
+          : status == 'no_devices'
+              ? 'HED2073 has no registered notification device.'
+              : 'Vacation test push failed (${errors.isEmpty ? status : errors}).');
+    } catch (_) {
+      if (mounted) _message('Unable to send the vacation test to HED2073.');
     }
   }
 

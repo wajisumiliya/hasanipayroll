@@ -101,7 +101,7 @@ export function installNotificationApi(app,{pool,authenticate,env=process.env,se
       const title = typeof input.title === 'string' ? input.title.trim() : '';
       const body = typeof input.body === 'string' ? input.body.trim() : '';
       if (!title || title.length > 80 || !body || body.length > 240 ||
-          !['payslip', 'increment'].includes(input.type)) {
+          !['payslip', 'increment', 'vacation'].includes(input.type)) {
         throw new DataApiError('Invalid test notification', 400);
       }
       const recipient = 'HED2073';
