@@ -1619,6 +1619,78 @@ class _AdminDashboardState extends State<AdminDashboard>
     );
   }
 
+  Future<void> _showMissingEmployeeDates() async {
+    final employees = _loadScopedEmployees();
+    final selected = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Missing Employee Dates'),
+        content: SizedBox(
+          width: 540,
+          height: 420,
+          child: FutureBuilder<List<Map<String, dynamic>>>(
+            future: employees,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Center(child: Text('Unable to load employees.'));
+              }
+              if (!snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              bool missing(Map<String, dynamic> row, String field) =>
+                  _EmployeeStatusDates.parse(row[field]) == null;
+
+              final rows = snapshot.data!.where((row) =>
+                  missing(row, 'joining_date') || missing(row, 'birthday'))
+                  .toList()
+                ..sort((a, b) => '${a['employee_id']}'
+                    .compareTo('${b['employee_id']}'));
+              final joining = rows.where((row) => missing(row, 'joining_date')).length;
+              final birthdays = rows.where((row) => missing(row, 'birthday')).length;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${rows.length} employees · $joining missing joining dates · '
+                      '$birthdays missing birthdays'),
+                  const Divider(),
+                  Expanded(
+                    child: rows.isEmpty
+                        ? const Center(child: Text('All employee dates are recorded.'))
+                        : ListView.builder(
+                            itemCount: rows.length,
+                            itemBuilder: (context, index) {
+                              final row = rows[index];
+                              final fields = [
+                                if (missing(row, 'joining_date')) 'Joining date',
+                                if (missing(row, 'birthday')) 'Birthday',
+                              ].join(' and ');
+                              return ListTile(
+                                title: Text('${row['employee_id']} · ${row['name']}'),
+                                subtitle: Text('Missing: $fields'),
+                                trailing: const Icon(Icons.edit_outlined),
+                                onTap: () => Navigator.pop(dialogContext, row),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+    if (selected != null && mounted) {
+      await _showSupabaseEmployeeEdit(selected);
+    }
+  }
+
   Future<void> _showVacationReview({bool onOpen = false}) async {
     if (!mounted || _vacationReviewOpen || _attendanceOnly ||
         service.currentUser?.isReviewer == true) return;
@@ -5165,6 +5237,11 @@ class _AdminDashboardState extends State<AdminDashboard>
                       icon: const Icon(Icons.person_add),
                       label: const Text('Add Employee'),
                     ),
+                    IconButton(
+                      onPressed: _showMissingEmployeeDates,
+                      tooltip: 'Missing employee dates',
+                      icon: const Icon(Icons.event_note_outlined),
+                    ),
                     OutlinedButton.icon(
                       onPressed: _showVacationReview,
                       icon: const Icon(Icons.event_busy_outlined),
@@ -5519,6 +5596,11 @@ class _AdminDashboardState extends State<AdminDashboard>
                   ]);
                   final addButton =
                       Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      tooltip: 'Missing employee dates',
+                      onPressed: _showMissingEmployeeDates,
+                      icon: const Icon(Icons.event_note_outlined),
+                    ),
                     IconButton(
                       tooltip: 'Vacation Follow-up',
                       onPressed: _showVacationReview,
