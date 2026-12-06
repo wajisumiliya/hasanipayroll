@@ -2863,6 +2863,9 @@ class _AdminDashboardState extends State<AdminDashboard>
             _dashboardBranchKey(_payrollBranchIdFromEmployee(employee)) ==
                 selectedDashboardBranchId).toList();
         final selectedActiveEmployees = branchEmployees.where(_isActive).toList();
+        bool isForeign(Map<String, dynamic> employee) =>
+            (employee['address'] ?? '').toString().toUpperCase().contains('FRN');
+
         final workforce = <String, List<Map<String, dynamic>>>{
           for (final category in const [
             'Resigned', 'Vacation', 'Local', 'Management', 'Support',
@@ -2880,8 +2883,7 @@ class _AdminDashboardState extends State<AdminDashboard>
           if (!_isActive(employee)) continue;
           final id = (employee['employee_id'] ?? employee['id'] ?? '')
               .toString().toUpperCase();
-          final foreign = (employee['address'] ?? '').toString().toUpperCase().contains('FRN');
-          var category = foreign ? 'Foreigner' : 'Local';
+          var category = isForeign(employee) ? 'Foreigner' : 'Local';
           if (_attendanceBool(employee['is_management_staff'])) {
             category = 'Management';
           } else if (_attendanceBool(employee['is_support_staff'])) {
