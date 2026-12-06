@@ -64,17 +64,27 @@ export function installAttendanceStatusReportApi(app,{authenticate,pool,renderEx
       if(branchId&&!Object.hasOwn(branches,key(branchId)))return res.status(404).json({ok:false,message:'Branch not found.'});
       let reports=buildStatusReport(data.rows,{status,branchId,staffScope:scope,employeeIds});
       if(status==='MC'&&reports.length) {
-        const balances=await pool.query(`SELECT e.employee_id, o.opening_month, o.balance,
+        const balances=await pool.query(`SELECT e.employee_id,
+            COALESCE(o.opening_month, CASE WHEN entitlement.medical_days IS NOT NULL
+              THEN DATE '2027-01-01' END) AS opening_month,
+            COALESCE(o.balance, entitlement.medical_days) AS balance,
             COUNT(DISTINCT a.attendance_date) FILTER (WHERE a.attendance_date < $1::date) AS prior_taken,
             COUNT(DISTINCT a.attendance_date) FILTER (WHERE a.attendance_date >= $1::date) AS current_taken
           FROM public.employees e
+          LEFT JOIN LATERAL app_private.local_leave_entitlement_2027(
+            e.joining_date, e.address, $1::date
+          ) entitlement ON true
           LEFT JOIN LATERAL (SELECT opening_month,balance FROM app_private.employee_mc_openings
-            WHERE employee_id=e.employee_id AND opening_month < $1::date ORDER BY opening_month DESC LIMIT 1) o ON true
+            WHERE employee_id=e.employee_id AND opening_month < $1::date
+              AND (entitlement.medical_days IS NULL OR opening_month >= DATE '2027-01-01')
+            ORDER BY opening_month DESC LIMIT 1) o ON true
           LEFT JOIN public.attendance a ON a.employee_id=e.employee_id
-            AND a.attendance_date >= COALESCE(o.opening_month + INTERVAL '1 month',$1::date)
+            AND a.attendance_date >= COALESCE(o.opening_month + INTERVAL '1 month',
+              CASE WHEN entitlement.medical_days IS NOT NULL THEN DATE '2027-01-01' END,
+              $1::date)
             AND a.attendance_date < ($1::date + INTERVAL '1 month')
             AND UPPER(TRIM(COALESCE(a.status,''))) IN ('MC','MEDICAL LEAVE')
-          WHERE e.employee_id=ANY($2::text[]) GROUP BY e.employee_id,o.opening_month,o.balance`,
+          WHERE e.employee_id=ANY($2::text[]) GROUP BY e.employee_id,o.opening_month,o.balance,entitlement.medical_days`,
           [start,[...new Set(reports.map(r=>r.employee_id))]]);
         reports=applyMcBalances(reports,balances.rows).map(r=>({...r,branch_names:r.branch_ids.map(id=>branches[key(id)]??id).join(' / ')}));
       }

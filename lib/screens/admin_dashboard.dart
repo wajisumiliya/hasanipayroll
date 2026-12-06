@@ -8197,7 +8197,10 @@ class _AdminDashboardState extends State<AdminDashboard>
                       'Completed attendance months deduct AL and MC. Remaining AL is visible to employees.'),
                   if (throughMonth != null) ...[
                     Text(
-                      'Remaining through ${DateFormat('MMMM yyyy').format(throughMonth)}',
+                      leaveBalances['entitlement_year'] == 2027 &&
+                              throughMonth.year == 2026
+                          ? '2027 leave entitlement'
+                          : 'Remaining through ${DateFormat('MMMM yyyy').format(throughMonth)}',
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 4),

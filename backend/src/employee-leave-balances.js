@@ -5,7 +5,7 @@ export function employeeLeaveView(employee, role) {
 }
 
 export async function employeeAnnualLeaveView(pool, employee) {
-  if (!employee || employee.annual_leave_balance == null) return employee;
+  if (!employee) return employee;
   const result = await pool.query(
     "SELECT app_private.closed_month_leave_balances($1)->'annual_remaining' AS remaining",
     [employee.employee_id],
