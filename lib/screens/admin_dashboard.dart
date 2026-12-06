@@ -8004,6 +8004,7 @@ class _AdminDashboardState extends State<AdminDashboard>
     final id = _dashboardBranchKey(employeeId);
     final Map<String, dynamic> salaryDefault;
     final Map<String, dynamic> leaveBalances;
+    final DateTime? suggestedBirthday;
     if (_employeeEditLoading) return;
     _employeeEditLoading = true;
     final request = ++_employeeEditRequest;
@@ -8040,6 +8041,7 @@ class _AdminDashboardState extends State<AdminDashboard>
       leaveBalances = Map<String, dynamic>.from(
         data['leave_balances'] as Map? ?? const {},
       );
+      suggestedBirthday = _EmployeeStatusDates.parse(data['suggested_birthday']);
       salaryDefault =
           Map<String, dynamic>.from(data['salary_defaults'] as Map);
       if (loadingContext?.mounted == true) Navigator.pop(loadingContext!);
@@ -8148,8 +8150,10 @@ class _AdminDashboardState extends State<AdminDashboard>
     final employmentDates = _EmployeeStatusDates.fromRow(employee);
     DateTime? joiningDate =
         DateTime.tryParse(employee['joining_date']?.toString() ?? '');
-    DateTime? birthday =
-        DateTime.tryParse(employee['birthday']?.toString() ?? '');
+    DateTime? birthday = _EmployeeStatusDates.parse(employee['birthday']);
+    var usingIcBirthday = birthday == null &&
+        !isForeignEmployee && suggestedBirthday != null;
+    if (usingIcBirthday) birthday = suggestedBirthday;
     var employmentStatus = initialStatus ?? _employmentStatus(employee);
     var managementStaff = employee['is_management_staff'] == true ||
         employee['is_management_staff']?.toString().toLowerCase() == 'true';
@@ -8268,6 +8272,15 @@ class _AdminDashboardState extends State<AdminDashboard>
                         controller: field.value,
                         enabled: !saving,
                         maxLines: 1,
+                        onChanged: (value) {
+                          if (usingIcBirthday &&
+                              (field.key == 'IC No.' || field.key == 'Address')) {
+                            setDialogState(() {
+                              birthday = null;
+                              usingIcBirthday = false;
+                            });
+                          }
+                        },
                         decoration: InputDecoration(
                             labelText: field.key,
                             border: const OutlineInputBorder()))),
@@ -8437,7 +8450,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                       title: const Text('Birthday'),
                       subtitle: Text(birthday == null
                           ? 'Not set'
-                          : DateFormat('dd MMM yyyy').format(birthday!)),
+                          : '${DateFormat('dd MMM yyyy').format(birthday!)}'
+                              '${usingIcBirthday ? ' · Suggested from IC' : ''}'),
                       trailing: const Icon(Icons.cake_outlined),
                       onTap: saving
                           ? null
@@ -8445,10 +8459,13 @@ class _AdminDashboardState extends State<AdminDashboard>
                               final value = await showDatePicker(
                                   context: dialogContext,
                                   initialDate: birthday ?? DateTime(1990),
-                                  firstDate: DateTime(1940),
+                                  firstDate: DateTime(1900),
                                   lastDate: DateTime.now());
                               if (value != null) {
-                                setDialogState(() => birthday = value);
+                                setDialogState(() {
+                                  birthday = value;
+                                  usingIcBirthday = false;
+                                });
                               }
                             }),
                   ListTile(

@@ -34,3 +34,19 @@ test('local IC birthday uses YYMMDD, validates the date, and checks the joining 
   assert.equal(suggestBirthdayFromIc('040231020066',null,today),null);
   assert.equal(suggestBirthdayFromIc('PASSPORT1234',null,today),null);
 });
+
+test('admin editor suggests birthdays only for local staff without a saved date',async()=>{
+  const employee={employee_id:'E1',new_ic_no:'040413020066',joining_date:'2023-01-01'};
+  const handler=route({query:async()=>({rows:[{employee}]})});
+  const load=async()=>{
+    const res=response();
+    await handler({user:{role:'ADMIN'},params:{employeeId:'E1'}},res);
+    return res.body.suggested_birthday;
+  };
+  assert.equal(await load(),'2004-04-13');
+  employee.birthday='2004-04-14';
+  assert.equal(await load(),null);
+  delete employee.birthday;
+  employee.address='FRN';
+  assert.equal(await load(),null);
+});

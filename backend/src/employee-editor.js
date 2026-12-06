@@ -15,7 +15,11 @@ export function installEmployeeEditorApi(app,{authenticate,pool}) {
       if(!row)return res.status(404).json({ok:false,message:'Employee not found.'});
       const foreign=String(row.employee.address??'').toUpperCase().includes('FRN');
       if((scope==='local'&&foreign)||(scope==='foreign'&&!foreign))return res.status(403).json({ok:false,message:'Employee outside your staff scope.'});
-      return res.json({ok:true,employee:row.employee,salary_defaults:row.salary_defaults??{},leave_balances:row.leave_balances??{}});
+      const suggestedBirthday = foreign || row.employee.birthday
+        ? null
+        : suggestBirthdayFromIc(row.employee.new_ic_no, row.employee.joining_date);
+      return res.json({ok:true,employee:row.employee,salary_defaults:row.salary_defaults??{},
+        leave_balances:row.leave_balances??{},suggested_birthday:suggestedBirthday});
     } catch(error) {
       console.error('EMPLOYEE EDIT DATA ERROR:',error.message);
       return res.status(503).json({ok:false,message:'Unable to load employee edit data. Please retry.'});
