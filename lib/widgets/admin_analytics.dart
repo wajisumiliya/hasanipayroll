@@ -228,32 +228,35 @@ class AdminAnalytics extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final current = rows(month);
-    final gross = total(current, grossOf);
-    final deduction = total(current, (r) => deductionsOf(r));
-    final net = total(
-        current,
-        (row) =>
-            SavedPayrollAmounts.finalNetPay(Map<String, dynamic>.from(row)));
-    final period = DateFormat('MMMM yyyy').format(month);
     final history =
         List.generate(8, (i) => DateTime(month.year, month.month - 7 + i));
+    final savedByMonth = history.map((date) => rows(date)).toList();
+    final latestSaved =
+        savedByMonth.lastIndexWhere((records) => records.isNotEmpty);
+    final summaryIndex = latestSaved < 0 ? history.length - 1 : latestSaved;
+    final current = savedByMonth[summaryIndex];
+    final gross = total(current, grossOf);
+    final deduction = total(current, (r) => deductionsOf(r));
+    final net = total(current, SavedPayrollAmounts.finalNetPay);
+    final period = DateFormat('MMMM yyyy').format(history[summaryIndex]);
+    final selectedPeriod = DateFormat('MMMM yyyy').format(month);
+    final showingPriorMonth =
+        latestSaved >= 0 && summaryIndex != history.length - 1;
     final trend = card(
         'Monthly Gross Payroll Amount',
-        'Saved gross payroll · eight months ending $period',
+        'Eight months ending $selectedPeriod',
         MonthlyGrossPayrollCards(
           months: history,
-          values: history.map((date) {
-            final saved = rows(date);
-            return saved.isEmpty ? null : total(saved, grossOf);
-          }).toList(),
+          values: savedByMonth.map((saved) =>
+              saved.isEmpty ? null : total(saved, grossOf)).toList(),
+          highlightedIndex: latestSaved,
           onMonth: (index) {
             final d = history[index];
             details(
                 context,
                 '${DateFormat('MMM yy').format(d)} · saved payroll',
                 ['Employee', 'Gross', 'Deductions', 'Net'],
-                rows(d)
+                savedByMonth[index]
                     .map((r) => [
                           name(r),
                           money(grossOf(r)),
@@ -271,6 +274,13 @@ class AdminAnalytics extends StatelessWidget {
             : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (showingPriorMonth) ...[
+                  Text(
+                    'No saved payroll for $selectedPeriod. Showing $period.',
+                    style: const TextStyle(color: adminMuted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 _summaryAmount('Gross earnings', gross),
                 const SizedBox(height: 14),
                 LayoutBuilder(
@@ -359,11 +369,13 @@ class MonthlyGrossPayrollCards extends StatelessWidget {
     required this.months,
     required this.values,
     required this.onMonth,
+    required this.highlightedIndex,
   });
 
   final List<DateTime> months;
   final List<double?> values;
   final ValueChanged<int> onMonth;
+  final int highlightedIndex;
 
   @override
   Widget build(BuildContext context) {
@@ -388,7 +400,7 @@ class MonthlyGrossPayrollCards extends StatelessWidget {
           final change = value != null && previous != null && previous > 0
               ? (value - previous) / previous * 100
               : null;
-          final selected = index == months.length - 1;
+          final selected = index == highlightedIndex;
           final ink = selected ? Colors.white : adminInk;
           final muted = selected ? const Color(0xFFD7E6FF) : adminMuted;
           final accent = selected ? const Color(0xFFD7E6FF) : blue;
@@ -397,7 +409,9 @@ class MonthlyGrossPayrollCards extends StatelessWidget {
           return SizedBox(
             width: width,
             child: Material(
-              color: selected ? navy : Colors.white,
+              color: selected
+                  ? navy
+                  : (value == null ? const Color(0xFFF4F6FA) : Colors.white),
               shape: RoundedRectangleBorder(
                 borderRadius: radius,
                 side: BorderSide(
@@ -408,7 +422,7 @@ class MonthlyGrossPayrollCards extends StatelessWidget {
               child: InkWell(
                 onTap: value == null ? null : () => onMonth(index),
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

@@ -527,7 +527,9 @@ class AdminActivityCards extends StatelessWidget {
     const gap = 10.0;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 490 ? 2 : 1;
+        final columns = ((constraints.maxWidth + gap) / 255)
+            .floor()
+            .clamp(1, 4);
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
         return Wrap(
           spacing: gap,
@@ -562,10 +564,10 @@ class AdminActivityCards extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(employeeId(row), style: const TextStyle(
-                                      color: ink, fontWeight: FontWeight.w800,
+                                      color: ink, fontWeight: FontWeight.w800, fontSize: 14,
                                     )),
                                     Text(name(row), style: const TextStyle(
-                                      color: ink, fontSize: 12,
+                                      color: ink, fontSize: 13,
                                     )),
                                   ],
                                 ),
@@ -615,9 +617,9 @@ class AdminActivityCards extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(value, style: TextStyle(
-            color: color, fontSize: 13, fontWeight: FontWeight.w800,
+            color: color, fontSize: 15, fontWeight: FontWeight.w800,
           )),
-          Text(label, style: const TextStyle(color: muted, fontSize: 10)),
+          Text(label, style: const TextStyle(color: muted, fontSize: 11)),
         ],
       );
 
@@ -635,6 +637,8 @@ class AdminActivityCards extends StatelessWidget {
       bool increments = false,
       bool upcoming = false}) {
     final flashCards = late || increments;
+    final compactEmpty = !showCelebrations && !lateOnly && late &&
+        rows != null && rows.isEmpty;
     final chip = OutlinedButton.icon(
         onPressed: upcoming ? null : () => chooseMonth(context),
         style: OutlinedButton.styleFrom(
@@ -703,9 +707,11 @@ class AdminActivityCards extends StatelessWidget {
                                   alignment: Alignment.centerRight, child: chip)
                             ]))),
           Divider(height: 1, color: color.withValues(alpha: .08)),
-          Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
-              child: stats(totals)),
+          if (!compactEmpty)
+            Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+                child: stats(totals)),
+          if (compactEmpty) const SizedBox(height: 10),
           Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: ConstrainedBox(
@@ -726,7 +732,9 @@ class AdminActivityCards extends StatelessWidget {
                                       ? 'No events in the next 5 days.'
                                       : increments
                                           ? 'No eligible employees for ${DateFormat('MMMM yyyy').format(month)}.'
-                                          : 'No matching records for this month.',
+                                          : compactEmpty
+                                              ? 'No employees reached 3 occurrences this month.'
+                                              : 'No matching records for this month.',
                                   style: const TextStyle(color: muted, fontSize: 12),
                                 ),
                               ),
@@ -738,7 +746,8 @@ class AdminActivityCards extends StatelessWidget {
                                 )
                               : recordsTable(context, rows.take(5).toList(),
                                   headers, values, color))),
-          Padding(
+          if (compactEmpty) const SizedBox(height: 12),
+          if (!compactEmpty) Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 16, 14),
               child: Row(children: [
                 Expanded(
@@ -992,11 +1001,13 @@ class AdminActivityCards extends StatelessWidget {
               upcoming: true)
         ];
         if (lateOnly) return cards.first;
+        final useFullWidth = !showCelebrations &&
+            (late == null || late.isEmpty || inc.isEmpty);
         return LayoutBuilder(
             builder: (_, c) => Wrap(spacing: 16, runSpacing: 12, children: [
                   for (final item in cards)
                     SizedBox(
-                        width: c.maxWidth >= 1100
+                        width: c.maxWidth >= 1100 && !useFullWidth
                             ? (c.maxWidth - 16) / 2
                             : c.maxWidth,
                         child: item)
