@@ -66,9 +66,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('Monthly Gross Payroll Amount'), findsOneWidget);
-      expect(find.byType(MonthlyGrossPayrollChart), findsOneWidget);
+      expect(find.byType(MonthlyGrossPayrollCards), findsOneWidget);
       expect(find.text('RM 3,000.00'), findsWidgets);
       expect(find.text('No saved payroll'), findsWidgets);
+      expect(find.text('+7.1%'), findsOneWidget);
+      await tester.ensureVisible(find.text('Dec 2025'));
+      await tester.tap(find.text('Dec 2025'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dec 25 · saved payroll'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
       for (final title in [
         'Salary analytics',
         'Attendance monitoring',
