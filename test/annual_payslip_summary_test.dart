@@ -19,6 +19,29 @@ PayrollRecord saved(String employee, String period, double salary,
     });
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('report gross and net use the specified components', () {
+    final record = PayrollRecord.fromJson({
+      ...saved('E1', '2026-11-01', 2000).toJson(),
+      'elaunKedatangan': 100,
+      'elaunPerkhidmatan': 50,
+      'elaunKerajinan': 25,
+      'elaunMakanan': 30,
+      'overtime': 80,
+      'cutiUmum': 70,
+      'epfEmployer': 260,
+      'socsoEmployer': 40,
+      'eisEmployer': 5,
+      'bonus': 500,
+      'epfEmployee': 220,
+    });
+    final summary = AnnualPayslipSummary(
+        employeeId: 'E1', year: 2026, records: [record]);
+    final month = AnnualPayslipExport.salaryRows(summary)[10];
+    expect(month[4], '75.00');
+    expect(month[8], '2,355.00');
+    expect(month[13], '2,660.00');
+  });
+
   test('branch PDF prints one page per employee and keeps unsaved months blank',
       () async {
     final first = AnnualPayslipSummary(
@@ -44,6 +67,7 @@ void main() {
     expect(contents, contains('First Employee'));
     expect(contents, contains('Second Employee'));
     expect(contents, contains('Sungai Petani'));
+    expect(latin1.decode(pdf), matches(RegExp(r'/Duplex\s*/Simplex')));
     expect(contents, isNot(contains('All amounts in RM')));
   });
   test(
@@ -198,12 +222,12 @@ void main() {
     expect(summary.months[1].increment, 100);
     expect(summary.months[2].increment, isNull);
     expect(summary.months[0].total, 2740);
-    expect(AnnualPayslipExport.salaryRows(summary)[0][11], '');
+    expect(AnnualPayslipExport.salaryRows(summary)[0][12], '');
     final sheet = xls.Excel.decodeBytes(
         AnnualPayslipExport.excel(summary, 'Sample'))['Annual Summary'];
-    expect(sheet.cell(xls.CellIndex.indexByString('L6')).value,
+    expect(sheet.cell(xls.CellIndex.indexByString('M6')).value,
         anyOf(isNull, xls.TextCellValue('')));
-    expect(sheet.cell(xls.CellIndex.indexByString('L7')).value,
+    expect(sheet.cell(xls.CellIndex.indexByString('M7')).value,
         anyOf(xls.IntCellValue(100), xls.DoubleCellValue(100)));
   });
 }

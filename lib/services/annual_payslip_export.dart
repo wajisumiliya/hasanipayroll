@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
+import 'package:pdf/src/pdf/format/dict.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:excel_plus/excel_plus.dart' as xls;
 import 'package:intl/intl.dart';
@@ -44,6 +45,9 @@ class AnnualPayslipExport {
       String? branch,
   }) async {
     final doc = pw.Document();
+    doc.document.catalog.params['/ViewerPreferences'] = PdfDict.values({
+      '/Duplex': const PdfName('/Simplex'),
+    });
     pw.MemoryImage? logo;
     try {
       final data = await rootBundle.load('assets/hasani_books_logo.jpg');
@@ -67,6 +71,14 @@ class AnnualPayslipExport {
             headerStyle:
                 pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
             cellStyle: const pw.TextStyle(fontSize: 8),
+            textStyleBuilder: (column, _, row) {
+              if (headers == AnnualPayslipSummary.salaryHeaders &&
+                  (AnnualPayslipSummary.boldSalaryColumns.contains(column) ||
+                      row == rows.length)) {
+                return pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold);
+              }
+              return null;
+            },
             headerDecoration: const pw.BoxDecoration(color: PdfColors.white),
             border: pw.TableBorder.all(width: .7),
             cellHeight: 16,
@@ -100,7 +112,7 @@ class AnnualPayslipExport {
                       pw.Text(
                           'NAME: $name   |   ID: ${summary.employeeId}'
                           '${branch == null ? '' : '   |   BRANCH: $branch'}',
-                          style: const pw.TextStyle(fontSize: 10)),
+                          style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
                       pw.SizedBox(height: 10),
                       table(AnnualPayslipSummary.salaryHeaders,
                           salaryRows(summary, missingAmount: ''), {
@@ -137,7 +149,10 @@ class AnnualPayslipExport {
     }
     final sheet = book['Annual Summary'];
     final border = xls.Border(borderStyle: xls.BorderStyle.Thin);
-    void row(int index, List<dynamic> values, {bool header = false}) {
+    void row(int index, List<dynamic> values, {
+      bool header = false,
+      bool salary = false,
+    }) {
       for (var c = 0; c < values.length; c++) {
         final cell = sheet.cell(
             xls.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: index));
@@ -146,7 +161,7 @@ class AnnualPayslipExport {
             ? xls.DoubleCellValue(v.toDouble())
             : xls.TextCellValue('$v');
         cell.cellStyle = xls.CellStyle(
-            bold: header,
+            bold: header || (salary && AnnualPayslipSummary.boldSalaryColumns.contains(c)),
             textWrapping: xls.TextWrapping.WrapText,
             horizontalAlign: xls.HorizontalAlign.Center,
             verticalAlign: xls.VerticalAlign.Center,
@@ -163,15 +178,15 @@ class AnnualPayslipExport {
 
     row(0, ['ANNUAL SALARY YEAR ${summary.year}'], header: true);
     sheet.merge(
-        xls.CellIndex.indexByString('A1'), xls.CellIndex.indexByString('M2'));
-    row(2, ['NAME: $name', '', 'ID: ${summary.employeeId}']);
+        xls.CellIndex.indexByString('A1'), xls.CellIndex.indexByString('N2'));
+    row(2, ['NAME: $name', '', 'ID: ${summary.employeeId}'], header: true);
     row(4, AnnualPayslipSummary.salaryHeaders, header: true);
     for (final m in summary.months) {
       row(4 + m.month, [
         m.month,
         AnnualPayslipSummary.monthNames[m.month - 1],
         for (final amount in m.reportAmounts) amount ?? ''
-      ]);
+      ], salary: true);
     }
     row(17, ['', 'Annual total', ...summary.annualTotals], header: true);
     row(19, ['WELFARE/GIFT/BONUS YEAR ${summary.year}'], header: true);

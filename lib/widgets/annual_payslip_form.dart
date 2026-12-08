@@ -28,7 +28,7 @@ class AnnualPayslipForm extends StatelessWidget {
               style: TextStyle(
                   color: header ? Colors.white : const Color(0xFF102D50),
                   fontSize: 14,
-                  fontWeight: header || total || (salary && column == 12)
+                  fontWeight: header || total || (salary && AnnualPayslipSummary.boldSalaryColumns.contains(column))
                       ? FontWeight.bold : FontWeight.normal)),
         );
     return Table(
@@ -87,9 +87,16 @@ class AnnualPayslipForm extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.all(14),
                           color: const Color(0xFFEFF5FB),
-                          child: Text(
-                            'Employee  $name   |   ID  ${summary.employeeId}'
-                            '${branch.isEmpty ? '' : '   |   Branch  $branch'}   |   All amounts in RM',
+                          child: Text.rich(
+                            TextSpan(children: [
+                              TextSpan(
+                                text: 'Employee  $name   |   ID  ${summary.employeeId}',
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              TextSpan(
+                                text: '${branch.isEmpty ? '' : '   |   Branch  $branch'}   |   All amounts in RM',
+                              ),
+                            ]),
                             style: const TextStyle(fontSize: 16, color: Color(0xFF102D50)),
                           ),
                         ),
@@ -97,7 +104,7 @@ class AnnualPayslipForm extends StatelessWidget {
                         table(
                             AnnualPayslipSummary.salaryHeaders,
                             AnnualPayslipExport.salaryRows(summary),
-                            [.85, 1.35, .95, 1.18, .9, 1.02, 1, 1.05, 1, 1, 1, 1.04, 1.15]),
+                            [.85, 1.35, .95, 1.18, .9, 1.02, 1, 1.05, 1.12, 1, 1, 1, 1.04, 1.15]),
                         const SizedBox(height: 30),
                         Center(
                             child: Text(

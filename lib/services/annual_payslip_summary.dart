@@ -5,12 +5,18 @@ class AnnualSalaryMonth {
       this.month, this.salary, this.allowance, this.increment, [this.record]);
   final PayrollRecord? record;
 
-  List<double?> get reportAmounts => [
-        salary, record?.elaunKedatangan, record?.otherAllowance,
-        record?.elaunMakanan, record?.overtime, record?.cutiUmum,
-        record?.epfEmployer, record?.socsoEmployer, record?.eisEmployer,
-        increment, record?.netPay,
-      ];
+  List<double?> get reportAmounts {
+    final p = record;
+    if (p == null) return List.filled(AnnualPayslipSummary.salaryHeaders.length - 2, null);
+    final gross = annualMoney(p.salaryBase + p.elaunKedatangan +
+        p.otherAllowance + p.elaunMakanan + p.overtime + p.cutiUmum);
+    final net = annualMoney(gross + p.epfEmployer + p.socsoEmployer + p.eisEmployer);
+    return [
+      p.salaryBase, p.elaunKedatangan, p.otherAllowance, p.elaunMakanan,
+      p.overtime, p.cutiUmum, gross, p.epfEmployer, p.socsoEmployer,
+      p.eisEmployer, increment, net,
+    ];
+  }
   final int month;
   final double? salary, allowance, increment;
   double? get total =>
@@ -136,9 +142,11 @@ class AnnualPayslipSummary {
 
   static const salaryHeaders = [
     'S.No', 'Month', 'Basic', 'Elaun\nKedatangan', 'Elaun',
-    'Elaun\nMakanan', 'Overtime', 'Cuti Umum', 'EPF\nEmployer',
-    'SOCSO\nEmployer', 'EIS\nEmployer', 'Increment', 'Net Salary',
+    'Elaun\nMakanan', 'Overtime', 'Cuti Umum', 'Gross Pay', 'EPF\nEmployer',
+    'SOCSO\nEmployer', 'EIS\nEmployer', 'Increment', 'Net Pay',
   ];
+  static const boldSalaryColumns = {8, 12, 13};
+
   static const bonusHeaders = [
     'NO',
     'DATE',
@@ -148,5 +156,7 @@ class AnnualPayslipSummary {
   static const explanation =
       'All amounts in RM. Elaun = Elaun Perkhidmatan + Elaun Kerajinan. '
       'Increment compares salary plus allowances against the previous saved payroll and shows qualifying RM50 steps. '
-      'Net Salary is the final saved payroll amount. A dash indicates no saved payroll for that month.';
+      'Gross Pay is Basic plus the listed allowances, overtime and Cuti Umum. '
+      'Net Pay adds employer EPF, SOCSO and EIS to Gross Pay. '
+      'A dash indicates no saved payroll for that month.';
 }

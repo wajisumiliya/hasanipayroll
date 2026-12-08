@@ -46,7 +46,7 @@ void main() {
     expect(find.text('Annual Salary Report · 2025'), findsOneWidget);
     expect(find.text('1,234.00'), findsWidgets);
     expect(find.text('2,345.00'), findsNothing);
-    expect(find.text('NAME: Sample Employee   |   ID: E1'), findsOneWidget);
+    expect(find.text('Employee  Sample Employee   |   ID  E1   |   Branch  A   |   All amounts in RM'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('welfare-only years are selectable and use full dates',
