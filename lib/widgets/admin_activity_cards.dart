@@ -514,6 +514,111 @@ class AdminActivityCards extends StatelessWidget {
                     ])))
                 .toList());
       });
+  Widget _employeeFlashCards(
+    BuildContext context,
+    List<Map<String, dynamic>> rows,
+    List<String> headers,
+    List<String> Function(Map<String, dynamic>) values,
+    Color color, {
+    required bool late,
+  }) {
+    const gap = 10.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 490 ? 2 : 1;
+        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final row in rows)
+              SizedBox(
+                width: width,
+                child: Material(
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: color.withValues(alpha: .2)),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: late ? () => lateDetails(context, row) : null,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: Border(left: BorderSide(color: color, width: 3)),
+                      ),
+                      padding: const EdgeInsets.all(11),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              avatar(row, color),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(employeeId(row), style: const TextStyle(
+                                      color: ink, fontWeight: FontWeight.w800,
+                                    )),
+                                    Text(name(row), style: const TextStyle(
+                                      color: ink, fontSize: 12,
+                                    )),
+                                  ],
+                                ),
+                              ),
+                              if (late) Icon(Icons.chevron_right, color: color, size: 18),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            late
+                                ? '${position(row)} · ${branchLabels[canonical(row['branch_id'])] ?? row['branch_id'] ?? '—'}'
+                                : position(row),
+                            style: const TextStyle(color: muted, fontSize: 11),
+                          ),
+                          const Divider(height: 16),
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 8,
+                            children: [
+                              if (late) ...[
+                                _flashMetric(
+                                  'Occurrences',
+                                  '${combinedCount(row)} (M${issueCount(row, 'arrival')}/B${issueCount(row, 'break')})',
+                                  color,
+                                ),
+                                _flashMetric('Late minutes', recordedMinutesLabel(row, 'arrival'), color),
+                                _flashMetric('Excess break', recordedMinutesLabel(row, 'break'), color),
+                              ] else
+                                for (final entry in values(row).asMap().entries)
+                                  _flashMetric(headers[entry.key], entry.value, color),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _flashMetric(String label, String value, Color color) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(value, style: TextStyle(
+            color: color, fontSize: 13, fontWeight: FontWeight.w800,
+          )),
+          Text(label, style: const TextStyle(color: muted, fontSize: 10)),
+        ],
+      );
+
   Widget card(BuildContext context,
       {required String title,
       required String subtitle,
@@ -527,6 +632,7 @@ class AdminActivityCards extends StatelessWidget {
       bool late = false,
       bool increments = false,
       bool upcoming = false}) {
+    final flashCards = late || increments;
     final chip = OutlinedButton.icon(
         onPressed: upcoming ? null : () => chooseMonth(context),
         style: OutlinedButton.styleFrom(
@@ -568,10 +674,14 @@ class AdminActivityCards extends StatelessWidget {
         decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: color.withValues(alpha: .15)),
-            gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Colors.white, color.withValues(alpha: .025)])),
+            color: flashCards ? Colors.white : null,
+            gradient: flashCards
+                ? null
+                : LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Colors.white, color.withValues(alpha: .025)],
+                  )),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
@@ -597,27 +707,48 @@ class AdminActivityCards extends StatelessWidget {
           Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 260),
+                  constraints: BoxConstraints(minHeight: upcoming ? 260 : 0),
                   child: rows == null
                       ? const Center(
-                          child: Text(
-                              'Report data unavailable. Refresh to retry.'))
+                          child: Text('Report data unavailable. Refresh to retry.'))
                       : rows.isEmpty
-                          ? Center(
-                              child: Text(
+                          ? Container(
+                              padding: EdgeInsets.symmetric(vertical: upcoming ? 0 : 22),
+                              decoration: BoxDecoration(
+                                color: color.withValues(alpha: .05),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Center(
+                                child: Text(
                                   upcoming
                                       ? 'No events in the next 5 days.'
-                                      : 'No matching records for this month.',
-                                  style: const TextStyle(
-                                      color: muted, fontSize: 12)))
-                          : recordsTable(context, rows.take(5).toList(),
-                              headers, values, color,
-                              late: late, increments: increments))),
+                                      : increments
+                                          ? 'No eligible employees for ${DateFormat('MMMM yyyy').format(month)}.'
+                                          : 'No matching records for this month.',
+                                  style: const TextStyle(color: muted, fontSize: 12),
+                                ),
+                              ),
+                            )
+                          : flashCards
+                              ? _employeeFlashCards(
+                                  context, rows.take(5).toList(), headers,
+                                  values, color, late: late,
+                                )
+                              : recordsTable(context, rows.take(5).toList(),
+                                  headers, values, color))),
           Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 16, 14),
               child: Row(children: [
                 Expanded(
-                    child: Container(
+                    child: increments
+                        ? ExpansionTile(
+                            tilePadding: EdgeInsets.zero,
+                            title: const Text('Eligibility rules'),
+                            children: [
+                              Text(note, style: const TextStyle(color: muted, fontSize: 11)),
+                            ],
+                          )
+                        : Container(
                         padding: const EdgeInsets.all(11),
                         decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(11),

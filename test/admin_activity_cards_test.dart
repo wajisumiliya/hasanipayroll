@@ -290,7 +290,10 @@ void main() {
                     onLate: () {},
                     onPayroll: () {})))));
     await tester.pumpAndSettle();
-    expect(find.text('Main 120 min\nBreak 90 min'), findsOneWidget);
+    expect(find.text('120 min'), findsOneWidget);
+    expect(find.text('90 min'), findsOneWidget);
+    expect(find.text('Late minutes'), findsOneWidget);
+    expect(find.text('Excess break'), findsOneWidget);
     expect(find.text('Print PDF'), findsOneWidget);
     expect(find.text('MC Print'), findsOneWidget);
     expect(find.text('Unpaid Print'), findsOneWidget);
@@ -380,8 +383,10 @@ void main() {
       expect(find.byKey(const ValueKey('activity-heading-Work Anniversary')),
           findsOneWidget);
       expect(
-          find.text('No matching records for this month.'), findsNWidgets(2));
+          find.text('No matching records for this month.'), findsOneWidget);
       expect(find.text('No events in the next 5 days.'), findsNWidgets(2));
+      expect(find.text('No eligible employees for September 2026.'), findsOneWidget);
+      expect(find.text('Eligibility rules'), findsOneWidget);
       expect(find.text('Eligible List PDF'), findsOneWidget);
       expect(find.text('Payroll Comparison PDF'), findsOneWidget);
       expect(tester.takeException(), isNull);
