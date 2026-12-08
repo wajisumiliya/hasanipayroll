@@ -21,8 +21,9 @@ export function createPushSender({ env = process.env, request = (...args) => fet
     } catch { return { ...result, pushStatus: 'invalid_configuration' }; }
 
     const devices = await pool.query(`SELECT DISTINCT token, employee_id FROM public.notification_devices
-      WHERE ($1='all' OR ($1='branch' AND branch_id=$2) OR ($1='employee' AND employee_id=ANY($3::text[])))`,
-    [input.audience, input.branchId, input.employeeIds]);
+      WHERE ($1='all' OR ($1='branch' AND branch_id=$2) OR ($1='employee' AND employee_id=ANY($3::text[])))
+        AND (NOT $4::boolean OR platform IN ('android', 'ios'))`,
+    [input.audience, input.branchId, input.employeeIds, input.mobileOnly === true]);
     if (!devices.rows.length) return { ...result, pushStatus: 'no_devices' };
 
     const now = Math.floor(clock() / 1000);

@@ -20,7 +20,7 @@ test('automatic anniversary wishes use Malaysia time and atomic annual deduplica
   url.pathname = '/hasani_anniversary_test';
   const pool = new pg.Pool({ connectionString: url.toString() });
   const pushes = [];
-  const push = async (_, input) => { pushes.push(input); return { pushConfigured: true }; };
+  const push = async (_, input) => { pushes.push(input); return { pushConfigured: true, pushStatus: 'sent', sent: 1, attempted: 1 }; };
   const run = now => sendDueAnniversaryWishes(pool, { now, push });
   try {
     await pool.query(`CREATE SCHEMA app_private;
@@ -29,6 +29,7 @@ test('automatic anniversary wishes use Malaysia time and atomic annual deduplica
         title text NOT NULL, body text NOT NULL, notification_type text, audience text, employee_id text);`);
     const migration = await readFile(new URL('../migrations/20261023_anniversary_wishes.sql', import.meta.url), 'utf8');
     await pool.query(migration);
+    await pool.query(await readFile(new URL('../migrations/20261208_celebration_delivery.sql', import.meta.url), 'utf8'));
     // Reapplication must remove grants while tolerating absent legacy roles.
     await pool.query('GRANT SELECT ON app_private.anniversary_wishes TO PUBLIC');
     const legacyRoles=(await pool.query("SELECT rolname FROM pg_roles WHERE rolname IN ('anon','authenticated')")).rows;
@@ -42,10 +43,14 @@ test('automatic anniversary wishes use Malaysia time and atomic annual deduplica
       ('tomorrow','Later','1992-10-24',true), ('unknown','Unknown',null,true),
       ('yesterday','Earlier','1992-10-22',true),
       ('new','New Joiner','2026-10-23',true), ('future','Future','2027-10-23',true);`);
-    assert.equal(await run('2026-10-23T00:59:59Z'), 0); // 08:59:59 Malaysia
-    assert.deepEqual(await Promise.all([run('2026-10-23T01:00:00Z'), run('2026-10-23T01:00:00Z')]).then(a => a.sort()), [0, 1]);
+    assert.equal(await run('2026-10-22T23:59:59Z'), 0); // 07:59:59 Malaysia
+    assert.deepEqual(await Promise.all([run('2026-10-23T00:00:00Z'), run('2026-10-23T00:00:00Z')]).then(a => a.sort()), [0, 1]);
     assert.equal(pushes.length, 1);
     assert.deepEqual(pushes[0].employeeIds, ['active']);
+    assert.equal(pushes[0].mobileOnly, true);
+    assert.deepEqual((await pool.query(
+      'SELECT occasion, status, accepted_devices FROM app_private.celebration_delivery'
+    )).rows, [{ occasion: pushes[0].type, status: 'sent', accepted_devices: 1 }]);
     const rows = (await pool.query('SELECT * FROM app_notifications')).rows;
     assert.equal(rows.length, 1);
     assert.equal(rows[0].body, anniversaryMessage('Amina', 36));

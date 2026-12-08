@@ -1,4 +1,5 @@
-import { pushNotifications } from './notification-api.js';
+import { pushNotifications } from './push-sender.js';
+import { recordCelebrationPush } from './celebration-delivery.js';
 
 export const ANNIVERSARY_TITLE = '🎉 Happy Work Anniversary!';
 export function anniversaryMessage(name, years, yearLabel = years === 1 ? 'year' : 'years') {
@@ -22,37 +23,36 @@ export async function sendDueAnniversaryWishes(pool, {
       WHERE e.is_active = true AND e.joining_date IS NOT NULL
         AND e.joining_date::date < c.today::date
         AND extract(year FROM c.today) > extract(year FROM e.joining_date)
-        AND c.today::time >= time '09:00'
+        AND c.today::time >= time '08:00'
         AND extract(month FROM e.joining_date) = extract(month FROM c.today)
         AND extract(day FROM e.joining_date) = extract(day FROM c.today)
     ), claimed AS (
       INSERT INTO app_private.anniversary_wishes(employee_id, anniversary_year)
       SELECT employee_id, anniversary_year FROM due
       ON CONFLICT DO NOTHING RETURNING employee_id
-    )
+    ), inbox AS (
     INSERT INTO public.app_notifications(title, body, notification_type, audience, employee_id)
     SELECT $2, replace(replace(replace($3, '{Years}', d.years::text),
       '{YearLabel}', CASE WHEN d.years = 1 THEN 'year' ELSE 'years' END),
       '{Name}', d.name), 'work_anniversary', 'employee', d.employee_id
     FROM due d JOIN claimed c USING (employee_id)
-    RETURNING employee_id, title, body
+    RETURNING id, employee_id, title, body
+    ), tracked AS (
+      INSERT INTO app_private.celebration_delivery
+        (notification_id, employee_id, occasion, celebration_date)
+      SELECT i.id::text, i.employee_id, 'work_anniversary', c.today::date
+      FROM inbox i CROSS JOIN local_clock c
+      RETURNING notification_id
+    )
+    SELECT t.notification_id, i.employee_id, i.title, i.body
+    FROM tracked t JOIN inbox i ON i.id::text = t.notification_id
   `, [now, ANNIVERSARY_TITLE, anniversaryMessage('{Name}', '{Years}', '{YearLabel}')]);
 
   for (const wish of result.rows) {
     try {
-      const delivery = await push(pool, {
-        title: wish.title, body: wish.body, audience: 'employee', type: 'work_anniversary',
-        employeeIds: [wish.employee_id], branchId: null, taxYear: '',
-      });
-      if (!delivery.pushConfigured) {
-        console.warn('Anniversary wish saved to inbox; Firebase push is not configured.');
-      } else if (delivery.sent === 0) {
-        console.warn('Automatic wish push status:', delivery.pushStatus || 'unavailable', delivery.pushErrors?.join(',') || '');
-        console.warn('Anniversary wish saved to inbox; no device accepted the push.');
-      }
+      await recordCelebrationPush(pool, push, wish, 'work_anniversary');
     } catch {
-      // Never expose employee names, IDs, tokens, or provider credentials in logs.
-      console.error('Anniversary push unavailable; wish saved to inbox.');
+      console.error('Could not record celebration push result.');
     }
   }
   return result.rows.length;

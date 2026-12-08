@@ -1,4 +1,5 @@
-import { pushNotifications } from './notification-api.js';
+import { pushNotifications } from './push-sender.js';
+import { recordCelebrationPush } from './celebration-delivery.js';
 
 export const BIRTHDAY_TITLE = '🎂 Happy Birthday!';
 export function birthdayMessage(name) {
@@ -19,35 +20,34 @@ export async function sendDueBirthdayWishes(pool, {
              extract(year FROM c.today)::integer AS birthday_year
       FROM public.employees e CROSS JOIN local_clock c
       WHERE e.is_active = true AND e.birthday IS NOT NULL
-        AND c.today::time >= time '09:00'
+        AND c.today::time >= time '08:00'
         AND extract(month FROM e.birthday) = extract(month FROM c.today)
         AND extract(day FROM e.birthday) = extract(day FROM c.today)
     ), claimed AS (
       INSERT INTO app_private.birthday_wishes(employee_id, birthday_year)
       SELECT employee_id, birthday_year FROM due
       ON CONFLICT DO NOTHING RETURNING employee_id
-    )
+    ), inbox AS (
     INSERT INTO public.app_notifications(title, body, notification_type, audience, employee_id)
     SELECT $2, replace($3, '{Name}', d.name), 'birthday', 'employee', d.employee_id
     FROM due d JOIN claimed c USING (employee_id)
-    RETURNING employee_id, title, body
+    RETURNING id, employee_id, title, body
+    ), tracked AS (
+      INSERT INTO app_private.celebration_delivery
+        (notification_id, employee_id, occasion, celebration_date)
+      SELECT i.id::text, i.employee_id, 'birthday', c.today::date
+      FROM inbox i CROSS JOIN local_clock c
+      RETURNING notification_id
+    )
+    SELECT t.notification_id, i.employee_id, i.title, i.body
+    FROM tracked t JOIN inbox i ON i.id::text = t.notification_id
   `, [now, BIRTHDAY_TITLE, birthdayMessage('{Name}')]);
 
   for (const wish of result.rows) {
     try {
-      const delivery = await push(pool, {
-        title: wish.title, body: wish.body, audience: 'employee', type: 'birthday',
-        employeeIds: [wish.employee_id], branchId: null, taxYear: '',
-      });
-      if (!delivery.pushConfigured) {
-        console.warn('Birthday wish saved to inbox; Firebase push is not configured.');
-      } else if (delivery.sent === 0) {
-        console.warn('Automatic wish push status:', delivery.pushStatus || 'unavailable', delivery.pushErrors?.join(',') || '');
-        console.warn('Birthday wish saved to inbox; no device accepted the push.');
-      }
+      await recordCelebrationPush(pool, push, wish, 'birthday');
     } catch {
-      // Never expose employee names, IDs, tokens, or provider credentials in logs.
-      console.error('Birthday push unavailable; wish saved to inbox.');
+      console.error('Could not record celebration push result.');
     }
   }
   return result.rows.length;

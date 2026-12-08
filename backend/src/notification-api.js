@@ -45,6 +45,33 @@ export function installNotificationApi(app,{pool,authenticate,env=process.env,se
         devices:counts,recent:recent.rows,payroll:payroll.rows});
     } catch(error) { fail(res,error); }
   });
+  app.get('/api/notifications/celebration-delivery', authenticate, async (req, res) => {
+    try {
+      admin(req);
+      const month = String(req.query.month || '');
+      if (!/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/.test(month)) {
+        throw new DataApiError('Choose a valid celebration month', 400);
+      }
+      const result = await pool.query(`
+        SELECT d.employee_id, e.name, d.occasion,
+          to_char(d.celebration_date,'YYYY-MM-DD') AS celebration_date,
+          d.status, d.accepted_devices, d.attempted_devices, d.attempted_at,
+          r.read_at
+        FROM app_private.celebration_delivery d
+        LEFT JOIN public.employees e ON e.employee_id = d.employee_id
+        LEFT JOIN public.notification_reads r ON r.notification_id::text = d.notification_id
+          AND r.employee_id = d.employee_id
+        WHERE d.celebration_date >= $1::date
+          AND d.celebration_date < $1::date + interval '1 month'
+        ORDER BY d.celebration_date DESC, e.name, d.employee_id, d.occasion
+      `, [`${month}-01`]);
+      res.set('Cache-Control', 'no-store');
+      res.json({ok: true, rows: result.rows});
+    } catch (error) {
+      res.status(error.status || 503).json({ok: false, message: error instanceof DataApiError
+        ? error.message : 'Unable to load celebration delivery report.'});
+    }
+  });
   app.get('/api/notifications/payslip-delivery', authenticate, async (req, res) => {
     try {
       admin(req);

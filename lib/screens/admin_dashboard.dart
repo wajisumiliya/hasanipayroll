@@ -2560,21 +2560,114 @@ class _AdminDashboardState extends State<AdminDashboard>
         );
         return SingleChildScrollView(
           padding: const EdgeInsets.all(18),
-          child: LayoutBuilder(
-            builder: (context, constraints) => constraints.maxWidth >= 720
-                ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Expanded(child: birthdayPanel),
-                    const SizedBox(width: 16),
-                    Expanded(child: anniversaryPanel),
-                  ])
-                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    birthdayPanel,
-                    const SizedBox(height: 16),
-                    anniversaryPanel,
-                  ]),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 16,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text('Automatic wishes at 8:00 AM Malaysia time'),
+                  OutlinedButton.icon(
+                    onPressed: _showCelebrationDelivery,
+                    icon: const Icon(Icons.receipt_long_outlined),
+                    label: const Text('Delivery report'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, constraints) => constraints.maxWidth >= 720
+                    ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Expanded(child: birthdayPanel),
+                        const SizedBox(width: 16),
+                        Expanded(child: anniversaryPanel),
+                      ])
+                    : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        birthdayPanel,
+                        const SizedBox(height: 16),
+                        anniversaryPanel,
+                      ]),
+              ),
+            ],
           ),
         );
       },
+    );
+  }
+
+  Future<void> _showCelebrationDelivery() async {
+    final malaysiaNow = DateTime.now().toUtc().add(const Duration(hours: 8));
+    final today = DateTime(malaysiaNow.year, malaysiaNow.month, malaysiaNow.day);
+    final month = await showDatePicker(
+      context: context,
+      initialDate: today,
+      firstDate: DateTime(2026, 12),
+      lastDate: today,
+      helpText: 'Choose any date in the report month',
+    );
+    if (!mounted || month == null) return;
+    final period = DateFormat('yyyy-MM').format(month);
+    final report = NeonApi.jsonRequest(
+      '/api/notifications/celebration-delivery?month=$period',
+      method: 'GET',
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Delivery report · ${DateFormat('MMMM yyyy').format(month)}'),
+        content: SizedBox(
+          width: 600,
+          child: FutureBuilder(
+            future: report,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Text('Unable to load the delivery report.');
+              }
+              if (!snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final rows = (snapshot.data!['rows'] as List).cast<Map>();
+              if (rows.isEmpty) {
+                return const Text('No automatic wishes recorded for this month.');
+              }
+              return ListView(
+                shrinkWrap: true,
+                children: [
+                  const Text(
+                    'Firebase acceptance is a send result. An inbox read is the available confirmation that the employee opened the wish.',
+                  ),
+                  for (final row in rows)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text("${row['name'] ?? row['employee_id']} · ${row['employee_id']}"),
+                      subtitle: Text([
+                        row['occasion'] == 'birthday' ? 'Birthday' : 'Work anniversary',
+                        row['celebration_date'],
+                        switch (row['status']) {
+                          'sent' => 'Push accepted by Firebase',
+                          'partial' => 'Push accepted on ${row['accepted_devices']} of ${row['attempted_devices']} devices',
+                          'no_devices' => 'No registered mobile device',
+                          'not_configured' => 'Push service not configured',
+                          'unconfirmed' => 'Push result unconfirmed',
+                          _ => 'Push failed or unavailable',
+                        },
+                        row['read_at'] == null ? 'Inbox unread' : 'Inbox read',
+                      ].join(' · ')),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
     );
   }
 

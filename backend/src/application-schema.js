@@ -38,6 +38,12 @@ export async function ensureApplicationSchema(pool) {
       await client.query(await readFile(new URL('../migrations/20261023_anniversary_wishes.sql', import.meta.url), 'utf8'));
       await client.query('INSERT INTO app_private.schema_migrations(version) VALUES ($1)', [anniversaryVersion]);
     }
+    const celebrationVersion = '20261208_celebration_delivery';
+    const celebrationMigration = await client.query('SELECT 1 FROM app_private.schema_migrations WHERE version=$1', [celebrationVersion]);
+    if (!celebrationMigration.rowCount) {
+      await client.query(await readFile(new URL('../migrations/20261208_celebration_delivery.sql', import.meta.url), 'utf8'));
+      await client.query('INSERT INTO app_private.schema_migrations(version) VALUES ($1)', [celebrationVersion]);
+    }
     const lateReviewVersion = '20261026_late_report_reviews_v1';
     const lateReviewMigration = await client.query('SELECT 1 FROM app_private.schema_migrations WHERE version=$1', [lateReviewVersion]);
     if (!lateReviewMigration.rowCount) {
