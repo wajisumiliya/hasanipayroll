@@ -15,9 +15,11 @@ class EmployeeAnnualPayslipSummary extends StatefulWidget {
       required this.employees,
       required this.records,
       required this.onRefresh,
+      this.branches = const {},
       this.loadWelfare,
       this.importWelfare});
   final List<Employee> employees;
+  final Map<String, String> branches;
   final List<PayrollRecord> records;
   final VoidCallback onRefresh;
   final Future<List<Map<String, dynamic>>> Function()? loadWelfare;
@@ -152,6 +154,74 @@ class _EmployeeAnnualPayslipSummaryState
     }
   }
 
+  Future<void> printBranch(List<Employee> employees) async {
+    final byBranch = <String, List<Employee>>{};
+    for (final employee in employees) {
+      final branchId = employee.branchId.trim().toUpperCase();
+      if (branchId.isNotEmpty) {
+        (byBranch[branchId] ??= []).add(employee);
+      }
+    }
+    if (byBranch.isEmpty) return;
+    final branchNames = {
+      for (final entry in widget.branches.entries)
+        entry.key.trim().toUpperCase(): entry.value,
+    };
+    String label(String branch) => branchNames[branch] ?? branch;
+    final branches = byBranch.keys.toList()
+      ..sort((a, b) => label(a).compareTo(label(b)));
+    final reportYear = year;
+    final branch = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text('Print branch reports · $reportYear'),
+        children: [
+          for (final id in branches)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, id),
+              child: Text('${label(id)} · ${byBranch[id]!.length} employees'),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || branch == null || exporting) return;
+    setState(() => exporting = true);
+    try {
+      final recordsByEmployee = <String, List<PayrollRecord>>{};
+      for (final record in widget.records) {
+        final id = record.employeeId.trim().toUpperCase();
+        (recordsByEmployee[id] ??= []).add(record);
+      }
+      final bytes = await AnnualPayslipExport.bulkPdf([
+        for (final employee in byBranch[branch]!)
+          (
+            summary: AnnualPayslipSummary(
+              employeeId: employee.employeeId,
+              year: reportYear,
+              records: recordsByEmployee[employee.employeeId.trim().toUpperCase()] ?? [],
+              welfare: welfare,
+            ),
+            name: employee.name,
+          ),
+      ], branch: label(branch));
+      if (!mounted) return;
+      final fileBranch = branch.replaceAll(RegExp(r'[^A-Z0-9_-]'), '_');
+      await Printing.layoutPdf(
+        name: 'Annual_Salary_${fileBranch}_$reportYear.pdf',
+        format: PdfPageFormat.a4.landscape,
+        onLayout: (_) async => bytes,
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to print branch reports: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => exporting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final employees = [...widget.employees]
@@ -247,6 +317,15 @@ class _EmployeeAnnualPayslipSummaryState
                     : () => export(summary!, employee!.name, true),
                 icon: const Icon(Icons.picture_as_pdf_outlined),
                 label: const Text('Print / Save PDF')),
+            OutlinedButton.icon(
+                onPressed: exporting ||
+                        loadingWelfare ||
+                        welfareError != null ||
+                        !employees.any((e) => e.branchId.trim().isNotEmpty)
+                    ? null
+                    : () => printBranch(employees),
+                icon: const Icon(Icons.print_outlined),
+                label: const Text('Print Branch PDF')),
             OutlinedButton.icon(
                 onPressed: summary == null ||
                         exporting ||

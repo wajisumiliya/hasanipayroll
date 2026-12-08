@@ -9,13 +9,16 @@ import 'annual_payslip_summary.dart';
 class AnnualPayslipExport {
   static String money(double? value) =>
       value == null ? '' : NumberFormat('#,##0.00').format(value);
-  static List<List<String>> salaryRows(AnnualPayslipSummary summary) => [
+  static List<List<String>> salaryRows(
+    AnnualPayslipSummary summary, {
+    String missingAmount = '—',
+  }) => [
         for (final m in summary.months)
           [
             '${m.month}',
             AnnualPayslipSummary.monthNames[m.month - 1],
             for (final amount in m.reportAmounts)
-              m.record == null ? '—' : money(amount),
+              m.record == null ? missingAmount : money(amount),
           ],
         ['', 'Annual total', ...summary.annualTotals.map(money)],
       ];
@@ -33,7 +36,13 @@ class AnnualPayslipExport {
               : ['${i + 1}', '', '', ''],
       ];
   static Future<Uint8List> pdf(
-      AnnualPayslipSummary summary, String name) async {
+      AnnualPayslipSummary summary, String name) =>
+      bulkPdf([(summary: summary, name: name)]);
+
+  static Future<Uint8List> bulkPdf(
+      Iterable<({AnnualPayslipSummary summary, String name})> reports, {
+      String? branch,
+  }) async {
     final doc = pw.Document();
     pw.MemoryImage? logo;
     try {
@@ -63,7 +72,8 @@ class AnnualPayslipExport {
             cellHeight: 16,
             cellAlignment: pw.Alignment.center,
             cellPadding: const pw.EdgeInsets.all(4));
-    doc.addPage(pw.Page(
+    for (final (:summary, :name) in reports) {
+      doc.addPage(pw.Page(
         pageFormat: PdfPageFormat.a4.landscape,
         margin: const pw.EdgeInsets.all(36),
         build: (_) => pw.FittedBox(
@@ -87,19 +97,18 @@ class AnnualPayslipExport {
                                   fontSize: 18,
                                   fontWeight: pw.FontWeight.bold))),
                       pw.SizedBox(height: 10),
-                      pw.Text('NAME: $name   |   ID: ${summary.employeeId}',
+                      pw.Text(
+                          'NAME: $name   |   ID: ${summary.employeeId}'
+                          '${branch == null ? '' : '   |   BRANCH: $branch'}',
                           style: const pw.TextStyle(fontSize: 10)),
                       pw.SizedBox(height: 10),
                       table(AnnualPayslipSummary.salaryHeaders,
-                          salaryRows(summary), {
+                          salaryRows(summary, missingAmount: ''), {
                         0: const pw.FixedColumnWidth(26),
                         1: const pw.FixedColumnWidth(70),
                         for (var i = 2; i < AnnualPayslipSummary.salaryHeaders.length; i++)
                           i: const pw.FlexColumnWidth(),
                       }),
-                      pw.SizedBox(height: 6),
-                      pw.Text(AnnualPayslipSummary.explanation,
-                          style: const pw.TextStyle(fontSize: 8)),
                       pw.SizedBox(height: 14),
                       pw.Center(
                           child: pw.Text(
@@ -116,6 +125,7 @@ class AnnualPayslipExport {
                         3: const pw.FlexColumnWidth(1.3),
                       }),
                     ])))));
+    }
     return doc.save();
   }
 

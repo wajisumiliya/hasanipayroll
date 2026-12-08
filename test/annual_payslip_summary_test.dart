@@ -19,6 +19,33 @@ PayrollRecord saved(String employee, String period, double salary,
     });
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('branch PDF prints one page per employee and keeps unsaved months blank',
+      () async {
+    final first = AnnualPayslipSummary(
+      employeeId: 'E1',
+      year: 2026,
+      records: [saved('E1', '2026-11-01', 2100)],
+    );
+    final second = AnnualPayslipSummary(
+      employeeId: 'E2',
+      year: 2026,
+      records: [saved('E2', '2026-11-01', 2400)],
+    );
+    final december = AnnualPayslipExport.salaryRows(first, missingAmount: '')[11];
+    expect(december.take(2), ['12', 'DECEMBER']);
+    expect(december.skip(2), everyElement(isEmpty));
+    final pdf = await AnnualPayslipExport.bulkPdf(
+      [(summary: first, name: 'First Employee'),
+       (summary: second, name: 'Second Employee')],
+      branch: 'Sungai Petani',
+    );
+    expect(RegExp(r'/Type\s*/Page\b').allMatches(latin1.decode(pdf)), hasLength(2));
+    final contents = pdfContents(pdf);
+    expect(contents, contains('First Employee'));
+    expect(contents, contains('Second Employee'));
+    expect(contents, contains('Sungai Petani'));
+    expect(contents, isNot(contains('All amounts in RM')));
+  });
   test(
       'annual values filter employee and year, compare previous year and avoid double increment',
       () {
