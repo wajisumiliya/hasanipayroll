@@ -76,6 +76,11 @@ void main() {
       await tester.ensureVisible(find.text('Dec 2025'));
       await tester.tap(find.text('Dec 2025'));
       await tester.pumpAndSettle();
+      expect(find.text('RM 2,800.00'), findsWidgets);
+      final totals = find.text('View saved employee totals');
+      await tester.ensureVisible(totals);
+      await tester.tap(totals);
+      await tester.pumpAndSettle();
       expect(find.text('Dec 25 · saved payroll'), findsOneWidget);
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();

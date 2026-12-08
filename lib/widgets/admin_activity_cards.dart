@@ -639,6 +639,40 @@ class AdminActivityCards extends StatelessWidget {
     final flashCards = late || increments;
     final compactEmpty = !showCelebrations && !lateOnly && late &&
         rows != null && rows.isEmpty;
+    final preview = Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: upcoming ? 260 : 0),
+                  child: rows == null
+                      ? const Center(
+                          child: Text('Report data unavailable. Refresh to retry.'))
+                      : rows.isEmpty
+                          ? Container(
+                              padding: EdgeInsets.symmetric(vertical: upcoming ? 0 : 22),
+                              decoration: BoxDecoration(
+                                color: color.withValues(alpha: .05),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  upcoming
+                                      ? 'No events in the next 5 days.'
+                                      : increments
+                                          ? 'No eligible employees for ${DateFormat('MMMM yyyy').format(month)}.'
+                                          : compactEmpty
+                                              ? 'No employees reached 3 occurrences this month.'
+                                              : 'No matching records for this month.',
+                                  style: const TextStyle(color: muted, fontSize: 12),
+                                ),
+                              ),
+                            )
+                          : flashCards
+                              ? _employeeFlashCards(
+                                  context, rows.take(5).toList(), headers,
+                                  values, color, late: late,
+                                )
+                              : recordsTable(context, rows.take(5).toList(),
+                                  headers, values, color)));
     final chip = OutlinedButton.icon(
         onPressed: upcoming ? null : () => chooseMonth(context),
         style: OutlinedButton.styleFrom(
@@ -712,40 +746,22 @@ class AdminActivityCards extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
                 child: stats(totals)),
           if (compactEmpty) const SizedBox(height: 10),
-          Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: upcoming ? 260 : 0),
-                  child: rows == null
-                      ? const Center(
-                          child: Text('Report data unavailable. Refresh to retry.'))
-                      : rows.isEmpty
-                          ? Container(
-                              padding: EdgeInsets.symmetric(vertical: upcoming ? 0 : 22),
-                              decoration: BoxDecoration(
-                                color: color.withValues(alpha: .05),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  upcoming
-                                      ? 'No events in the next 5 days.'
-                                      : increments
-                                          ? 'No eligible employees for ${DateFormat('MMMM yyyy').format(month)}.'
-                                          : compactEmpty
-                                              ? 'No employees reached 3 occurrences this month.'
-                                              : 'No matching records for this month.',
-                                  style: const TextStyle(color: muted, fontSize: 12),
-                                ),
-                              ),
-                            )
-                          : flashCards
-                              ? _employeeFlashCards(
-                                  context, rows.take(5).toList(), headers,
-                                  values, color, late: late,
-                                )
-                              : recordsTable(context, rows.take(5).toList(),
-                                  headers, values, color))),
+          if (increments && !showCelebrations && rows != null && rows.isNotEmpty)
+            ExpansionTile(
+              title: Text('Preview eligible employees (${rows.length})'),
+              tilePadding: const EdgeInsets.symmetric(horizontal: 20),
+              shape: const Border(),
+              collapsedShape: const Border(),
+              expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+                  ? AnimationStyle.noAnimation
+                  : const AnimationStyle(
+                      duration: Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                    ),
+              children: [preview],
+            )
+          else
+            preview,
           if (compactEmpty) const SizedBox(height: 12),
           if (!compactEmpty) Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 16, 14),

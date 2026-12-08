@@ -363,7 +363,7 @@ class AdminAnalytics extends StatelessWidget {
 }
 
 /// Eight months of saved gross payroll, with month-to-month comparisons.
-class MonthlyGrossPayrollCards extends StatelessWidget {
+class MonthlyGrossPayrollCards extends StatefulWidget {
   const MonthlyGrossPayrollCards({
     super.key,
     required this.months,
@@ -378,6 +378,13 @@ class MonthlyGrossPayrollCards extends StatelessWidget {
   final int highlightedIndex;
 
   @override
+  State<MonthlyGrossPayrollCards> createState() => _MonthlyGrossPayrollCardsState();
+}
+
+class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
+  DateTime? _selectedMonth;
+
+  @override
   Widget build(BuildContext context) {
     final currency =
         NumberFormat.currency(locale: 'en_MY', symbol: 'RM ', decimalDigits: 2);
@@ -386,6 +393,13 @@ class MonthlyGrossPayrollCards extends StatelessWidget {
     const navy = Color(0xFF092653);
     const blue = Color(0xFF1458B8);
     const gap = 12.0;
+    final months = widget.months;
+    final values = widget.values;
+    final selectedMonth = _selectedMonth;
+    final selectedIndex = selectedMonth == null ? -1 : months.indexOf(selectedMonth);
+    final activeIndex = selectedIndex >= 0 ? selectedIndex : widget.highlightedIndex;
+    final activeValue = activeIndex < 0 ? null : values[activeIndex];
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -400,7 +414,7 @@ class MonthlyGrossPayrollCards extends StatelessWidget {
           final change = value != null && previous != null && previous > 0
               ? (value - previous) / previous * 100
               : null;
-          final selected = index == highlightedIndex;
+          final selected = index == activeIndex;
           final ink = selected ? Colors.white : adminInk;
           final muted = selected ? const Color(0xFFD7E6FF) : adminMuted;
           final accent = selected ? const Color(0xFFD7E6FF) : blue;
@@ -420,7 +434,7 @@ class MonthlyGrossPayrollCards extends StatelessWidget {
               ),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: value == null ? null : () => onMonth(index),
+                onTap: () => setState(() => _selectedMonth = months[index]),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(
@@ -499,6 +513,49 @@ class MonthlyGrossPayrollCards extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: navy,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (activeIndex >= 0)
+                    Text(monthLabel.format(months[activeIndex]),
+                        style: const TextStyle(color: Color(0xFFD7E6FF))),
+                  const SizedBox(height: 4),
+                  if (activeValue == null)
+                    const Text('No saved payroll for this month.',
+                        style: TextStyle(color: Colors.white))
+                  else
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(begin: activeValue, end: activeValue),
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 520),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, value, child) => Text(
+                        currency.format(value),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 32,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  if (activeValue != null)
+                    TextButton(
+                      onPressed: () => widget.onMonth(activeIndex),
+                      style: TextButton.styleFrom(foregroundColor: Colors.white),
+                      child: const Text('View saved employee totals'),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: gap),
             Wrap(
               spacing: gap,
               runSpacing: gap,
@@ -509,7 +566,7 @@ class MonthlyGrossPayrollCards extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             const Text(
-              'Select a month to view saved employee totals.',
+              'Select a month to compare gross payroll.',
               style: TextStyle(color: adminMuted, fontSize: 11),
             ),
           ],
