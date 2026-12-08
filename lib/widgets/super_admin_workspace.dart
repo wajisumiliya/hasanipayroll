@@ -62,6 +62,7 @@ const _sections = <String, List<_Page>>{
     (25, 'Login and Access Control', Icons.lock_outline),
     (26, 'Payroll Controls', Icons.tune_outlined),
     (1, 'Employees', Icons.groups_outlined),
+    (35, 'Celebrations', Icons.card_giftcard_outlined),
     (17, 'Branch Passwords', Icons.key_outlined),
     (9, 'Branch Activity Logs', Icons.history),
     (7, 'Payroll Settings', Icons.settings_outlined),

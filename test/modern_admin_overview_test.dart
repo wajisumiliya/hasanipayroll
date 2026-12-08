@@ -145,9 +145,6 @@ ModernAdminOverview overviewWidget(
       onLateReport: late ?? () {},
       onGross: () {},
       onNet: () {},
-      birthdays: const [],
-      anniversaries: const [],
-      onCelebrate: (_, __) {},
       breakdown: const Text('Existing payroll details'),
       reports: AdminDashboardReportCards(
           itemBuilder: (width, report) => IvoryAdminReportCard(
@@ -241,10 +238,11 @@ void main() {
       for (final title in [
         'Attendance Late (3 and above)',
         'Increment List',
-        'Upcoming Birthdays',
-        'Work Anniversary'
       ]) {
         expect(find.byKey(ValueKey('activity-heading-$title')), findsOneWidget);
+      }
+      for (final title in ['Upcoming Birthdays', 'Work Anniversary']) {
+        expect(find.byKey(ValueKey('activity-heading-$title')), findsNothing);
       }
       await tester.ensureVisible(find.text('More management tools'));
       final toolsAction = find.text('Existing import and notification tools');

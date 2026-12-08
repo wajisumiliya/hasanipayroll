@@ -159,9 +159,6 @@ class ModernAdminOverview extends StatelessWidget {
     required this.onLateReport,
     required this.onGross,
     required this.onNet,
-    required this.birthdays,
-    required this.anniversaries,
-    required this.onCelebrate,
     required this.breakdown,
     required this.tools,
     this.reports,
@@ -174,7 +171,7 @@ class ModernAdminOverview extends StatelessWidget {
   final DateTime month;
   final String? branch;
   final Map<String, String> branches;
-  final List<Map<String, dynamic>> employees, birthdays, anniversaries;
+  final List<Map<String, dynamic>> employees;
   final double gross, deductions, net;
   final Future<Map<String, dynamic>> activity;
   final ValueChanged<DateTime> onMonth;
@@ -182,7 +179,6 @@ class ModernAdminOverview extends StatelessWidget {
   final ValueChanged<int> onNavigate;
   final Future<void> Function() onRefresh;
   final VoidCallback onLateReport, onGross, onNet;
-  final void Function(Map<String, dynamic>, bool) onCelebrate;
   final Widget breakdown, tools;
   final Widget? reports, analytics, workforceHeader;
   final List<Map<String, dynamic>> payrollRecords;
@@ -917,66 +913,6 @@ class ModernAdminOverview extends StatelessWidget {
           ],
         ),
       );
-  Widget celebrations() => panel(
-        'Upcoming celebrations',
-        Icons.card_giftcard_outlined,
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final item in [
-              (birthdays, false, 'Birthday', Icons.cake_outlined),
-              (anniversaries, true, 'Work anniversary', Icons.star_outline),
-            ]) ...[
-              Text(
-                item.$3,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: adminInk,
-                ),
-              ),
-              if (item.$1.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    'No events in the next 3 days',
-                    style: TextStyle(fontSize: 12, color: adminMuted),
-                  ),
-                )
-              else
-                ...item.$1.take(3).map(
-                      (e) => ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        leading: Icon(
-                          item.$4,
-                          color: const Color(0xFFD7A22F),
-                          size: 20,
-                        ),
-                        title: Text(
-                          '${e['name']}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          (e['days'] as int) == 0
-                              ? 'Today'
-                              : (e['days'] as int) == 1
-                                  ? 'Tomorrow'
-                                  : 'In ${e['days']} days',
-                        ),
-                        trailing: IconButton(
-                          tooltip: 'Send ${item.$3.toLowerCase()} wish',
-                          onPressed: () => onCelebrate(e, item.$2),
-                          icon: const Icon(Icons.send_outlined, size: 17),
-                        ),
-                      ),
-                    ),
-              const SizedBox(height: 8),
-            ],
-          ],
-        ),
-      );
-
   Widget executiveHeader(BuildContext context) => LayoutBuilder(
         builder: (_, c) {
           final compact = c.maxWidth < 720;
@@ -1232,8 +1168,6 @@ class ModernAdminOverview extends StatelessWidget {
                           attendance(m),
                           const SizedBox(height: 18),
                           approvals(m),
-                          const SizedBox(height: 18),
-                          celebrations(),
                         ],
                       ),
                     );
@@ -2317,6 +2251,7 @@ class _ReferencePayrollDashboard extends StatelessWidget {
   Widget _detailsAndTools() =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AdminActivityCards(
+            showCelebrations: false,
             branchLabels: view.branches,
             month: view.month,
             branch: view.branch,

@@ -602,6 +602,8 @@ class _AdminDashboardState extends State<AdminDashboard>
         return 'Attendance Late';
       case 20:
         return 'Salary Report';
+      case 35:
+        return 'Celebrations';
       default:
         return 'Dashboard';
     }
@@ -722,6 +724,8 @@ class _AdminDashboardState extends State<AdminDashboard>
         return _branchPasswordPage();
       case 18:
         return _modernLateReportPage();
+      case 35:
+        return _celebrationsPage();
       case 20:
         return SalaryReportPage(
           load: service.loadSalaryReport,
@@ -1252,6 +1256,8 @@ class _AdminDashboardState extends State<AdminDashboard>
           : [
               item('Overview', Icons.grid_view_rounded, 0),
               item('Employees', Icons.groups_rounded, 1),
+              if (service.currentUser?.isReviewer != true)
+                item('Celebrations', Icons.card_giftcard_outlined, 35),
               item('Attendance', Icons.event_available_rounded, 3),
               item('Payroll', Icons.account_balance_wallet_rounded, 2),
               if (service.currentUser?.isReviewer != true)
@@ -2400,8 +2406,7 @@ class _AdminDashboardState extends State<AdminDashboard>
     required List<String> dateKeys,
     bool anniversary = false,
   }) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = _malaysiaToday();
     final events = <Map<String, dynamic>>[];
     for (final employee in employees) {
       DateTime? original;
@@ -2413,15 +2418,15 @@ class _AdminDashboardState extends State<AdminDashboard>
       if (anniversary && !original.isBefore(today)) continue;
 
       DateTime occurrence(int year) {
-        final lastDay = DateTime(year, original!.month + 1, 0).day;
-        return DateTime(year, original.month,
+        final lastDay = DateTime.utc(year, original!.month + 1, 0).day;
+        return DateTime.utc(year, original.month,
             original.day > lastDay ? lastDay : original.day);
       }
 
       var next = occurrence(today.year);
       if (next.isBefore(today)) next = occurrence(today.year + 1);
       final days = next.difference(today).inDays;
-      if (days > 3) continue;
+      if (days > 5 || (anniversary && next.year <= original.year)) continue;
       events.add({
         'employee_id':
             (employee['employee_id'] ?? employee['id'] ?? '').toString(),
@@ -2434,6 +2439,143 @@ class _AdminDashboardState extends State<AdminDashboard>
     }
     events.sort((a, b) => (a['date'] as DateTime).compareTo(b['date']));
     return events;
+  }
+
+  Widget _celebrationsPage() {
+    if (service.currentUser?.isReviewer == true) return const SizedBox.shrink();
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: _employeeDirectoryData(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+            child: TextButton(
+              onPressed: () => setState(() {
+                _adminEmployeesFuture = null;
+                _employeeRowsAt = null;
+              }),
+              child: const Text('Unable to load celebrations. Retry'),
+            ),
+          );
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final employees = snapshot.data!.where(_isActive).toList();
+        final birthdays = _upcomingEmployeeEvents(
+          employees,
+          dateKeys: const ['birthday', 'date_of_birth'],
+        );
+        final anniversaries = _upcomingEmployeeEvents(
+          employees,
+          dateKeys: const ['joining_date', 'joiningDate'],
+          anniversary: true,
+        );
+
+        Widget panel(
+          String title,
+          List<Map<String, dynamic>> events,
+          IconData icon,
+          Color accent, {
+          bool anniversary = false,
+        }) {
+          return Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: accent.withValues(alpha: .25)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [
+                  Icon(icon, color: accent),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(title, style: const TextStyle(
+                      fontSize: 19, color: adminInk, fontWeight: FontWeight.w800,
+                    )),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                if (events.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('No events in the next 5 days.'),
+                  ),
+                for (final event in events)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: .04),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: accent.withValues(alpha: .15)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${event['name']}', style: const TextStyle(
+                          color: adminInk, fontWeight: FontWeight.w800,
+                        )),
+                        const SizedBox(height: 2),
+                        Text('${event['employee_id']}', style: const TextStyle(color: adminMuted)),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(DateFormat('d MMM yyyy').format(event['date'] as DateTime)),
+                            Text(
+                              anniversary
+                                  ? '${event['years']} ${event['years'] == 1 ? 'year' : 'years'}'
+                                  : event['days'] == 0
+                                      ? 'Today'
+                                      : event['days'] == 1 ? 'Tomorrow' : 'In ${event['days']} days',
+                              style: TextStyle(color: accent, fontWeight: FontWeight.w700),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => _sendCelebrationNotification(event, anniversary: anniversary),
+                              icon: const Icon(Icons.send_outlined, size: 16),
+                              label: const Text('Send Wishes'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          );
+        }
+
+        final birthdayPanel = panel(
+          'Upcoming Birthdays', birthdays, Icons.cake_outlined,
+          const Color(0xFF95620D),
+        );
+        final anniversaryPanel = panel(
+          'Work Anniversaries', anniversaries, Icons.workspace_premium_outlined,
+          const Color(0xFF1557AA), anniversary: true,
+        );
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(18),
+          child: LayoutBuilder(
+            builder: (context, constraints) => constraints.maxWidth >= 720
+                ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: birthdayPanel),
+                    const SizedBox(width: 16),
+                    Expanded(child: anniversaryPanel),
+                  ])
+                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    birthdayPanel,
+                    const SizedBox(height: 16),
+                    anniversaryPanel,
+                  ]),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _sendCelebrationNotification(
@@ -2457,37 +2599,107 @@ class _AdminDashboardState extends State<AdminDashboard>
             ? '🎂 Happy Birthday, $name! 🎉\nWishing you good health, happiness, and a wonderful year ahead. Thank you for being part of the Hasani Books family. Enjoy your special day!\n— From all of us at Hasani Books 💙'
             : 'Hi $name, your birthday is coming up in $days day${days == 1 ? '' : 's'}!');
 
-    final confirmed = await showDialog<bool>(
+    var notificationTitle = title;
+    var notificationBody = body;
+    var sending = false;
+    String? errorText;
+    await showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Send $title?'),
-        content: Text('$body\n\nThis will be sent directly to $name.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text(anniversary ? 'Send Anniversary Wishes' : 'Send Birthday Wishes'),
+          scrollable: true,
+          content: SizedBox(
+            width: 460,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('$name · $employeeId'),
+                const SizedBox(height: 12),
+                TextFormField(
+                  initialValue: title,
+                  enabled: !sending,
+                  maxLength: 160,
+                  onChanged: (value) => update(() => notificationTitle = value),
+                  decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder()),
+                ),
+                TextFormField(
+                  initialValue: body,
+                  enabled: !sending,
+                  minLines: 3,
+                  maxLines: 5,
+                  maxLength: 2000,
+                  onChanged: (value) => update(() => notificationBody = value),
+                  decoration: const InputDecoration(labelText: 'Message', border: OutlineInputBorder()),
+                ),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEAF2FC),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.notifications_outlined),
+                    title: Text(notificationTitle.trim()),
+                    subtitle: Text(
+                      notificationBody.trim(),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                if (errorText != null)
+                  Text(errorText!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
+            ),
           ),
-          FilledButton.icon(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            icon: const Icon(Icons.send_outlined),
-            label: const Text('Send'),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton.icon(
+              onPressed: sending ? null : () async {
+                final subject = notificationTitle.trim();
+                final message = notificationBody.trim();
+                if (subject.isEmpty || message.isEmpty ||
+                    subject.length > 160 || message.length > 2000) {
+                  update(() => errorText = 'Enter a valid title and message.');
+                  return;
+                }
+                update(() {
+                  sending = true;
+                  errorText = null;
+                });
+                try {
+                  final delivery = await NotificationService.sendWithResult(
+                    title: subject,
+                    body: message,
+                    audience: 'employee',
+                    employeeId: employeeId,
+                    type: anniversary ? 'work_anniversary' : 'birthday',
+                  );
+                  if (dialogContext.mounted) Navigator.pop(dialogContext);
+                  if (mounted) _message(delivery.message);
+                } catch (error) {
+                  if (dialogContext.mounted) {
+                    update(() {
+                      sending = false;
+                      errorText = 'Unable to send notification: $error';
+                    });
+                  }
+                }
+              },
+              icon: const Icon(Icons.send_outlined),
+              label: Text(sending ? 'Sending…' : 'Send Notification'),
+            ),
+          ],
+        ),
       ),
     );
-    if (confirmed != true || !mounted) return;
-    try {
-      final delivery = await NotificationService.sendWithResult(
-        title: title,
-        body: body,
-        audience: 'employee',
-        employeeId: employeeId,
-        type: anniversary ? 'work_anniversary' : 'birthday',
-      );
-      if (mounted) _message(delivery.message);
-    } catch (error) {
-      if (mounted) _message('Unable to send notification: $error');
-    }
   }
 
   void _showDepartmentFlow(List<Map<String, dynamic>> employees) {
@@ -2862,7 +3074,6 @@ class _AdminDashboardState extends State<AdminDashboard>
             selectedDashboardBranchId == null ||
             _dashboardBranchKey(_payrollBranchIdFromEmployee(employee)) ==
                 selectedDashboardBranchId).toList();
-        final selectedActiveEmployees = branchEmployees.where(_isActive).toList();
         bool isForeign(Map<String, dynamic> employee) =>
             (employee['address'] ?? '').toString().toUpperCase().contains('FRN');
 
@@ -2897,16 +3108,6 @@ class _AdminDashboardState extends State<AdminDashboard>
           workforce[category]!.add(employee);
           workforce['Total']!.add(employee);
         }
-
-        final upcomingBirthdays = _upcomingEmployeeEvents(
-          selectedActiveEmployees,
-          dateKeys: const ['birthday', 'date_of_birth'],
-        );
-        final upcomingAnniversaries = _upcomingEmployeeEvents(
-          selectedActiveEmployees,
-          dateKeys: const ['joining_date', 'joiningDate'],
-          anniversary: true,
-        );
 
         double sumField(String key) => periodPayroll.fold<double>(
               0,
@@ -3002,10 +3203,6 @@ class _AdminDashboardState extends State<AdminDashboard>
               title: 'Gross Payroll', metric: 'gross'),
           onNet: () => _showPayrollFlow(employees, periodPayroll,
               title: 'Net Payroll', metric: 'net'),
-          birthdays: upcomingBirthdays,
-          anniversaries: upcomingAnniversaries,
-          onCelebrate: (person, anniversary) =>
-              _sendCelebrationNotification(person, anniversary: anniversary),
           reports: AdminDashboardReportCards(itemBuilder: (width, report) {
             final bytes = switch (report) {
               'EPF' => dashboardEpfLogoBytes,
@@ -3147,9 +3344,6 @@ class _AdminDashboardState extends State<AdminDashboard>
     required VoidCallback onLateReport,
     required VoidCallback onGross,
     required VoidCallback onNet,
-    required List<Map<String, dynamic>> birthdays,
-    required List<Map<String, dynamic>> anniversaries,
-    required void Function(Map<String, dynamic>, bool) onCelebrate,
     required Widget reports,
     required Widget tools,
     required Widget breakdown,
@@ -3175,9 +3369,6 @@ class _AdminDashboardState extends State<AdminDashboard>
         onLateReport: onLateReport,
         onGross: onGross,
         onNet: onNet,
-        birthdays: birthdays,
-        anniversaries: anniversaries,
-        onCelebrate: onCelebrate,
         reports: reports,
         tools: tools,
         breakdown: breakdown,

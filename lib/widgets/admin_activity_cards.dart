@@ -21,6 +21,7 @@ class AdminActivityCards extends StatelessWidget {
       required this.onPayroll,
       this.referenceDate,
       this.lateOnly = false,
+      this.showCelebrations = true,
       this.branchLabels = const {}});
   final DateTime month;
   final String? branch;
@@ -30,6 +31,7 @@ class AdminActivityCards extends StatelessWidget {
   final VoidCallback onLate, onPayroll;
   final DateTime? referenceDate;
   final bool lateOnly;
+  final bool showCelebrations;
   final Map<String, String> branchLabels;
   static const ink = Color(0xFF0B1A3C), muted = Color(0xFF3C587F);
   static const pink = Color(0xFFFF214B),
@@ -960,7 +962,7 @@ class AdminActivityCards extends StatelessWidget {
               note:
                   'Eligibility Basis uses the latest recorded increment for the selected month. Employees already awarded an increment are removed from the pending list. Eligible From is six months later. Overdue awards remain eligible through month ten after the last increment. Blank inc_details uses six or more months of service for employees who joined from 1 January 2026. Active employees only. Salary and allowances come from salary defaults.',
               increments: true),
-          card(context,
+          if (showCelebrations && !lateOnly) card(context,
               title: 'Upcoming Birthdays',
               subtitle: 'Employees celebrating their birthday',
               color: gold,
@@ -974,7 +976,7 @@ class AdminActivityCards extends StatelessWidget {
                   ],
               note: 'Shows upcoming birthdays within the next 5 days.',
               upcoming: true),
-          card(context,
+          if (showCelebrations && !lateOnly) card(context,
               title: 'Work Anniversary',
               subtitle: 'Employees celebrating their service anniversary',
               color: blue,
