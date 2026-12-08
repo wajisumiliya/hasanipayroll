@@ -154,11 +154,15 @@ class _EmployeeAnnualPayslipSummaryState
     }
   }
 
+  bool _canPrint(Employee employee) =>
+      employee.isActive &&
+      employee.employmentStatus.trim().toLowerCase() == 'active';
+
   Future<void> printBranch(List<Employee> employees) async {
     final byBranch = <String, List<Employee>>{};
     for (final employee in employees) {
       final branchId = employee.branchId.trim().toUpperCase();
-      if (branchId.isNotEmpty) {
+      if (branchId.isNotEmpty && _canPrint(employee)) {
         (byBranch[branchId] ??= []).add(employee);
       }
     }
@@ -179,7 +183,7 @@ class _EmployeeAnnualPayslipSummaryState
           for (final id in branches)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(dialogContext, id),
-              child: Text('${label(id)} · ${byBranch[id]!.length} employees'),
+              child: Text('${label(id)} · ${byBranch[id]!.length} active employees'),
             ),
         ],
       ),
@@ -310,6 +314,8 @@ class _EmployeeAnnualPayslipSummaryState
                       importing ? 'Importing...' : 'Import Welfare Excel')),
             OutlinedButton.icon(
                 onPressed: summary == null ||
+                        employee == null ||
+                        !_canPrint(employee) ||
                         exporting ||
                         loadingWelfare ||
                         welfareError != null
@@ -321,7 +327,8 @@ class _EmployeeAnnualPayslipSummaryState
                 onPressed: exporting ||
                         loadingWelfare ||
                         welfareError != null ||
-                        !employees.any((e) => e.branchId.trim().isNotEmpty)
+                        !employees.any((e) =>
+                            _canPrint(e) && e.branchId.trim().isNotEmpty)
                     ? null
                     : () => printBranch(employees),
                 icon: const Icon(Icons.print_outlined),
