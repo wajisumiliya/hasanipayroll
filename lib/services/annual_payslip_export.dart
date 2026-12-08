@@ -3,6 +3,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:excel_plus/excel_plus.dart' as xls;
 import 'package:intl/intl.dart';
+import 'package:image/image.dart' as img;
 import 'annual_payslip_summary.dart';
 
 class AnnualPayslipExport {
@@ -13,11 +14,10 @@ class AnnualPayslipExport {
           [
             '${m.month}',
             AnnualPayslipSummary.monthNames[m.month - 1],
-            money(m.salary),
-            money(m.allowance),
-            money(m.increment),
-            money(m.total)
+            for (final amount in m.reportAmounts)
+              m.record == null ? '—' : money(amount),
           ],
+        ['', 'Annual total', ...summary.annualTotals.map(money)],
       ];
   static List<List<String>> bonusRows(AnnualPayslipSummary summary) => [
         for (var i = 0;
@@ -38,8 +38,16 @@ class AnnualPayslipExport {
     pw.MemoryImage? logo;
     try {
       final data = await rootBundle.load('assets/hasani_books_logo.jpg');
-      logo = pw.MemoryImage(
+      final decoded = img.decodeJpg(
           data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+      if (decoded != null) {
+        final monochrome = img.grayscale(decoded);
+        for (final pixel in monochrome) {
+          final value = pixel.r < 190 ? 0 : 255;
+          pixel.setRgb(value, value, value);
+        }
+        logo = pw.MemoryImage(img.encodePng(monochrome));
+      }
     } catch (_) {}
     pw.Widget table(List<String> headers, List<List<String>> rows,
             Map<int, pw.TableColumnWidth> widths) =>
@@ -52,17 +60,17 @@ class AnnualPayslipExport {
             cellStyle: const pw.TextStyle(fontSize: 8),
             headerDecoration: const pw.BoxDecoration(color: PdfColors.white),
             border: pw.TableBorder.all(width: .7),
-            cellHeight: 24,
+            cellHeight: 16,
             cellAlignment: pw.Alignment.center,
             cellPadding: const pw.EdgeInsets.all(4));
     doc.addPage(pw.Page(
-        pageFormat: PdfPageFormat.a4,
+        pageFormat: PdfPageFormat.a4.landscape,
         margin: const pw.EdgeInsets.all(36),
         build: (_) => pw.FittedBox(
             fit: pw.BoxFit.scaleDown,
             alignment: pw.Alignment.topCenter,
             child: pw.SizedBox(
-                width: PdfPageFormat.a4.width - 72,
+                width: PdfPageFormat.a4.landscape.width - 72,
                 child: pw.Column(
                     mainAxisSize: pw.MainAxisSize.min,
                     crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -84,12 +92,15 @@ class AnnualPayslipExport {
                       pw.SizedBox(height: 10),
                       table(AnnualPayslipSummary.salaryHeaders,
                           salaryRows(summary), {
-                        0: const pw.FixedColumnWidth(22),
-                        1: const pw.FixedColumnWidth(100),
-                        for (var i = 2; i < 6; i++)
+                        0: const pw.FixedColumnWidth(26),
+                        1: const pw.FixedColumnWidth(70),
+                        for (var i = 2; i < AnnualPayslipSummary.salaryHeaders.length; i++)
                           i: const pw.FlexColumnWidth(),
                       }),
-                      pw.SizedBox(height: 24),
+                      pw.SizedBox(height: 6),
+                      pw.Text(AnnualPayslipSummary.explanation,
+                          style: const pw.TextStyle(fontSize: 8)),
+                      pw.SizedBox(height: 14),
                       pw.Center(
                           child: pw.Text(
                               'WELFARE/GIFT/BONUS YEAR ${summary.year}',
@@ -142,19 +153,17 @@ class AnnualPayslipExport {
 
     row(0, ['ANNUAL SALARY YEAR ${summary.year}'], header: true);
     sheet.merge(
-        xls.CellIndex.indexByString('A1'), xls.CellIndex.indexByString('F2'));
+        xls.CellIndex.indexByString('A1'), xls.CellIndex.indexByString('M2'));
     row(2, ['NAME: $name', '', 'ID: ${summary.employeeId}']);
     row(4, AnnualPayslipSummary.salaryHeaders, header: true);
     for (final m in summary.months) {
       row(4 + m.month, [
         m.month,
         AnnualPayslipSummary.monthNames[m.month - 1],
-        m.salary ?? '',
-        m.allowance ?? '',
-        m.increment ?? '',
-        m.total ?? ''
+        for (final amount in m.reportAmounts) amount ?? ''
       ]);
     }
+    row(17, ['', 'Annual total', ...summary.annualTotals], header: true);
     row(19, ['WELFARE/GIFT/BONUS YEAR ${summary.year}'], header: true);
     sheet.merge(
         xls.CellIndex.indexByString('A20'), xls.CellIndex.indexByString('F20'));
@@ -175,7 +184,7 @@ class AnnualPayslipExport {
       sheet.merge(xls.CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: r),
           xls.CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: r));
     }
-    for (var c = 0; c < 6; c++) {
+    for (var c = 0; c < AnnualPayslipSummary.salaryHeaders.length; c++) {
       sheet.setColumnWidth(
           c,
           c == 0

@@ -2,7 +2,15 @@ import '../models/payroll.dart';
 
 class AnnualSalaryMonth {
   const AnnualSalaryMonth(
-      this.month, this.salary, this.allowance, this.increment);
+      this.month, this.salary, this.allowance, this.increment, [this.record]);
+  final PayrollRecord? record;
+
+  List<double?> get reportAmounts => [
+        salary, record?.elaunKedatangan, record?.otherAllowance,
+        record?.elaunMakanan, record?.overtime, record?.cutiUmum,
+        record?.epfEmployer, record?.socsoEmployer, record?.eisEmployer,
+        increment, record?.netPay,
+      ];
   final int month;
   final double? salary, allowance, increment;
   double? get total =>
@@ -56,7 +64,7 @@ class AnnualPayslipSummary {
                 previous.salaryBase -
                 allowances(previous));
         selected[p.period.month] = AnnualSalaryMonth(
-            p.period.month, p.salaryBase, allowance, increase);
+            p.period.month, p.salaryBase, allowance, increase, p);
         if (p.bonus != 0) bonuses.add(p);
       }
       previous = p;
@@ -115,13 +123,21 @@ class AnnualPayslipSummary {
     'NOVEMBER',
     'DECEMBER'
   ];
+  List<double> get annualTotals {
+    final totals = List.filled(salaryHeaders.length - 2, 0.0);
+    for (final month in months) {
+      final values = month.reportAmounts;
+      for (var i = 0; i < values.length; i++) {
+        totals[i] += values[i] ?? 0;
+      }
+    }
+    return totals.map(annualMoney).toList();
+  }
+
   static const salaryHeaders = [
-    'NO',
-    'MONTH',
-    'SALARY\n(RM)',
-    'ALLOWANCE\n(RM)',
-    'INCREMENT\n(RM)',
-    'TOTAL AMOUNT\n(RM)'
+    'S.No', 'Month', 'Basic', 'Elaun\nKedatangan', 'Elaun',
+    'Elaun\nMakanan', 'Overtime', 'Cuti Umum', 'EPF\nEmployer',
+    'SOCSO\nEmployer', 'EIS\nEmployer', 'Increment', 'Net Salary',
   ];
   static const bonusHeaders = [
     'NO',
@@ -130,8 +146,7 @@ class AnnualPayslipSummary {
     'TOTAL AMOUNT\n(RM)'
   ];
   static const explanation =
-      'Salary is saved basic/FW pay; allowance includes saved allowances. '
-      'Increment compares salary plus allowances with the previous saved payroll. Only exact RM50 steps from RM50 to RM1,000 are shown; they are already included in the total. '
-      'Total is salary plus allowances, before deductions. Welfare, gifts and bonuses are listed separately. '
-      'Other earnings and deductions are not part of these columns. Blank months have no saved payroll.';
+      'All amounts in RM. Elaun = Elaun Perkhidmatan + Elaun Kerajinan. '
+      'Increment compares salary plus allowances against the previous saved payroll and shows qualifying RM50 steps. '
+      'Net Salary is the final saved payroll amount. A dash indicates no saved payroll for that month.';
 }

@@ -77,8 +77,8 @@ void main() {
     final sheet = book['Annual Summary'];
     expect(sheet.cell(xls.CellIndex.indexByString('C6')).value,
         anyOf(xls.IntCellValue(2100), xls.DoubleCellValue(2100)));
-    expect(sheet.cell(xls.CellIndex.indexByString('F6')).value,
-        anyOf(xls.IntCellValue(2200), xls.DoubleCellValue(2200)));
+    expect(sheet.cell(xls.CellIndex.indexByString('D6')).value,
+        anyOf(xls.IntCellValue(100), xls.DoubleCellValue(100)));
     expect(sheet.cell(xls.CellIndex.indexByString('C7')).value,
         anyOf(isNull, xls.TextCellValue('')));
     expect(sheet.cell(xls.CellIndex.indexByString('F23')).value,
@@ -171,12 +171,12 @@ void main() {
     expect(summary.months[1].increment, 100);
     expect(summary.months[2].increment, isNull);
     expect(summary.months[0].total, 2740);
-    expect(AnnualPayslipExport.salaryRows(summary)[0][4], '');
+    expect(AnnualPayslipExport.salaryRows(summary)[0][11], '');
     final sheet = xls.Excel.decodeBytes(
         AnnualPayslipExport.excel(summary, 'Sample'))['Annual Summary'];
-    expect(sheet.cell(xls.CellIndex.indexByString('E6')).value,
+    expect(sheet.cell(xls.CellIndex.indexByString('L6')).value,
         anyOf(isNull, xls.TextCellValue('')));
-    expect(sheet.cell(xls.CellIndex.indexByString('E7')).value,
+    expect(sheet.cell(xls.CellIndex.indexByString('L7')).value,
         anyOf(xls.IntCellValue(100), xls.DoubleCellValue(100)));
   });
 }

@@ -29,7 +29,7 @@ void main() {
       expect(find.text('WELFARE/GIFT/BONUS YEAR 2024'), findsOneWidget);
       expect(find.byType(Table), findsNWidgets(2));
       expect(tester.widget<Table>(find.byType(Table).first).children,
-          hasLength(13));
+          hasLength(14));
       final salaryRect = tester.getRect(find.byType(Table).first);
       final welfareRect = tester.getRect(find.byType(Table).last);
       expect(welfareRect.top, greaterThan(salaryRect.bottom));

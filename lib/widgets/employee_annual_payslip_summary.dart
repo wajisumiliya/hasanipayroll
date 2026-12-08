@@ -133,7 +133,7 @@ class _EmployeeAnnualPayslipSummaryState
         final bytes = await AnnualPayslipExport.pdf(summary, name);
         await Printing.layoutPdf(
             name: '$filename.pdf',
-            format: PdfPageFormat.a4,
+            format: PdfPageFormat.a4.landscape,
             onLayout: (_) async => bytes);
       } else {
         await FileSaver.instance.saveFile(
@@ -272,7 +272,11 @@ class _EmployeeAnnualPayslipSummaryState
             child: Text(
                 'Choose an employee and year to view the annual payslip summary.'))
       else ...[
-        AnnualPayslipForm(summary: summary, name: employee!.name),
+        AnnualPayslipForm(
+          summary: summary,
+          name: employee!.name,
+          branch: employee.branchId,
+        ),
         const SizedBox(height: 12),
         const Text(AnnualPayslipSummary.explanation,
             style: TextStyle(fontSize: 12, color: Colors.black54)),

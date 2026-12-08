@@ -43,7 +43,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('2025').last);
     await tester.pumpAndSettle();
-    expect(find.text('ANNUAL SALARY YEAR 2025'), findsOneWidget);
+    expect(find.text('Annual Salary Report · 2025'), findsOneWidget);
     expect(find.text('1,234.00'), findsWidgets);
     expect(find.text('2,345.00'), findsNothing);
     expect(find.text('NAME: Sample Employee   |   ID: E1'), findsOneWidget);
