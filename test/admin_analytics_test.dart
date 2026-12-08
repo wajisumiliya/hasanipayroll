@@ -67,6 +67,9 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Monthly Gross Payroll Amount'), findsOneWidget);
       expect(find.byType(MonthlyGrossPayrollCards), findsOneWidget);
+      expect(find.text('Payroll Summary'), findsOneWidget);
+      expect(find.text('Net pay · 89.0%'), findsOneWidget);
+      expect(find.text('Deductions · 11.0%'), findsOneWidget);
       expect(find.text('RM 3,000.00'), findsWidgets);
       expect(find.text('No saved payroll'), findsWidgets);
       expect(find.text('+7.1%'), findsOneWidget);

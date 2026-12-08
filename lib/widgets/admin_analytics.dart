@@ -1,5 +1,4 @@
 import '../services/saved_payroll_amounts.dart';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'modern_admin_overview.dart';
@@ -145,31 +144,87 @@ class AdminAnalytics extends StatelessWidget {
     return id(row);
   }
 
-  Widget bar(String label, double value, double max, Color color,
-          {String? caption}) =>
-      Padding(
-          padding: const EdgeInsets.only(bottom: 15),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(
-                  child: Text(label,
-                      style: const TextStyle(color: adminMuted, fontSize: 12))),
-              Text(caption ?? money(value),
-                  style: const TextStyle(
-                      color: adminInk,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13))
-            ]),
-            const SizedBox(height: 7),
-            ClipRRect(
-                borderRadius: BorderRadius.circular(5),
-                child: LinearProgressIndicator(
-                    value: max <= 0 ? 0 : (value / max).clamp(0, 1),
-                    minHeight: 9,
-                    backgroundColor: const Color(0xFFF1EEE8),
-                    color: color))
-          ]));
+  Widget _summaryAmount(String label, double value, {Color? background}) {
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(color: adminMuted, fontSize: 12)),
+        const SizedBox(height: 5),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            money(value),
+            style: TextStyle(
+              color: adminInk,
+              fontSize: background == null ? 29 : 20,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ],
+    );
+    if (background == null) return content;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: content,
+    );
+  }
+
+  Widget _payrollSplit(double net, double deductions) {
+    final combined = net + deductions;
+    if (net < 0 || deductions < 0 || combined <= 0) {
+      return const Text(
+        'Payroll split unavailable for these totals.',
+        style: TextStyle(color: adminMuted, fontSize: 12),
+      );
+    }
+    final netShare = net / combined;
+    final netPercent = '${(netShare * 100).toStringAsFixed(1)}%';
+    final deductionPercent = '${(deductions / combined * 100).toStringAsFixed(1)}%';
+    const blue = Color(0xFF1856A5);
+    const amber = Color(0xFFB57921);
+
+    Widget legend(String label, Color color) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(width: 9, height: 9, color: color),
+            const SizedBox(width: 6),
+            Text(label, style: const TextStyle(color: adminInk, fontSize: 12)),
+          ],
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(
+            value: netShare,
+            minHeight: 12,
+            valueColor: const AlwaysStoppedAnimation<Color>(blue),
+            backgroundColor: amber,
+            semanticsLabel: 'Payroll split',
+            semanticsValue: '$netPercent net pay, $deductionPercent deductions',
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 14,
+          runSpacing: 6,
+          children: [
+            legend('Net pay · $netPercent', blue),
+            legend('Deductions · $deductionPercent', amber),
+          ],
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -209,22 +264,41 @@ class AdminAnalytics extends StatelessWidget {
           },
         ));
     final split = card(
-        'Payroll composition',
+        'Payroll Summary',
         '$period · ${current.length} saved payroll records',
         current.isEmpty
             ? empty('No saved payroll for this month.')
-            : Column(children: [
-                bar('Gross earnings', gross, math.max(gross, net), adminGold),
-                bar('Net pay', net, math.max(gross, net),
-                    const Color(0xFF27675D)),
-                bar('Employee deductions', deduction, math.max(gross, net),
-                    const Color(0xFFB46B45)),
-                Text(
-                    gross > 0 && net >= 0 && deduction >= 0
-                        ? '${(net / gross * 100).toStringAsFixed(1)}% net pay · ${(deduction / gross * 100).toStringAsFixed(1)}% deductions'
-                        : 'Review payroll values before interpreting the split.',
-                    style: const TextStyle(color: adminMuted, fontSize: 12)),
+            : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _summaryAmount('Gross earnings', gross),
                 const SizedBox(height: 14),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final netCard = _summaryAmount(
+                      'Net pay', net, background: const Color(0xFFEAF3FC),
+                    );
+                    final deductionCard = _summaryAmount(
+                      'Employee deductions', deduction,
+                      background: const Color(0xFFFAF1DF),
+                    );
+                    if (constraints.maxWidth < 285) {
+                      return Column(
+                        children: [netCard, const SizedBox(height: 10), deductionCard],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: netCard),
+                        const SizedBox(width: 10),
+                        Expanded(child: deductionCard),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 15),
+                _payrollSplit(net, deduction),
+                const Divider(height: 24),
                 for (final category in <String, String>{
                   'EPF (employee)': 'epf_employee',
                   'SOCSO (employee)': 'socso_employee',
