@@ -154,6 +154,103 @@ class _EmployeeAnnualPayslipSummaryState
     }
   }
 
+  final _reportEdits = <(String, int), Map<int, Map<int, double>>>{};
+
+  Future<void> _editReportMonth(AnnualPayslipSummary summary) async {
+    final month = await showDialog<AnnualSalaryMonth>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Choose a month to edit'),
+        children: [
+          for (final month in summary.months)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, month),
+              child: Text(AnnualPayslipSummary.monthNames[month.month - 1]),
+            ),
+        ],
+      ),
+    );
+    if (month == null || !mounted) return;
+
+    final form = GlobalKey<FormState>();
+    final edits = {...?summary.monthEdits[month.month]};
+    final base = month.reportAmounts;
+    final current = summary.reportAmounts(month);
+    final result = await showDialog<Map<int, double>>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text('Edit ${AnnualPayslipSummary.monthNames[month.month - 1]} ${summary.year}'),
+        content: SizedBox(
+          width: 420,
+          child: Form(
+            key: form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Edits apply to this report and its exports while this screen is open.'),
+                for (final index in AnnualPayslipSummary.editableAmounts)
+                  TextFormField(
+                    initialValue: current[index]?.toStringAsFixed(2) ?? '',
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: AnnualPayslipSummary.salaryHeaders[index + 2].replaceAll('\n', ' '),
+                      suffixText: 'RM',
+                    ),
+                    validator: (input) {
+                      final text = input?.trim() ?? '';
+                      if (text.isEmpty) return null;
+                      final value = double.tryParse(text.replaceAll(',', ''));
+                      return value == null || !value.isFinite || value < 0 || value > 9999999999.99
+                          ? 'Enter a valid non-negative amount.'
+                          : null;
+                    },
+                    onSaved: (input) {
+                      final value = double.tryParse((input ?? '').replaceAll(',', '').trim());
+                      if (value == null || annualMoney(value) == base[index]) {
+                        edits.remove(index);
+                      } else {
+                        edits[index] = annualMoney(value);
+                      }
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: edits.isEmpty ? null : () => Navigator.pop(context, <int, double>{}),
+            child: const Text('Reset month'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final state = form.currentState!;
+              if (!state.validate()) return;
+              state.save();
+              Navigator.pop(context, edits);
+            },
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      final key = (summary.employeeId, summary.year);
+      final months = _reportEdits.putIfAbsent(key, () => {});
+      if (result.isEmpty) {
+        months.remove(month.month);
+      } else {
+        months[month.month] = result;
+      }
+    });
+  }
+
   bool _canPrint(Employee employee) =>
       employee.isActive &&
       employee.employmentStatus.trim().toLowerCase() == 'active';
@@ -204,6 +301,7 @@ class _EmployeeAnnualPayslipSummaryState
               year: reportYear,
               records: recordsByEmployee[employee.employeeId.trim().toUpperCase()] ?? [],
               welfare: welfare,
+              monthEdits: _reportEdits[(employee.employeeId, reportYear)] ?? const {},
             ),
             name: employee.name,
           ),
@@ -255,7 +353,8 @@ class _EmployeeAnnualPayslipSummaryState
             employeeId: employee.employeeId,
             year: year,
             records: widget.records,
-            welfare: welfare);
+            welfare: welfare,
+            monthEdits: _reportEdits[(employee.employeeId, year)] ?? const {});
       } catch (e) {
         error = 'Unable to show annual summary: $e';
       }
@@ -312,6 +411,11 @@ class _EmployeeAnnualPayslipSummaryState
                   icon: const Icon(Icons.upload_file),
                   label: Text(
                       importing ? 'Importing...' : 'Import Welfare Excel')),
+            OutlinedButton.icon(
+                onPressed: summary == null || exporting
+                    ? null : () => _editReportMonth(summary!),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Edit report month')),
             OutlinedButton.icon(
                 onPressed: summary == null ||
                         employee == null ||

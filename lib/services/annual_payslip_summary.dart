@@ -5,17 +5,24 @@ class AnnualSalaryMonth {
       this.month, this.salary, this.allowance, this.increment, [this.record]);
   final PayrollRecord? record;
 
-  List<double?> get reportAmounts {
+  List<double?> get reportAmounts => amountsWithEdits(const {});
+
+  List<double?> amountsWithEdits(Map<int, double> edits) {
     final p = record;
-    if (p == null) return List.filled(AnnualPayslipSummary.salaryHeaders.length - 2, null);
-    final gross = annualMoney(p.salaryBase + p.elaunKedatangan +
-        p.otherAllowance + p.elaunMakanan + p.overtime + p.cutiUmum);
-    final net = annualMoney(gross + p.epfEmployer + p.socsoEmployer + p.eisEmployer);
-    return [
-      p.salaryBase, p.elaunKedatangan, p.otherAllowance, p.elaunMakanan,
-      p.overtime, p.cutiUmum, gross, p.epfEmployer, p.socsoEmployer,
-      p.eisEmployer, increment, net,
+    final values = <double?>[
+      p?.salaryBase, p?.elaunKedatangan, p?.otherAllowance,
+      p?.elaunMakanan, p?.overtime, p?.cutiUmum, null,
+      p?.epfEmployer, p?.socsoEmployer, p?.eisEmployer, increment, null,
     ];
+    if (p == null && edits.isEmpty) return values;
+    for (final index in AnnualPayslipSummary.editableAmounts) {
+      values[index] = edits[index] ?? values[index];
+    }
+    final gross = annualMoney(values.take(6).fold<double>(0.0, (total, v) => total + (v ?? 0)));
+    values[6] = gross;
+    values[11] = annualMoney(gross + (values[7] ?? 0) +
+        (values[8] ?? 0) + (values[9] ?? 0));
+    return values;
   }
   final int month;
   final double? salary, allowance, increment;
@@ -45,6 +52,7 @@ class AnnualPayslipSummary {
       {required this.employeeId,
       required this.year,
       required List<PayrollRecord> records,
+      this.monthEdits = const {},
       List<Map<String, dynamic>> welfare = const []}) {
     final history = records
         .where((p) =>
@@ -97,6 +105,7 @@ class AnnualPayslipSummary {
         (i) => selected[i + 1] ?? AnnualSalaryMonth(i + 1, null, null, null));
   }
   final String employeeId;
+  final Map<int, Map<int, double>> monthEdits;
   final int year;
   late final List<AnnualSalaryMonth> months;
   final List<PayrollRecord> bonuses = [];
@@ -129,10 +138,15 @@ class AnnualPayslipSummary {
     'NOVEMBER',
     'DECEMBER'
   ];
+  static const editableAmounts = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10];
+
+  List<double?> reportAmounts(AnnualSalaryMonth month) =>
+      month.amountsWithEdits(monthEdits[month.month] ?? const {});
+
   List<double> get annualTotals {
     final totals = List.filled(salaryHeaders.length - 2, 0.0);
     for (final month in months) {
-      final values = month.reportAmounts;
+      final values = reportAmounts(month);
       for (var i = 0; i < values.length; i++) {
         totals[i] += values[i] ?? 0;
       }

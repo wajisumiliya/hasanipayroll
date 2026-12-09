@@ -18,8 +18,9 @@ class AnnualPayslipExport {
           [
             '${m.month}',
             AnnualPayslipSummary.monthNames[m.month - 1],
-            for (final amount in m.reportAmounts)
-              m.record == null ? missingAmount : money(amount),
+            for (final amount in summary.reportAmounts(m))
+              m.record == null && !summary.monthEdits.containsKey(m.month)
+                  ? missingAmount : money(amount),
           ],
         ['', 'Annual total', ...summary.annualTotals.map(money)],
       ];
@@ -185,7 +186,7 @@ class AnnualPayslipExport {
       row(4 + m.month, [
         m.month,
         AnnualPayslipSummary.monthNames[m.month - 1],
-        for (final amount in m.reportAmounts) amount ?? ''
+        for (final amount in summary.reportAmounts(m)) amount ?? ''
       ], salary: true);
     }
     row(17, ['', 'Annual total', ...summary.annualTotals], header: true);

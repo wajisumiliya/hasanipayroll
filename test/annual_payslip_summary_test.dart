@@ -42,6 +42,26 @@ void main() {
     expect(month[13], '2,660.00');
   });
 
+  test('report edits recalculate a saved month and fill an unsaved month', () {
+    final record = saved('E1', '2026-11-01', 2000);
+    final summary = AnnualPayslipSummary(
+      employeeId: 'E1',
+      year: 2026,
+      records: [record],
+      monthEdits: {
+        11: {2: 125, 7: 40},
+        12: {0: 150, 8: 15},
+      },
+    );
+    final rows = AnnualPayslipExport.salaryRows(summary, missingAmount: '');
+    expect(rows[10][8], '2,125.00');
+    expect(rows[10][13], '2,165.00');
+    expect(rows[11][13], '165.00');
+    expect(rows[12][13], '2,330.00');
+    expect(rows[0][13], '');
+    expect(record.totalAllowance, 0);
+  });
+
   test('branch PDF prints one page per employee and keeps unsaved months blank',
       () async {
     final first = AnnualPayslipSummary(
