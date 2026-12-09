@@ -534,6 +534,30 @@ class AppService extends ChangeNotifier {
     );
   }
 
+  Future<Map<String, double>> loadAnnualReportExtraAllowances() async {
+    _requireSalaryReportAdmin();
+    final session = NeonApi.sessionVersion;
+    final rows = <Map<String, dynamic>>[];
+    for (var offset = 0;; offset += 1000) {
+      final page = await _database
+          .from('employee_salary_defaults')
+          .select('employee_id,annual_report_extra_allowance')
+          .gt('annual_report_extra_allowance', 0)
+          .order('employee_id')
+          .range(offset, offset + 999);
+      rows.addAll(page);
+      if (page.length < 1000) break;
+    }
+    if (session != NeonApi.sessionVersion) {
+      throw StateError('Session changed. Reload the summary.');
+    }
+    return {
+      for (final row in rows)
+        row['employee_id'].toString().trim().toUpperCase():
+            double.parse(row['annual_report_extra_allowance'].toString()),
+    };
+  }
+
   Future<List<Map<String, dynamic>>> loadEmployeeWelfare() async {
     _requireSalaryReportAdmin();
     final session = NeonApi.sessionVersion;

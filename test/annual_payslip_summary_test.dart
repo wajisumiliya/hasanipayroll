@@ -40,6 +40,14 @@ void main() {
     expect(month[4], '75.00');
     expect(month[8], '2,355.00');
     expect(month[13], '2,660.00');
+    final withExtra = AnnualPayslipSummary(
+        employeeId: 'E1', year: 2026, records: [record], extraAllowance: 50);
+    final rows = AnnualPayslipExport.salaryRows(withExtra);
+    expect(rows[10][4], '125.00');
+    expect(rows[10][8], month[8]);
+    expect(rows[10][13], month[13]);
+    expect(rows[11][4], '—');
+    expect(withExtra.annualTotals, summary.annualTotals);
   });
 
   test('branch PDF prints one page per employee and keeps unsaved months blank',

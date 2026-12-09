@@ -207,6 +207,14 @@ export async function ensureApplicationSchema(pool) {
       await client.query(await readFile(new URL('../migrations/20261206_local_leave_entitlement_2027.sql', import.meta.url), 'utf8'));
       await client.query('INSERT INTO app_private.schema_migrations(version) VALUES ($1)', [localLeaveVersion]);
     }
+    const extraAllowanceVersion = '20261209_annual_report_extra_allowance';
+    const extraAllowanceMigration = await client.query(
+      'SELECT 1 FROM app_private.schema_migrations WHERE version=$1', [extraAllowanceVersion],
+    );
+    if (!extraAllowanceMigration.rowCount) {
+      await client.query(await readFile(new URL('../migrations/20261209_annual_report_extra_allowance.sql', import.meta.url), 'utf8'));
+      await client.query('INSERT INTO app_private.schema_migrations(version) VALUES ($1)', [extraAllowanceVersion]);
+    }
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK'); throw error;

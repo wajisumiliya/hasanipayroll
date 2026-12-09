@@ -45,6 +45,7 @@ class AnnualPayslipSummary {
       {required this.employeeId,
       required this.year,
       required List<PayrollRecord> records,
+      this.extraAllowance = 0,
       List<Map<String, dynamic>> welfare = const []}) {
     final history = records
         .where((p) =>
@@ -97,6 +98,7 @@ class AnnualPayslipSummary {
         (i) => selected[i + 1] ?? AnnualSalaryMonth(i + 1, null, null, null));
   }
   final String employeeId;
+  final double extraAllowance;
   final int year;
   late final List<AnnualSalaryMonth> months;
   final List<PayrollRecord> bonuses = [];
@@ -129,6 +131,13 @@ class AnnualPayslipSummary {
     'NOVEMBER',
     'DECEMBER'
   ];
+  List<double?> displayAmounts(AnnualSalaryMonth month) {
+    final amounts = month.reportAmounts;
+    final elaun = amounts[2];
+    if (elaun != null) amounts[2] = annualMoney(elaun + extraAllowance);
+    return amounts;
+  }
+
   List<double> get annualTotals {
     final totals = List.filled(salaryHeaders.length - 2, 0.0);
     for (final month in months) {
@@ -154,7 +163,8 @@ class AnnualPayslipSummary {
     'TOTAL AMOUNT\n(RM)'
   ];
   static const explanation =
-      'All amounts in RM. Elaun = Elaun Perkhidmatan + Elaun Kerajinan. '
+      'All amounts in RM. Monthly Elaun includes Elaun Perkhidmatan, Elaun Kerajinan and the current Extra Allowance. '
+      'Extra Allowance appears in monthly Elaun only and is excluded from all totals. '
       'Increment compares salary plus allowances against the previous saved payroll and shows qualifying RM50 steps. '
       'Gross Pay is Basic plus the listed allowances, overtime and Cuti Umum. '
       'Net Pay adds employer EPF, SOCSO and EIS to Gross Pay. '
