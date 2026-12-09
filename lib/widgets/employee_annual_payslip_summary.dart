@@ -1,5 +1,4 @@
 import 'annual_payslip_form.dart';
-import 'dart:async';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -18,14 +17,12 @@ class EmployeeAnnualPayslipSummary extends StatefulWidget {
       required this.onRefresh,
       this.branches = const {},
       this.loadWelfare,
-      this.loadExtraAllowances,
       this.importWelfare});
   final List<Employee> employees;
   final Map<String, String> branches;
   final List<PayrollRecord> records;
   final VoidCallback onRefresh;
   final Future<List<Map<String, dynamic>>> Function()? loadWelfare;
-  final Future<Map<String, double>> Function()? loadExtraAllowances;
   final Future<Map<String, dynamic>> Function(Uint8List bytes, bool commit)?
       importWelfare;
   @override
@@ -40,10 +37,6 @@ class _EmployeeAnnualPayslipSummaryState
   bool exporting = false, loadingWelfare = false, importing = false;
   String? welfareError;
   List<Map<String, dynamic>> welfare = [];
-  Map<String, double> extraAllowances = {};
-
-  double extraAllowanceFor(Employee employee) =>
-      extraAllowances[employee.employeeId.trim().toUpperCase()] ?? 0;
   @override
   void initState() {
     super.initState();
@@ -51,26 +44,18 @@ class _EmployeeAnnualPayslipSummaryState
   }
 
   Future<void> reloadWelfare() async {
-    if (widget.loadWelfare == null && widget.loadExtraAllowances == null) return;
+    if (widget.loadWelfare == null) return;
     setState(() {
       loadingWelfare = true;
       welfareError = null;
     });
     try {
-      final (entries, allowances) = await (
-        widget.loadWelfare?.call() ?? Future.value(welfare),
-        widget.loadExtraAllowances?.call() ?? Future.value(extraAllowances),
-      ).wait;
-      if (mounted) {
-        setState(() {
-          welfare = entries;
-          extraAllowances = allowances;
-        });
-      }
+      final entries = await widget.loadWelfare!();
+      if (mounted) setState(() => welfare = entries);
     } catch (_) {
       if (mounted) {
         setState(() =>
-            welfareError = 'Unable to load annual report details. Refresh before exporting.');
+            welfareError = 'Unable to load welfare. Refresh before exporting.');
       }
     } finally {
       if (mounted) setState(() => loadingWelfare = false);
@@ -219,7 +204,6 @@ class _EmployeeAnnualPayslipSummaryState
               year: reportYear,
               records: recordsByEmployee[employee.employeeId.trim().toUpperCase()] ?? [],
               welfare: welfare,
-              extraAllowance: extraAllowanceFor(employee),
             ),
             name: employee.name,
           ),
@@ -271,8 +255,7 @@ class _EmployeeAnnualPayslipSummaryState
             employeeId: employee.employeeId,
             year: year,
             records: widget.records,
-            welfare: welfare,
-            extraAllowance: extraAllowanceFor(employee));
+            welfare: welfare);
       } catch (e) {
         error = 'Unable to show annual summary: $e';
       }

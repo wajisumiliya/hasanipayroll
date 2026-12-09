@@ -6676,7 +6676,6 @@ class _AdminDashboardState extends State<AdminDashboard>
     final elaunPerkhidmatan = TextEditingController(text: '0');
     final elaunKerajinan = TextEditingController(text: '0');
     final elaunMakanan = TextEditingController(text: '0');
-    final extraAllowance = TextEditingController(text: '0');
     final zakat = TextEditingController(text: '0');
 
     String branchId =
@@ -6818,16 +6817,6 @@ class _AdminDashboardState extends State<AdminDashboard>
                         _dialogField(elaunMakanan, 'Elaun Makanan (RM)',
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true)),
-                        TextField(
-                          controller: extraAllowance,
-                          enabled: !saving,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(
-                            labelText: 'Extra Allowance (RM)',
-                            helperText: 'Annual salary report only',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
                         _dialogField(zakat, 'Zakat (RM)',
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true)),
@@ -7199,7 +7188,6 @@ class _AdminDashboardState extends State<AdminDashboard>
                           final parsedElaunKerajinan =
                               salaryValue(elaunKerajinan);
                           final parsedElaunMakanan = salaryValue(elaunMakanan);
-                          final parsedExtraAllowance = salaryValue(extraAllowance);
                           final parsedZakat = salaryValue(zakat);
                           final salaryValues = [
                             parsedBasicSalary,
@@ -7208,13 +7196,12 @@ class _AdminDashboardState extends State<AdminDashboard>
                             parsedElaunPerkhidmatan,
                             parsedElaunKerajinan,
                             parsedElaunMakanan,
-                            parsedExtraAllowance,
                             parsedZakat,
                           ];
 
                           if (salaryValues.any(
-                            (value) => value == null || !value.isFinite || value < 0,
-                          ) || (parsedExtraAllowance ?? 0) > 9999999999.99) {
+                            (value) => value == null || value < 0,
+                          )) {
                             _message(
                               'Enter valid non-negative amounts for all salary fields.',
                             );
@@ -7266,7 +7253,6 @@ class _AdminDashboardState extends State<AdminDashboard>
                               'elaun_perkhidmatan': parsedElaunPerkhidmatan!,
                               'elaun_kerajinan': parsedElaunKerajinan!,
                               'elaun_makanan': parsedElaunMakanan!,
-                              'annual_report_extra_allowance': parsedExtraAllowance!,
                               'zakat': parsedZakat!,
                               'epf_category': epfCategory,
                               'eis_applicable': eisApplicable,
@@ -7299,7 +7285,7 @@ class _AdminDashboardState extends State<AdminDashboard>
           },
         );
       },
-    ).whenComplete(extraAllowance.dispose);
+    );
   }
 
   // ===========================================================================
@@ -8419,7 +8405,6 @@ class _AdminDashboardState extends State<AdminDashboard>
       'Elaun Perkhidmatan (RM)': makeSalary('elaun_perkhidmatan'),
       'Elaun Kerajinan (RM)': makeSalary('elaun_kerajinan'),
       'Elaun Makanan (RM)': makeSalary('elaun_makanan'),
-      'Extra Allowance (RM)': makeSalary('annual_report_extra_allowance'),
       'PCB (RM)': makeSalary('pcb'),
       'Zakat (RM)': makeSalary('zakat'),
     };
@@ -8674,9 +8659,6 @@ class _AdminDashboardState extends State<AdminDashboard>
                           ),
                           decoration: InputDecoration(
                             labelText: field.key,
-                            helperText: field.key == 'Extra Allowance (RM)'
-                                ? 'Annual salary report only'
-                                : null,
                             border: const OutlineInputBorder(),
                           ),
                         )),
@@ -9077,9 +9059,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                           final value = double.tryParse(
                             field.value.text.trim().replaceAll(',', ''),
                           );
-                          if (value == null || !value.isFinite || value < 0 ||
-                              (field.key == 'Extra Allowance (RM)' &&
-                                  value > 9999999999.99)) {
+                          if (value == null || value < 0) {
                             ScaffoldMessenger.of(dialogContext).showSnackBar(
                               SnackBar(
                                 content: Text(
@@ -9211,7 +9191,6 @@ class _AdminDashboardState extends State<AdminDashboard>
                             'elaun_kerajinan':
                                 salaryValues['Elaun Kerajinan (RM)'],
                             'elaun_makanan': salaryValues['Elaun Makanan (RM)'],
-                            'annual_report_extra_allowance': salaryValues['Extra Allowance (RM)'],
                             'pcb': salaryValues['PCB (RM)'],
                             'zakat': salaryValues['Zakat (RM)'],
                             'inc_details': incrementDetails.text.trim().isEmpty
@@ -15545,7 +15524,6 @@ class _AdminDashboardState extends State<AdminDashboard>
               annualSummary: EmployeeAnnualPayslipSummary(
                 branches: branchNames,
                 loadWelfare: service.loadEmployeeWelfare,
-                loadExtraAllowances: service.loadAnnualReportExtraAllowances,
                 importWelfare: service.importEmployeeWelfare,
                 employees: service.allEmployees,
                 records: service.payroll,
