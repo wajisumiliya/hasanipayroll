@@ -32,7 +32,7 @@ import rateLimit from "express-rate-limit";
 import pg from "pg";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import nodemailer from "nodemailer";
+import { createMailTransporter } from "./mail-transport.js";
 import { installDataApi, withDatabaseIdentity, claimsForRequest } from "./data-api.js";
 import { ensureAdministrationSchema } from "./administration-schema.js";
 import { startNotificationEmailWorker } from "./notification-email.js";
@@ -3160,80 +3160,6 @@ app.delete(
 // ============================================================
 // SEND OTP
 // ============================================================
-
-function createMailTransporter() {
-  const smtpHost = String(
-    process.env.SMTP_HOST ||
-      process.env.MAIL_HOST ||
-      "",
-  )
-    .replace(/['"\r\n]/g, "")
-    .trim();
-
-  const smtpUser = String(
-    process.env.SMTP_USER ||
-      process.env.MAIL_USER ||
-      process.env.EMAIL_USER ||
-      process.env.GMAIL_USER ||
-      "",
-  )
-    .replace(/['"\r\n]/g, "")
-    .trim();
-
-  const smtpPassword = String(
-    process.env.SMTP_PASSWORD ||
-      process.env.SMTP_PASS ||
-      process.env.MAIL_PASSWORD ||
-      process.env.EMAIL_PASSWORD ||
-      process.env.GMAIL_APP_PASSWORD ||
-      process.env.GMAIL_PASSWORD ||
-      "",
-  )
-    .replace(/['"\s\r\n]/g, "")
-    .trim();
-
-  if (!smtpUser || !smtpPassword) {
-    throw new Error(
-      "Email is not configured. Set SMTP_USER and SMTP_PASSWORD " +
-        "(or GMAIL_USER and GMAIL_APP_PASSWORD) in Render.",
-    );
-  }
-
-  // If using Gmail or no custom host specified, use Nodemailer's built-in Gmail service
-  if (!smtpHost || smtpHost.toLowerCase().includes("gmail")) {
-    return nodemailer.createTransport({
-      service: "gmail",
-      connectionTimeout: 8000,
-      greetingTimeout: 8000,
-      socketTimeout: 8000,
-      auth: {
-        user: smtpUser,
-        pass: smtpPassword,
-      },
-    });
-  }
-
-  const smtpPort = Number(
-    String(process.env.SMTP_PORT || 587).replace(/['"\r\n]/g, "").trim(),
-  );
-
-  const smtpSecure =
-    String(process.env.SMTP_SECURE || "false").toLowerCase().includes("true") ||
-    smtpPort === 465;
-
-  return nodemailer.createTransport({
-    host: smtpHost,
-    port: smtpPort,
-    secure: smtpSecure,
-    connectionTimeout: 8000,
-    greetingTimeout: 8000,
-    socketTimeout: 8000,
-    auth: {
-      user: smtpUser,
-      pass: smtpPassword,
-    },
-  });
-}
 
 async function sendOtpEmail({
   email,

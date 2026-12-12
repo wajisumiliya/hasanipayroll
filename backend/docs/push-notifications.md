@@ -73,9 +73,13 @@ The last query requires the registration-recovery migration for
 
 ## Email notifications
 
-Set `RESEND_API_KEY` and `NOTIFICATION_EMAIL_FROM` in the backend environment.
-The sender must belong to a verified Resend domain. The worker can use
-`RESEND_FROM` when a separate notification sender is unnecessary.
+Set SMTP credentials in the backend environment. For Gmail or Google Workspace,
+set `GMAIL_USER` to the mailbox address and `GMAIL_APP_PASSWORD` to its Google
+App Password. For a company mailbox hosted elsewhere, set `SMTP_HOST`,
+`SMTP_PORT`, `SMTP_USER`, and `SMTP_PASSWORD` using the provider's settings.
+The sender defaults to the authenticated mailbox. Set `NOTIFICATION_EMAIL_FROM`
+or `SMTP_FROM` to use a sender alias authorized by that mailbox.
+The backend host must be able to reach the provider's SMTP port.
 
 New saved notifications queue one email per matching employee. Employee notices
 use the employee's email address. Branch and all-staff notices go to active

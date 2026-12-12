@@ -1,15 +1,19 @@
+import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createMailTransporter } from './mail-transport.js';
 
 const privateTypes = new Set(['payslip', 'increment', 'ea_form', 'tax']);
 const emailAddress = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/u;
 
-export function notificationEmailConfig(env = process.env) {
-  const key = (env.RESEND_API_KEY || '').trim();
-  const from = (env.NOTIFICATION_EMAIL_FROM || env.RESEND_FROM || '').trim();
-  return key && from ? {key, from} : null;
+export function notificationEmailConfig(env = process.env, createTransport = createMailTransporter) {
+  const transport = createTransport(env);
+  const mailbox = transport.options.auth.user;
+  const from = (env.NOTIFICATION_EMAIL_FROM || env.SMTP_FROM || '').trim()
+    || {name: 'Hb Payroll', address: mailbox};
+  return {transport, from, mailbox};
 }
 
-export async function sendNotificationEmail(config, row, request = fetch) {
+export async function sendNotificationEmail(config, row) {
   const address = row.email?.trim();
   if (!address || !emailAddress.test(address)) return 'no_email';
   const payrollNotice = privateTypes.has(row.notification_type?.toLowerCase());
@@ -17,19 +21,23 @@ export async function sendNotificationEmail(config, row, request = fetch) {
   const subject = payrollNotice ? 'New notification from Hb Payroll' :
     String(row.title).replace(/[\r\n]+/g, ' ');
   const text = payrollNotice ? 'Sign in to Hb Payroll to view your new notification.' : row.body;
-  const response = await request('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${config.key}`,
-      'Content-Type': 'application/json',
-      'Idempotency-Key': `hb-notice/${row.notification_id}/${row.employee_id}`,
-    },
-    body: JSON.stringify({from: config.from, to: [address], subject, text}),
-    signal: AbortSignal.timeout(10000),
-  });
-  if (response.ok) return 'accepted';
-  if ([400, 422].includes(response.status)) return 'rejected';
-  return 'retry';
+  const id = createHash('sha256')
+    .update(JSON.stringify([row.notification_id, row.employee_id])).digest('hex');
+  const domain = config.mailbox.split('@').at(-1);
+  try {
+    const result = await config.transport.sendMail({
+      from: config.from,
+      to: address,
+      subject,
+      text,
+      messageId: `<hb-notice-${id}@${domain}>`,
+    });
+    return result.accepted?.length ? 'accepted' : 'rejected';
+  } catch (error) {
+    // A permanent rejection for this recipient should not delay the queue.
+    if (error.command === 'RCPT TO' && error.responseCode >= 500) return 'rejected';
+    return 'retry';
+  }
 }
 
 export async function drainNotificationEmails(pool, config, {
@@ -64,7 +72,7 @@ export async function drainNotificationEmails(pool, config, {
     let status;
     try { status = await send(config, row); }
     catch { status = 'retry'; }
-    // Finish retries well within Resend's 24-hour idempotency window.
+    // Cap retries for temporary SMTP errors.
     if (status === 'retry' && row.attempts >= 8) status = 'failed';
     await pool.query(`
       UPDATE app_private.notification_email_delivery
@@ -79,9 +87,10 @@ export async function drainNotificationEmails(pool, config, {
 }
 
 export function startNotificationEmailWorker(pool) {
-  const config = notificationEmailConfig();
-  if (!config) {
-    console.warn('Notification email requires RESEND_API_KEY and a verified sender address.');
+  let config;
+  try { config = notificationEmailConfig(); }
+  catch {
+    console.warn('Notification email requires SMTP mailbox credentials.');
     return;
   }
   let running = false;
