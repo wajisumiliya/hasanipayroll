@@ -70,3 +70,17 @@ WHERE employee_id='HED2073' AND payroll_month=DATE '2026-10-01';
 
 The last query requires the registration-recovery migration for
 `last_error_codes`. Before that migration, omit that column.
+
+## Email notifications
+
+Set `RESEND_API_KEY` and `NOTIFICATION_EMAIL_FROM` in the backend environment.
+The sender must belong to a verified Resend domain. The worker can use
+`RESEND_FROM` when a separate notification sender is unnecessary.
+
+New saved notifications queue one email per matching employee. Employee notices
+use the employee's email address. Branch and all-staff notices go to active
+employees in their respective audiences. Email delivery is independent of
+device registration. Payslip and increment emails direct recipients to sign in
+to Hb Payroll to view the details. Notifications already in the app inbox before the
+feature was enabled are excluded. The backend records provider acceptance and
+failure in `app_private.notification_email_delivery`.

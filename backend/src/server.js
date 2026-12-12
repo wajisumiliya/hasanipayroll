@@ -35,6 +35,7 @@ import jwt from "jsonwebtoken";
 import nodemailer from "nodemailer";
 import { installDataApi, withDatabaseIdentity, claimsForRequest } from "./data-api.js";
 import { ensureAdministrationSchema } from "./administration-schema.js";
+import { startNotificationEmailWorker } from "./notification-email.js";
 import { ensureApplicationSchema, startPayslipReleaseWorker } from "./application-schema.js";
 import { installNotificationApi } from "./notification-api.js";
 import { startBirthdayWishWorker } from "./birthday-wishes.js";
@@ -4534,6 +4535,7 @@ async function startServer() {
   await ensureApplicationSchema(pool);
   await ensureAdministrationSchema(pool);
   payslipReleaseWorker = startPayslipReleaseWorker(pool);
+  startNotificationEmailWorker(pool);
   startBirthdayWishWorker(pool);
   startAnniversaryWishWorker(pool);
   const hashPassword = (password) => bcrypt.hash(password, 12);
