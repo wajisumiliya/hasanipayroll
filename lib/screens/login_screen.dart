@@ -996,7 +996,7 @@ class _LoginScreenState extends State<LoginScreen>
       body: Stack(
         children: [
           if (kIsWeb) ...[
-            Positioned.fill(child: _malaysianWebBackground()),
+            Positioned.fill(child: _malaysianWebBackground(context)),
             const Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -1006,6 +1006,19 @@ class _LoginScreenState extends State<LoginScreen>
                 ),
               ),
             ),
+            if (_webBranch != null && !MediaQuery.disableAnimationsOf(context))
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey(_webBranch!.key),
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(seconds: 7),
+                    builder: (context, progress, _) => CustomPaint(
+                      painter: _BranchCelebrationPainter(progress),
+                    ),
+                  ),
+                ),
+              ),
           ] else ...[
             Positioned.fill(
               child: AnimatedWaterfallScene(
@@ -1248,14 +1261,26 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  Widget _malaysianWebBackground() {
+  Widget _malaysianWebBackground(BuildContext context) {
     final scene = malaysianLoginScene(_habitatScene.weekday);
-    return Image.asset(
-      _webBranch?.key ?? 'assets/login_malaysia_desktop/${scene.key}.webp',
-      fit: BoxFit.cover,
-      excludeFromSemantics: true,
-      errorBuilder: (context, error, stackTrace) =>
-          const ColoredBox(color: Color(0xFF143D6E)),
+    final branch = _webBranch;
+    final asset = branch?.key ?? 'assets/login_malaysia_desktop/${scene.key}.webp';
+    return AnimatedSwitcher(
+      duration: branch != null && !MediaQuery.disableAnimationsOf(context)
+          ? const Duration(seconds: 2)
+          : Duration.zero,
+      layoutBuilder: (current, previous) => Stack(
+        fit: StackFit.expand,
+        children: [...previous, if (current != null) current],
+      ),
+      child: Image.asset(
+        asset,
+        key: ValueKey(asset),
+        fit: BoxFit.cover,
+        excludeFromSemantics: true,
+        errorBuilder: (context, error, stackTrace) =>
+            const ColoredBox(color: Color(0xFF143D6E)),
+      ),
     );
   }
 
@@ -3106,6 +3131,48 @@ class _LoginWeatherLocation {
   final String name;
   final String latitude;
   final String longitude;
+}
+
+class _BranchCelebrationPainter extends CustomPainter {
+  const _BranchCelebrationPainter(this.progress);
+
+  final double progress;
+  static const _colors = [
+    Color(0xFFFFD566),
+    Color(0xFFF6FAFF),
+    Color(0xFF83B9FF),
+    Color(0xFFED756A),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0 || progress >= 1) return;
+    final opacity = math.sin(progress * math.pi) * .78;
+    final paint = Paint();
+    for (var index = 0; index < 32; index++) {
+      final phase = (index * 37 % 101) / 101;
+      final drift = math.sin(progress * 3 + index) * 24;
+      final x = size.width * (.04 + phase * .61) + drift;
+      final y = size.height * ((index * 19 % 31) / 42 - .12 + progress * .44);
+      final width = 3.0 + index % 4;
+      paint.color = _colors[index % _colors.length].withValues(alpha: opacity);
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(index + progress * (index.isEven ? 2 : -2));
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset.zero, width: width, height: width * 1.7),
+          const Radius.circular(1),
+        ),
+        paint,
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BranchCelebrationPainter oldDelegate) =>
+      progress != oldDelegate.progress;
 }
 
 class _PayrollSignInIllustration extends CustomPainter {
