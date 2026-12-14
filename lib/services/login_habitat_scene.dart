@@ -37,6 +37,23 @@ List<MapEntry<String, String>> branchLoginPhotos(Iterable<String> assets) {
   ];
 }
 
+String? branchPortalPhoto(String branchName) {
+  final key = branchName.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  final photo = switch (key) {
+    'ALORSETAR' => 'Alor_Setar',
+    'AMANJAYA' => 'Amanjaya',
+    'ASTANA' => 'Astana',
+    'EDAR' || 'SPEDAR' || 'SUNGAIPETANI' => 'Edar',
+    'GURUN' => 'Gurun',
+    'JITRA' => 'Jitra',
+    'KULIM' => 'Kulim',
+    'LANGKAWI' => 'Langkawi',
+    'PERAI' || 'PRAI' => 'Perai',
+    _ => null,
+  };
+  return photo == null ? null : 'assets/login_malaysia_desktop/branch_$photo.webp';
+}
+
 class LoginHabitatScene {
   const LoginHabitatScene(this.weekday, this.period);
   final int weekday;

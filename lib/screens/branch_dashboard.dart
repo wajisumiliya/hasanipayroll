@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../models/payroll.dart';
 import '../services/app_service.dart';
+import '../services/login_habitat_scene.dart';
 import '../services/neon_api.dart';
 import '../theme/daily_portal_theme.dart';
 import 'login_screen.dart';
@@ -17,6 +18,7 @@ import 'leave_requests_approval_page.dart';
 import 'daily_report_page.dart';
 import '../widgets/app_reload_button.dart';
 import '../widgets/branch_nature_components.dart';
+import '../widgets/branch_portal_backdrop.dart';
 import '../widgets/employee_photo.dart';
 import '../widgets/employee_profile_details.dart';
 import '../widgets/garden_ambience.dart';
@@ -319,7 +321,10 @@ class _BranchPortalState extends State<BranchPortal>
               Color(0xFFE7F3FC),
               Color(0xFFF4F8FD)
             ])),
-        child: child,
+        child: BranchPortalBackdrop(
+          asset: branchPortalPhoto(branch?.branchName ?? branchId),
+          child: child,
+        ),
       ),
     );
   }
