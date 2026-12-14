@@ -15,6 +15,28 @@ const _malaysianLoginScenes = {
 MapEntry<String, String> malaysianLoginScene(int weekday) =>
     _malaysianLoginScenes.entries.elementAt(weekday - DateTime.monday);
 
+/// Uses the same hourly slot across devices and continues through midnight.
+MapEntry<String, String>? branchLoginScene(
+  DateTime instant,
+  List<MapEntry<String, String>> branches,
+) {
+  if (branches.isEmpty) return null;
+  final hour = malaysiaTime(instant).millisecondsSinceEpoch ~/ Duration.millisecondsPerHour;
+  return branches[hour % branches.length];
+}
+
+List<MapEntry<String, String>> branchLoginPhotos(Iterable<String> assets) {
+  final pattern = RegExp(
+    r'^assets/login_malaysia_desktop/branch_(.+)\.(?:webp|jpe?g|png)$',
+    caseSensitive: false,
+  );
+  final paths = assets.where(pattern.hasMatch).toList()..sort();
+  return [
+    for (final path in paths)
+      MapEntry(path, pattern.firstMatch(path)!.group(1)!.replaceAll('_', ' ')),
+  ];
+}
+
 class LoginHabitatScene {
   const LoginHabitatScene(this.weekday, this.period);
   final int weekday;

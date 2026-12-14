@@ -4,6 +4,20 @@ import 'package:hasani_payroll_portal/services/login_habitat_scene.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('branch photos rotate at the hour and stay paired with their label', () {
+    final photos = branchLoginPhotos([
+      'assets/login_malaysia_desktop/branch_Sungai_Petani.jpg',
+      'assets/login_malaysia_desktop/branch_Gurun.webp',
+      'assets/login_malaysia_desktop/sabah.webp',
+    ]);
+    expect(photos.map((photo) => photo.value), ['Gurun', 'Sungai Petani']);
+    final before = DateTime.parse('2026-12-14T15:59:59Z');
+    final midnight = DateTime.parse('2026-12-14T16:00:00Z');
+    expect(branchLoginScene(before, photos), isNot(branchLoginScene(midnight, photos)));
+    expect(branchLoginScene(midnight, photos),
+        branchLoginScene(midnight.add(const Duration(minutes: 59)), photos));
+  });
+
   test(
       'all seven mountain and waterfall images are included in the application asset bundle',
       () async {

@@ -132,7 +132,22 @@ class _LoginScreenState extends State<LoginScreen>
 
   int _weatherRequest = 0;
 
+  List<MapEntry<String, String>> _branchPhotos = const [];
+
+  Future<void> _loadBranchPhotos() async {
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    if (!mounted) return;
+    setState(() => _branchPhotos = branchLoginPhotos(manifest.listAssets()));
+  }
+
+  MapEntry<String, String>? get _webBranch => branchLoginScene(_now, _branchPhotos);
+
   void _startDateTimeAndWeather() {
+    if (kIsWeb) {
+      unawaited(_loadBranchPhotos().catchError((Object error) {
+        debugPrint('Login branch photos unavailable.');
+      }));
+    }
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       final previousWeekday = _habitatScene.weekday;
@@ -1236,7 +1251,7 @@ class _LoginScreenState extends State<LoginScreen>
   Widget _malaysianWebBackground() {
     final scene = malaysianLoginScene(_habitatScene.weekday);
     return Image.asset(
-      'assets/login_malaysia_desktop/${scene.key}.webp',
+      _webBranch?.key ?? 'assets/login_malaysia_desktop/${scene.key}.webp',
       fit: BoxFit.cover,
       excludeFromSemantics: true,
       errorBuilder: (context, error, stackTrace) =>
@@ -1246,6 +1261,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   Widget _malaysianWebCaption() {
     final scene = malaysianLoginScene(_habitatScene.weekday);
+    final branch = _webBranch;
     return Align(
       alignment: Alignment.topLeft,
       child: Padding(
@@ -1258,7 +1274,9 @@ class _LoginScreenState extends State<LoginScreen>
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Text(
-              '${_todayTheme.day} · ${scene.value}',
+              branch == null
+                  ? '${_todayTheme.day} · ${scene.value}'
+                  : 'HASANI BOOKS - ${branch.value}',
               style: const TextStyle(
                 color: Color(0xFF092653),
                 fontSize: 17,
