@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
 
-const root = process.env.HASANI_WEB_OUTPUT_DIR
-  ? new URL(`../${process.env.HASANI_WEB_OUTPUT_DIR.replace(/^\\/+|\\/+$/g, '')}/`, import.meta.url)
+const root = process.env.HASANI_WEB_OUTPUT_DIR === 'payroll'
+  ? new URL('../build/web/payroll/', import.meta.url)
   : new URL('../build/web/', import.meta.url);
 const file = name => new URL(name, root);
 const [index, bootstrap, bundle] = await Promise.all([
