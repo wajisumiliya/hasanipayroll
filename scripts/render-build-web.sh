@@ -17,3 +17,13 @@ test -s build/web/main.dart.js
 mkdir -p build/web/.well-known
 cp web/.well-known/assetlinks.json build/web/.well-known/assetlinks.json
 node scripts/version-web-bundle.mjs
+
+# Preserve the root build; compile the workspace edition separately.
+flutter build web --release --no-pub --pwa-strategy none \
+  --base-href /payroll/ --output build/hasanione-payroll \
+  --dart-define="API_BASE_URL=${API_BASE_URL:-https://hasaniworkhub.onrender.com}"
+mkdir -p build/web/payroll
+cp -a build/hasanione-payroll/. build/web/payroll/
+HASANI_WEB_OUTPUT_DIR=payroll node scripts/version-web-bundle.mjs
+grep -Fq '<base href="/payroll/">' build/web/payroll/index.html
+test -s build/web/payroll/web-version.json
