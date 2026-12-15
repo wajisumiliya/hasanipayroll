@@ -1,0 +1,39 @@
+name: Verify Hasani ONE Payroll subpath
+
+on:
+  push:
+    branches: [hasanione-payroll-integration]
+    paths:
+      - 'scripts/version-web-bundle.mjs'
+      - 'scripts/build-hasanione-payroll.sh'
+      - 'web/**'
+      - 'lib/**'
+      - 'pubspec.*'
+      - '.github/workflows/hasanione-payroll-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.0'
+          channel: stable
+          cache: true
+      - name: Compile opt-in /payroll/ Flutter web application
+        run: bash scripts/build-hasanione-payroll.sh
+      - name: Verify scoped static app files
+        run: |
+          test -s build/web/payroll/index.html
+          test -s build/web/payroll/main.dart.js
+          test -s build/web/payroll/manifest.json
+          test -s build/web/payroll/web-version.json
+          grep -Fq '<base href="/payroll/">' build/web/payroll/index.html
+          test -f build/web/payroll/flutter_bootstrap.js
+# No deploy, no database changes, no API credentials and no branch promotion.
