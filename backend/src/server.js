@@ -210,6 +210,8 @@ const allowedOrigins = (
     .filter(Boolean)
     // Also add backend URL for health checks
     .concat([
+      "https://hasanione.com",
+      "https://www.hasanione.com",
       "https://hasaniworkhub.onrender.com",
       "https://hasaniworkhub.onrender.com:5000",
       "http://localhost:5000",
