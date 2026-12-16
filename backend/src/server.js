@@ -1446,6 +1446,20 @@ app.post(
 // CURRENT USER
 // ============================================================
 
+app.post("/api/auth/workspace-presence", authenticate, async (req,res) => {
+  const key = process.env.WORKSPACE_PRESENCE_KEY;
+  const userId = String(req.user.username ?? req.user.id ?? req.auth.sub ?? "").trim().toLowerCase();
+  if (!key || !userId) return res.status(503).json({ok:false});
+  try {
+    const result = await fetch("https://hasani-workspace-api.onrender.com/api/authenticated-presence", {
+      method:"POST", headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
+      body:JSON.stringify({app_id:"00000000-0000-4000-8000-000000000008",user_id:userId}),
+      redirect:"error",signal:AbortSignal.timeout(7000)
+    });
+    return res.status(result.ok?200:502).json({ok:result.ok});
+  } catch { return res.status(503).json({ok:false}); }
+});
+
 app.get(
   "/api/auth/me",
   authenticate,
