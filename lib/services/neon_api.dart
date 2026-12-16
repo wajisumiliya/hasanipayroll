@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/widgets.dart';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:postgrest/postgrest.dart';
@@ -14,6 +16,13 @@ class NeonApi {
       _configuredBaseUrl.replaceFirst(RegExp(r'/+$'), '');
   static String? _accessToken;
   static int sessionVersion = 0;
+  static Timer? _presenceTimer;
+  static bool _presenceBusy = false;
+  static Future<void> _reportPresence() async {
+    if (_presenceBusy || _accessToken == null || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    _presenceBusy = true;
+    try { await jsonRequest('/api/auth/workspace-presence', body: {}); } catch (_) {} finally { _presenceBusy = false; }
+  }
   static PostgrestClient createDatabaseClient({http.Client? httpClient}) {
     final database = PostgrestClient(
       '$baseUrl/api/data',
@@ -26,6 +35,12 @@ class NeonApi {
   static void setAccessToken(String? token) {
     if (token != _accessToken) sessionVersion++;
     _accessToken = token;
+    _presenceTimer?.cancel();
+    _presenceTimer = null;
+    if (token != null && token.isNotEmpty) {
+      unawaited(_reportPresence());
+      _presenceTimer = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(_reportPresence()));
+    }
   }
 
   static Future<Map<String, dynamic>> jsonRequest(
