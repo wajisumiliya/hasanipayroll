@@ -15,7 +15,7 @@ export function allowsScopedRequest(method, path) {
     return ['/api/auth/me', ...['capabilities', 'branches', 'attendance-review',
       'payroll-review', 'settings'].map(name => base + '/' + name)].includes(path);
   }
-  if (method === 'POST') return path === '/api/auth/change-password';
+  if (method === 'POST') return ['/api/auth/change-password','/api/auth/workspace-presence'].includes(path);
   return method === 'PATCH' && (path === base + '/settings' ||
     /^\/api\/administration\/branches\/[^/]+$/.test(path));
 }
