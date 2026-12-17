@@ -3,20 +3,18 @@
 import {createHash} from "node:crypto";
 const ENDPOINT="https://hasani-workspace-api.onrender.com/api/command/branch-snapshot";
 const APP_ID="00000000-0000-4000-8000-000000000008";
-export function createPayrollBranchReporter({pool, getKey=()=>process.env.WORKSPACE_PRESENCE_KEY, fetchImpl=globalThis.fetch, now=Date.now}={}){
- let ready=false,busy=false,lastLocalWrite=new Map();
+export function createPayrollBranchReporter({pool, getKey=()=>process.env.WORKSPACE_PRESENCE_KEY, fetchImpl=globalThis.fetch, now=Date.now, warn=console.warn}={}){
+ let ready=false,busy=false,lastLocalWrite=new Map(),lastWarning=null;
+ function diagnostic(reason){if(reason===lastWarning)return;lastWarning=reason;warn("[PRESENCE] Payroll branch reporter:",reason);}
+
  const hasKey=()=>typeof getKey()==="string"&&getKey().length>=32;
  async function init(){
-  if(!hasKey())return false;
+  if(!hasKey()){diagnostic("publisher key not configured");return false;}
   try{
-   await pool.query(`CREATE SCHEMA IF NOT EXISTS workspace_branch_private;
-    REVOKE ALL ON SCHEMA workspace_branch_private FROM PUBLIC;
-    CREATE TABLE IF NOT EXISTS workspace_branch_private.activity (
-      account_key text PRIMARY KEY,last_seen timestamptz NOT NULL
-    );
-    REVOKE ALL ON workspace_branch_private.activity FROM PUBLIC;`);
+   // Existing reporting storage only. No CREATE, ALTER, or migration at startup.
+   await pool.query("SELECT account_key,last_seen FROM workspace_branch_private.activity LIMIT 0");
    ready=true;return true;
-  }catch{return false}
+  }catch{ready=false;diagnostic("existing activity storage unavailable");return false}
  }
  async function record(user){
   if(!ready||!hasKey()||user?.isActive!==true)return false;
@@ -31,13 +29,15 @@ export function createPayrollBranchReporter({pool, getKey=()=>process.env.WORKSP
     VALUES(encode(sha256(convert_to(lower(trim($1::text)),'UTF8')),'hex'),clock_timestamp()) ON CONFLICT(account_key) DO UPDATE SET last_seen=excluded.last_seen
     WHERE workspace_branch_private.activity.last_seen<excluded.last_seen-interval '10 seconds'`,[username]);
    return true;
-  }catch{lastLocalWrite.delete(accountKey);return false}
+  }catch{lastLocalWrite.delete(accountKey);diagnostic("activity update failed");return false}
  }
  async function publish(){
-  if(!ready||!hasKey()||busy)return false;
+  if(busy)return false;
   busy=true;
   let client,locked=false;
   try{
+   if(!hasKey()){diagnostic("publisher key not configured");return false;}
+   if(!ready&&!await init())return false;
    client=await pool.connect();
    locked=(await client.query("SELECT pg_try_advisory_lock(827162) AS acquired")).rows[0].acquired;
    if(!locked)return false;
@@ -60,8 +60,9 @@ export function createPayrollBranchReporter({pool, getKey=()=>process.env.WORKSP
    const snapshot=result.rows[0];if(!snapshot||!Array.isArray(snapshot.branches))return false;
    const response=await fetchImpl(ENDPOINT,{method:"POST",headers:{Authorization:"Bearer "+getKey(),"Content-Type":"application/json"},
     body:JSON.stringify({app_id:APP_ID,sampled_at:new Date(snapshot.sampled_at).toISOString(),branches:snapshot.branches}),redirect:"error",signal:AbortSignal.timeout(7000)});
-   return response.ok===true;
-  }catch{return false}
+   if(response.ok!==true){diagnostic("aggregate relay rejected (HTTP "+Number(response.status||0)+")");return false;}
+   lastWarning=null;return true;
+  }catch{diagnostic("aggregate query or relay failed");return false}
   finally{
    try{if(client){try{if(locked)await client.query("SELECT pg_advisory_unlock(827162)")}finally{client.release()}}}finally{busy=false;}
   }

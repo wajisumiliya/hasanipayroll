@@ -4489,10 +4489,9 @@ async function startServer() {
   await ensureApplicationSchema(pool);
   await ensureAdministrationSchema(pool);
   workspaceBranchReporter=createPayrollBranchReporter({pool});
-  if(await workspaceBranchReporter.init()){
-    workspaceBranchReporter.start();
-    void workspaceBranchReporter.publish().catch(()=>{});
-  }
+  await workspaceBranchReporter.init();
+  workspaceBranchReporter.start();
+  void workspaceBranchReporter.publish().catch(()=>{});
   payslipReleaseWorker = startPayslipReleaseWorker(pool);
   startNotificationEmailWorker(pool);
   startBirthdayWishWorker(pool);
