@@ -23,6 +23,7 @@ import { isDailyReportPin } from "./daily-report-pin.js";
 import { findAccountByLogin, provisionEmployeeAccount, saveAccountPassword } from "./employee-accounts.js";
 import "dotenv/config";
 import { createWorkspacePresenceReporter } from "./workspace-presence.js";
+import { createPayrollBranchReporter } from "./workspace-branch.js";
 
 import crypto from "crypto";
 import { installNeonPhotoApi } from "./neon-employee-photos.js";
@@ -62,7 +63,12 @@ import {
 // ============================================================
 
 const PORT = Number(process.env.PORT || 5000);
-const reportWorkspacePresence = createWorkspacePresenceReporter();
+const reportNamedWorkspacePresence = createWorkspacePresenceReporter();
+let workspaceBranchReporter = null;
+function reportWorkspacePresence(user,auth,metadata){
+  if(workspaceBranchReporter)void workspaceBranchReporter.record(user).catch(()=>{});
+  return reportNamedWorkspacePresence(user,auth,metadata);
+}
 
 const JWT_SECRET = String(
   process.env.JWT_SECRET || "",
@@ -4482,6 +4488,11 @@ async function startServer() {
   await testDatabase();
   await ensureApplicationSchema(pool);
   await ensureAdministrationSchema(pool);
+  workspaceBranchReporter=createPayrollBranchReporter({pool});
+  if(await workspaceBranchReporter.init()){
+    workspaceBranchReporter.start();
+    void workspaceBranchReporter.publish().catch(()=>{});
+  }
   payslipReleaseWorker = startPayslipReleaseWorker(pool);
   startNotificationEmailWorker(pool);
   startBirthdayWishWorker(pool);
