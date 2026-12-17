@@ -22,6 +22,7 @@ import { createApiCorsOptions } from "./api-cors.js";
 import { isDailyReportPin } from "./daily-report-pin.js";
 import { findAccountByLogin, provisionEmployeeAccount, saveAccountPassword } from "./employee-accounts.js";
 import "dotenv/config";
+import { createWorkspacePresenceReporter } from "./workspace-presence.js";
 
 import crypto from "crypto";
 import { installNeonPhotoApi } from "./neon-employee-photos.js";
@@ -61,6 +62,7 @@ import {
 // ============================================================
 
 const PORT = Number(process.env.PORT || 5000);
+const reportWorkspacePresence = createWorkspacePresenceReporter();
 
 const JWT_SECRET = String(
   process.env.JWT_SECRET || "",
@@ -726,6 +728,15 @@ async function authenticate(
     if (isScopedAdmin(user) && !allowsScopedRequest(req.method, req.path)) {
       return res.status(403).json({ ok: false, message: "This operation is outside your access." });
     }
+    // Older Android builds have no heartbeat. Count successful authenticated
+    // API activity without delaying the response or counting denied requests.
+    if (req.path !== "/api/auth/workspace-presence") {
+      res.once("finish", () => {
+        if (res.statusCode >= 200 && res.statusCode < 400) {
+          void reportWorkspacePresence(req.user, req.auth);
+        }
+      });
+    }
     next();
   } catch {
     return res.status(401).json({
@@ -1176,6 +1187,8 @@ app.post(
           staffScope,
         );
 
+      // Successful authentication counts even for older installed APKs.
+      void reportWorkspacePresence(user);
       return res.json({
         ok: true,
 
@@ -1448,18 +1461,9 @@ app.post(
 // CURRENT USER
 // ============================================================
 
-app.post("/api/auth/workspace-presence", authenticate, async (req,res) => {
-  const key = process.env.WORKSPACE_PRESENCE_KEY;
-  const userId = String(req.user.username ?? req.user.id ?? req.auth.sub ?? "").trim().toLowerCase();
-  if (!key || !userId) return res.status(503).json({ok:false});
-  try {
-    const result = await fetch("https://hasani-workspace-api.onrender.com/api/authenticated-presence", {
-      method:"POST", headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
-      body:JSON.stringify({app_id:"00000000-0000-4000-8000-000000000008",user_id:userId}),
-      redirect:"error",signal:AbortSignal.timeout(7000)
-    });
-    return res.status(result.ok?200:502).json({ok:result.ok});
-  } catch { return res.status(503).json({ok:false}); }
+app.post("/api/auth/workspace-presence", authenticate, async (req, res) => {
+  const ok = await reportWorkspacePresence(req.user, req.auth);
+  return res.status(ok ? 200 : 503).json({ ok });
 });
 
 app.get(
@@ -4022,6 +4026,8 @@ app.post(
           updatedUser,
         );
 
+      // Successful authentication counts even for older installed APKs.
+      void reportWorkspacePresence(updatedUser);
       return res.json({
         ok: true,
 

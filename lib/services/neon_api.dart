@@ -17,12 +17,37 @@ class NeonApi {
   static String? _accessToken;
   static int sessionVersion = 0;
   static Timer? _presenceTimer;
-  static bool _presenceBusy = false;
-  static Future<void> _reportPresence() async {
-    if (_presenceBusy || _accessToken == null || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
-    _presenceBusy = true;
-    try { await jsonRequest('/api/auth/workspace-presence', body: {}); } catch (_) {} finally { _presenceBusy = false; }
+  static String? _presenceRequestToken;
+  static final _presenceObserver = _PayrollPresenceObserver();
+
+  static void _syncPresence(AppLifecycleState? state) {
+    _presenceTimer?.cancel();
+    _presenceTimer = null;
+    if (_accessToken == null || state != AppLifecycleState.resumed) return;
+    unawaited(_reportPresence());
+    _presenceTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => unawaited(_reportPresence()),
+    );
   }
+
+  static Future<void> _reportPresence() async {
+    final token = _accessToken;
+    if (token == null ||
+        token == _presenceRequestToken ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    _presenceRequestToken = token;
+    try {
+      await jsonRequest('/api/auth/workspace-presence', body: {});
+    } catch (_) {
+      // A temporary presence failure must not interrupt payroll.
+    } finally {
+      if (_presenceRequestToken == token) _presenceRequestToken = null;
+    }
+  }
+
   static PostgrestClient createDatabaseClient({http.Client? httpClient}) {
     final database = PostgrestClient(
       '$baseUrl/api/data',
@@ -33,13 +58,15 @@ class NeonApi {
   }
 
   static void setAccessToken(String? token) {
-    if (token != _accessToken) sessionVersion++;
-    _accessToken = token;
+    if (token == _accessToken) return;
+    sessionVersion++;
     _presenceTimer?.cancel();
     _presenceTimer = null;
+    WidgetsBinding.instance.removeObserver(_presenceObserver);
+    _accessToken = token;
     if (token != null && token.isNotEmpty) {
-      unawaited(_reportPresence());
-      _presenceTimer = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(_reportPresence()));
+      WidgetsBinding.instance.addObserver(_presenceObserver);
+      _syncPresence(WidgetsBinding.instance.lifecycleState);
     }
   }
 
@@ -114,5 +141,12 @@ class NeonApi {
     } finally {
       if (client == null) transport.close();
     }
+  }
+}
+
+class _PayrollPresenceObserver with WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    NeonApi._syncPresence(state);
   }
 }
