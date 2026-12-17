@@ -1,6 +1,20 @@
+// Hasani workspace owner approved authenticated account labels, display names and coarse device categories
+// for hasani-workspace-api.onrender.com, Super Admin only, 24-hour detail retention.
 // Authenticated presence is best-effort and must never block payroll requests.
 const APP_ID = "00000000-0000-4000-8000-000000000008";
 const ENDPOINT = "https://hasani-workspace-api.onrender.com/api/authenticated-presence";
+
+function presenceDevice(ua) {
+  if (typeof ua !== "string") return undefined;
+  if (/Android/i.test(ua)) return "Android";
+  if (/iPhone|iPod/i.test(ua)) return "iPhone";
+  if (/iPad/i.test(ua)) return "iPad";
+  if (/Windows/i.test(ua)) return "Windows";
+  if (/Macintosh|Mac OS X/i.test(ua)) return "macOS";
+  if (/Linux/i.test(ua)) return "Linux";
+  if (/Dart\//i.test(ua)) return "Native app (OS unknown)";
+  return undefined;
+}
 
 export function createWorkspacePresenceReporter({
   getKey = () => process.env.WORKSPACE_PRESENCE_KEY,
@@ -12,7 +26,7 @@ export function createWorkspacePresenceReporter({
 } = {}) {
   const entries = new Map();
 
-  return async function report(user, auth) {
+  return async function report(user, auth, metadata = {}) {
     try {
       const key = getKey();
       const userId = String(user?.username ?? user?.id ?? auth?.sub ?? "").trim().toLowerCase();
@@ -39,7 +53,12 @@ export function createWorkspacePresenceReporter({
           const result = await fetchImpl(ENDPOINT, {
             method: "POST",
             headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-            body: JSON.stringify({ app_id: APP_ID, user_id: userId }),
+            body: JSON.stringify({
+              app_id: APP_ID, user_id: userId,
+              account_label: typeof user?.username === "string" ? user.username.trim() : undefined,
+              display_name: metadata.displayName || user?.displayName || user?.display_name || undefined,
+              device_type: presenceDevice(metadata.userAgent),
+            }),
             redirect: "error",
             signal: AbortSignal.timeout(7000),
           });

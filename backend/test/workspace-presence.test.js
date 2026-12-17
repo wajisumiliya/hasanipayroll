@@ -17,7 +17,7 @@ test("authenticated login and heartbeat share one normalized account", async () 
   assert.equal(await report({ username: "exampleuser" }), true);
   assert.equal(calls.length, 1);
   assert.deepEqual(JSON.parse(calls[0].opts.body), {
-    app_id: "00000000-0000-4000-8000-000000000008", user_id: "exampleuser",
+    app_id: "00000000-0000-4000-8000-000000000008", user_id: "exampleuser", account_label: "ExampleUser",
   });
   assert.equal(calls[0].opts.headers.Authorization, "Bearer " + KEY);
   clock += 30000;
@@ -74,4 +74,10 @@ test("bounded account cache releases expired entries", async () => {
   assert.equal(await report({ username: "other" }), false);
   clock += 90000;
   assert.equal(await report({ username: "other" }), true);
+});
+
+test("only the approved identity fields and coarse device category are relayed", async () => {
+ const calls=[];const report=createWorkspacePresenceReporter({getKey:()=>KEY,fetchImpl:async (url,opts)=>{calls.push([url,JSON.parse(opts.body)]);return {ok:true}}});
+ await report({username:"staff",passwordHash:"DO NOT SEND",salary:9999},null,{displayName:"Example Staff",userAgent:"Mozilla/5.0 (Linux; Android 15; device identifier)"});
+ assert.deepEqual(calls,[["https://hasani-workspace-api.onrender.com/api/authenticated-presence",{app_id:"00000000-0000-4000-8000-000000000008",user_id:"staff",account_label:"staff",display_name:"Example Staff",device_type:"Android"}]]);
 });

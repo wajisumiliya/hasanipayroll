@@ -733,7 +733,7 @@ async function authenticate(
     if (req.path !== "/api/auth/workspace-presence") {
       res.once("finish", () => {
         if (res.statusCode >= 200 && res.statusCode < 400) {
-          void reportWorkspacePresence(req.user, req.auth);
+          void reportWorkspacePresence(req.user, req.auth, { userAgent: req.get("user-agent") });
         }
       });
     }
@@ -1188,7 +1188,7 @@ app.post(
         );
 
       // Successful authentication counts even for older installed APKs.
-      void reportWorkspacePresence(user);
+      void reportWorkspacePresence(user, null, { displayName: safeUser.displayName, userAgent: req.get("user-agent") });
       return res.json({
         ok: true,
 
@@ -1462,7 +1462,7 @@ app.post(
 // ============================================================
 
 app.post("/api/auth/workspace-presence", authenticate, async (req, res) => {
-  const ok = await reportWorkspacePresence(req.user, req.auth);
+  const ok = await reportWorkspacePresence(req.user, req.auth, { userAgent: req.get("user-agent") });
   return res.status(ok ? 200 : 503).json({ ok });
 });
 
@@ -4027,7 +4027,7 @@ app.post(
         );
 
       // Successful authentication counts even for older installed APKs.
-      void reportWorkspacePresence(updatedUser);
+      void reportWorkspacePresence(updatedUser, null, { displayName: safeUser.displayName, userAgent: req.get("user-agent") });
       return res.json({
         ok: true,
 
