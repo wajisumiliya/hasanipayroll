@@ -9,7 +9,7 @@ export function installIamSync(app,{pool,authenticate,fetcher=fetch,key=process.
    const result=await pool.query('SELECT username,display_name,role,branch_id,is_active,is_super_admin FROM public.app_user ORDER BY username');
    if(!result.rows.length||result.rows.length>5000||result.rows.some(r=>typeof r.is_active!=='boolean'))throw Error();
    const accounts=result.rows.map(r=>({username:r.username,name:r.display_name||'',role:r.is_super_admin?'super_admin':r.role,branch:r.branch_id==null?'':String(r.branch_id),active:r.is_active}));
-   const upstream=await fetcher('https://iam.hasanione.com/ingest/payroll',{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({ticket,accounts})});
+   const upstream=await fetcher('https://hasani-workspace-api.onrender.com/iam/ingest/payroll',{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({ticket,accounts})});
    if(!upstream.ok)return res.status(upstream.status===409?409:502).json({ok:false,message:'IAM sync code expired or relay unavailable.'});
    return res.json({ok:true});
   }catch{return res.status(502).json({ok:false,message:'IAM roster sync unavailable.'})}
