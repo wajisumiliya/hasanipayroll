@@ -1,7 +1,7 @@
 // Existing Payroll authentication and Super Admin authorization remain authoritative.
 export function installIamSync(app,{pool,authenticate,fetcher=fetch,key=process.env.IAM_SYNC_KEY}){
  app.post('/api/administration/iam-sync',authenticate,async(req,res)=>{
-  if(req.user?.is_super_admin!==true||req.auth?.app_metadata?.staff_scope!=null||req.auth?.app_metadata?.is_reviewer===true)return res.status(403).json({ok:false,message:'Super Admin access required.'});
+  if(req.user?.is_super_admin!==true||String(req.user?.role).toLowerCase()!=='admin'||req.user?.admin_scope!=null||req.auth?.app_metadata?.staff_scope!=null||req.auth?.app_metadata?.is_reviewer===true)return res.status(403).json({ok:false,message:'Super Admin access required.'});
   if(typeof key!=='string'||key.length<32)return res.status(503).json({ok:false,message:'IAM connector disabled.'});
   const ticket=req.body?.ticket;
   if(!req.body||Object.keys(req.body).join(',')!=='ticket'||typeof ticket!=='string'||! /^[a-f0-9]{64}$/.test(ticket))return res.status(400).json({ok:false,message:'Invalid IAM sync code.'});
