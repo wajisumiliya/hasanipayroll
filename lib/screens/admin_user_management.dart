@@ -36,6 +36,38 @@ class _AdminUserManagementState extends State<AdminUserManagement> {
     }
   }
 
+  Future<void> _syncIam() async {
+    if (_saving) return;
+    final controller = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Synchronize IAM roster'),
+        content: TextField(controller: controller, obscureText: true,
+          decoration: const InputDecoration(labelText: 'Single-use IAM sync code (not password)')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('Synchronize')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (code == null || !mounted) return;
+    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(code)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invalid IAM sync code.')));
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await NeonApi.jsonRequest('/api/administration/iam-sync', body: {'ticket': code});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('IAM roster synchronized.')));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('IAM sync unavailable or not authorized.')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _edit([Map<String, dynamic>? account]) async {
     final values = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -193,6 +225,8 @@ class _AdminUserManagementState extends State<AdminUserManagement> {
           spacing: 10,
           runSpacing: 8,
           children: [
+            OutlinedButton.icon(onPressed: _saving ? null : _syncIam,
+              icon: const Icon(Icons.sync), label: const Text('Synchronize IAM roster')),
             OutlinedButton.icon(onPressed: _saving ? null : _reload,
               icon: const Icon(Icons.refresh), label: const Text('Refresh')),
             FilledButton.icon(onPressed: _saving ? null : () => _edit(),

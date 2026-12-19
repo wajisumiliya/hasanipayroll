@@ -1,6 +1,7 @@
 import { installPayrollRuleSettings } from './payroll-rule-settings.js';
 import { allowsScopedRequest, installAdminPermissions, isScopedAdmin, loginAllowed } from './admin-permissions.js';
 import { installAdminManagement } from './admin-management.js';
+import { installIamSync } from './iam-sync.js';
 import {installEmployeeWelfareApi} from './employee-welfare.js';
 import {installSalaryReportTemporaryApi} from './salary-report-temporary.js';
 import {installSalaryReportAssignmentsApi} from './salary-report-assignments.js';
@@ -4343,6 +4344,7 @@ installSalaryReportAssignmentsApi(app, { pool, authenticate });
 installSalaryReportTemporaryApi(app, { pool, authenticate });
 
 installAdminManagement(app, { pool, authenticate });
+installIamSync(app, { pool, authenticate });
 installAdminPermissions(app, { pool, authenticate });
 installPayrollRuleSettings(app, { pool, authenticate });
 
