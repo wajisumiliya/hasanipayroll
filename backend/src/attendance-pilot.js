@@ -7,6 +7,9 @@ export const ACTION_FIELDS = Object.freeze({
   'EVENING IN':'overtime_in','EVENING OUT':'overtime_out',
 });
 const EMPLOYEE='HED2073';
+// One-day real-record acceptance test, device-authenticated HED2073 only.
+const TEST_DATE='2026-12-20';
+export function testWindow(device,date){return !!device&&device.employee===EMPLOYEE&&date===TEST_DATE;}
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 export function clock(now=new Date()){
@@ -29,10 +32,10 @@ function pinnedKey(env){
  }catch{throw fail(503,'Pilot device key configuration invalid.');}
 }
 const present=v=>v!==null&&v!==undefined&&String(v).trim()!==''&&String(v).trim()!=='-';
-export function validatePunch(action,row,minute){
+export function validatePunch(action,row,minute,testing=false){
  if(!Object.hasOwn(ACTION_FIELDS,action))throw fail(400,'Invalid punch action.');
  if(!row){
-  if(action==='MAIN IN'&&minute>=300&&minute<780)return ACTION_FIELDS[action];
+  if(action==='MAIN IN'&&(testing||minute>=300&&minute<780))return ACTION_FIELDS[action];
   throw fail(409,'No attendance row exists. First MAIN IN requires 05:00–13:00 MYT.');
  }
  if(row.is_submitted!==false)throw fail(409,'Attendance is submitted or lock state is unknown.');
@@ -42,9 +45,10 @@ export function validatePunch(action,row,minute){
  const field=ACTION_FIELDS[action];
  if(present(row[field]))throw fail(409,'This punch already exists; no overwrite allowed.');
  if(action==='MAIN IN'){
-  if(minute<300||minute>=780||present(row.check_out))throw fail(409,'MAIN IN window is 05:00–13:00 MYT.');
+  if((!testing&&(minute<300||minute>=780))||present(row.check_out))throw fail(409,'MAIN IN window is 05:00–13:00 MYT.');
  }else if(action==='MAIN OUT'){
-  if(minute<840||!present(row.check_in))throw fail(409,'MAIN OUT requires MAIN IN and 14:00–midnight MYT.');
+  if((!testing&&minute<840)||!present(row.check_in))throw fail(409,'MAIN OUT requires MAIN IN and 14:00–midnight MYT.');
+  if(testing&&!Object.values(ACTION_FIELDS).slice(2).every(f=>present(row[f])))throw fail(409,'Test all three IN/OUT break pairs before MAIN OUT.');
  }else{
   if(!present(row.check_in)||present(row.check_out))throw fail(409,'Live breaks require active MAIN attendance.');
   const [period,direction]=action.split(' ');
@@ -119,7 +123,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   if(q.rows.length!==1)throw fail(403,'Employee or registered branch is no longer active.');
  }
  const prefix='/api/attendance-pilot/';
- const header=(_req,res,next)=>{res.set('X-Hasani-Attendance-Pilot','1.9');next();};
+ const header=(_req,res,next)=>{res.set('X-Hasani-Attendance-Pilot','1.9.2');next();};
  app.post(prefix+'register-challenge',header,authenticate,run(async(req,key)=>{
   const {employeeId,branchId,publicKey}=req.body??{};
   if(employeeId!==EMPLOYEE||typeof branchId!=='string'||!branchId||branchId.length>128)throw fail(403,'Only HED2073 may be registered.');
@@ -138,13 +142,15 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
  const statusHandler=async(req,key,device)=>{
   const s=clock(now()),row=await rowFor(pool,s.date);
   const canCreateRow=!row&&!!await creationBranch(pool,s.date);
-  return {date:s.date,time:s.time,hasRow:!!row,canCreateRow,publicKey:key.export({format:'der',type:'spki'}).toString('base64'),...(device?{employeeId:EMPLOYEE,row:row?Object.fromEntries(['attendance_date','status',...Object.values(ACTION_FIELDS)].map(f=>[f,row[f]??null])):null}:{})};
+  const testing=testWindow(device,s.date);
+  const allowedActions=Object.keys(ACTION_FIELDS).filter(action=>{try{if(!row&&!canCreateRow)return false;validatePunch(action,row,s.minute,testing);return true;}catch{return false;}});
+  return {date:s.date,time:s.time,hasRow:!!row,canCreateRow,publicKey:key.export({format:'der',type:'spki'}).toString('base64'),...(device?{employeeId:EMPLOYEE,testWindow:testing,allowedActions,row:row?Object.fromEntries(['attendance_date','status',...Object.values(ACTION_FIELDS)].map(f=>[f,row[f]??null])):null}:{})};
  };
  app.get(prefix+'status',header,authenticate,run(statusHandler));
  app.get(prefix+'device/status',header,run(statusHandler,'device'));
  const challengeHandler=async(req,key,device)=>{
   const action=req.body?.action,issued=now(),s=clock(issued);
-  const row=await rowFor(pool,s.date);validatePunch(action,row,s.minute);
+  const row=await rowFor(pool,s.date);validatePunch(action,row,s.minute,testWindow(device,s.date));
   if(!row&&!await creationBranch(pool,s.date))throw fail(409,'No eligible attendance row; ask payroll admin to review employee and branch.');
   return {challenge:makeChallenge(challengeSecret,action,s,issued.getTime()),date:s.date};
  };
@@ -161,7 +167,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
    const branchId=row?row.branch_id:await creationBranch(client,p.date,true);
    const instant=now(),s=clock(instant);
    if(p.date!==s.date||p.exp<instant.getTime())throw fail(409,'Challenge expired; try again.');
-   const field=validatePunch(p.action,row,s.minute); // field is from fixed allowlist only.
+   const field=validatePunch(p.action,row,s.minute,testWindow(device,s.date)); // field is from fixed allowlist only.
    if(device&&branchId!==device.branch)throw fail(403,'Registered branch has changed.');
    if(!branchId)throw fail(409,'Attendance row or active branch unavailable; ask payroll admin to review.');
    // A verified MAIN IN is the only operation that can insert. Never upsert:
@@ -171,7 +177,21 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
     :await client.query("INSERT INTO public.attendance (employee_id,branch_id,attendance_date,check_in,status,is_submitted) VALUES ($1,$2,$3::date,$4,'Present',false) ON CONFLICT (employee_id,attendance_date) DO NOTHING RETURNING check_in AS saved_time",[EMPLOYEE,branchId,s.date,s.time]);
    if(result.rowCount!==1)throw fail(409,'Attendance changed; no punch saved.');
    await client.query('COMMIT');
-   return {employeeId:EMPLOYEE,date:s.date,action:p.action,time:String(result.rows[0].saved_time),rawTimeOnly:true,created:!row};
+   // Only a successful, biometrically signed device punch may return the profile.
+   // Photo/name lookup failure must never obscure a committed attendance punch.
+   let profile=null;
+   if(device){
+    profile={name:EMPLOYEE,photo:null};
+    try{
+     const q=await client.query('SELECT name FROM public.employees WHERE employee_id=$1 AND branch_id=$2',[EMPLOYEE,branchId]);
+     if(typeof q.rows[0]?.name==='string'&&q.rows[0].name.trim())profile.name=q.rows[0].name.trim().slice(0,200);
+    }catch{}
+    try{
+     const q=await client.query("SELECT content_type,photo_bytes FROM app_private.employee_photos WHERE employee_id=$1 AND octet_length(photo_bytes)<=524288 AND content_type IN ('image/jpeg','image/png','image/webp')",[EMPLOYEE]);
+     const photo=q.rows[0];if(Buffer.isBuffer(photo?.photo_bytes)&&photo.photo_bytes.length>0&&photo.photo_bytes.length<=524288)profile.photo=photo.photo_bytes.toString('base64');
+    }catch{}
+   }
+   return {profile,employeeId:EMPLOYEE,date:s.date,action:p.action,time:String(result.rows[0].saved_time),rawTimeOnly:true,created:!row,testWindow:testWindow(device,s.date)};
   }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
  };
  app.post(prefix+'punch',authenticate,run(punchHandler));
