@@ -148,7 +148,7 @@ function requireAdminSetup(req){
  const u=req.user??{},m=req.auth?.app_metadata??{};
  if(String(u.role).toUpperCase()!=='ADMIN'||u.isActive!==true||u.admin_scope!=null||u.adminScoped===true||u.mustChangePassword===true||u.must_change_password===true||m.is_reviewer||m.staff_scope!=null)throw fail(403,'Unrestricted active payroll administrator required.');
 }
-export function installAttendancePilot(app,{authenticate,pool,challengeSecret,env=process.env,now=()=>new Date()}){
+export function installAttendancePilot(app,{authenticate,pool,challengeSecret,env=process.env,now=()=>new Date(),devicePolicy=async()=>{}}){
  const run=(handler,kind='employee')=>async(req,res)=>{
   res.set('Cache-Control','no-store');
   try{
@@ -163,6 +163,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
     if(device.key!==fingerprintKey(key))throw fail(403,'Device key changed; register again.');
     await activeBranch(pool,device.branch);
    }
+   await devicePolicy(pool,{heartbeat:kind==='device'&&req.path==='/api/attendance-pilot/device/status'});
    return res.json({ok:true,...await handler(req,key,device)});
   }
   catch(e){return res.status(e.status??503).json({ok:false,message:e.status?e.message:'Pilot unavailable; check payroll before retrying.'});}
@@ -182,7 +183,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   if(q.rows.length!==1)throw fail(403,'Employee or registered branch is no longer active.');
  }
  const prefix='/api/attendance-pilot/';
- const header=(_req,res,next)=>{res.set('X-Hasani-Attendance-Pilot','2.1');next();};
+ const header=(_req,res,next)=>{res.set('X-Hasani-Attendance-Pilot','2.2');next();};
  app.post(prefix+'register-challenge',header,authenticate,run(async(req,key)=>{
   const {employeeId,branchId,publicKey}=req.body??{};
   if(employeeId!==EMPLOYEE||typeof branchId!=='string'||!branchId||branchId.length>128)throw fail(403,'Only HED2073 may be registered.');
@@ -236,6 +237,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
+   await devicePolicy(client,{lock:true});
    if(device)await activeBranch(client,device.branch,true);
    const row=await rowFor(client,p.date,true);
    const branchId=row?row.branch_id:await creationBranch(client,p.date,true);
