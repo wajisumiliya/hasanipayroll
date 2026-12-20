@@ -44,3 +44,42 @@ test('empty day can be created only during MAIN IN window',()=>{
  for(const m of [0,299,780,900,1439])assert.throws(()=>validatePunch('MAIN IN',null,m));
  for(const a of ['MAIN OUT','MORNING IN','AFTERNOON IN','EVENING IN'])assert.throws(()=>validatePunch(a,null,600));
 });
+
+test('admin enrollment grants only a pinned HED2073 device capability; no employee login; signed punches only',async()=>{
+ const fixed=new Date('2026-12-21T02:15:30Z');let active=true,saved=null,writes=0;
+ const routes={};const app={get:(p,...h)=>routes[p]=h.at(-1),post:(p,...h)=>routes[p]=h.at(-1)};
+ const query=async(sql,params)=>{
+  if(sql.startsWith('SELECT to_jsonb'))return {rows:saved?[{row:saved}]:[]};
+  if(sql.startsWith('SELECT e.branch_id'))return {rows:active&&((params[1]==='B')||(!saved&&params[1]==='2026-12-21'))?[{branch_id:'B'}]:[]};
+  if(sql.startsWith('INSERT')){writes++;saved={...row,attendance_date:params[2],check_in:params[3]};return {rowCount:1,rows:[{saved_time:params[3]}]};}
+  if(sql.startsWith('UPDATE')){writes++;return {rowCount:1,rows:[{saved_time:params[0]}]};}
+  return {rows:[]};
+ };
+ installAttendancePilot(app,{authenticate(){},pool:{query,connect:async()=>({query,release(){}})},challengeSecret:'secret',env,now:()=>fixed});
+ const admin={user:{role:'admin',isActive:true}},scoped={user:{role:'admin',isActive:true,admin_scope:'attendance'}};
+ const call=async(path,body,identity={})=>{let status=200,payload;await routes['/api/attendance-pilot/'+path]({...identity,body},{set(){},status(n){status=n;return this;},json(p){payload=p;return this;}});return {status,payload};};
+ const registration={employeeId:'HED2073',branchId:'B',publicKey:env.ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY};
+ assert.equal((await call('register-challenge',registration,req)).status,403);
+ assert.equal((await call('register-challenge',registration,scoped)).status,403);
+ assert.equal((await call('register-challenge',{...registration,employeeId:'HED2074'},admin)).status,403);
+ assert.equal((await call('register-challenge',{...registration,branchId:'OTHER'},admin)).status,403);
+ assert.equal((await call('register-challenge',{...registration,publicKey:'wrong'},admin)).status,403);
+ const c=(await call('register-challenge',registration,admin)).payload.challenge;
+ assert.ok(c);assert.equal((await call('register',{challenge:c,signature:'AA=='},admin)).status,403);
+ const signature=sign('sha256',Buffer.from(c),privateKey).toString('base64');
+ assert.equal((await call('register',{challenge:c,signature},req)).status,403);
+ const result=await call('register',{challenge:c,signature},admin);
+ assert.equal(result.status,200);assert.equal(result.payload.employeeId,'HED2073');assert.equal(writes,0);
+ const device={headers:{authorization:'Bearer '+result.payload.deviceToken}};
+ assert.equal((await call('device/status',null)).status,401);
+ assert.equal((await call('device/status',null,{headers:{authorization:'Bearer '+c}})).status,403);
+ assert.equal((await call('device/status',null,device)).payload.canCreateRow,true);
+ const ch=await call('device/challenge',{action:'MAIN IN'},device);assert.equal(ch.status,200);
+ const proof=sign('sha256',Buffer.from(ch.payload.challenge),privateKey).toString('base64');
+ assert.equal((await call('device/punch',{challenge:ch.payload.challenge,signature:'AA=='},device)).status,403);
+ assert.equal((await call('device/punch',{challenge:ch.payload.challenge,signature:proof},device)).status,200);
+ assert.equal(writes,1);
+ assert.equal((await call('device/punch',{challenge:ch.payload.challenge,signature:proof},device)).status,409);
+ assert.equal((await call('device/status',null,device)).payload.row.check_in,'10:15:30');
+ active=false;assert.equal((await call('device/status',null,device)).status,403);
+});
