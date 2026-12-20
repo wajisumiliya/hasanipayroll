@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import {clock, validatePunch, testWindow, requireScope, makeChallenge, readChallenge, installAttendancePilot} from '../src/attendance-pilot.js';
+import {clock, validatePunch, smartPlan, testWindow, requireScope, makeChallenge, readChallenge, installAttendancePilot} from '../src/attendance-pilot.js';
 const row={is_submitted:false,status:'PRESENT',branch_id:'B'};
 const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
 const env={ATTENDANCE_PILOT_ENABLED:'1',ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY:publicKey.export({format:'der',type:'spki'}).toString('base64')};
@@ -124,4 +124,32 @@ test('temporary window is exact MYT date and fixed device identity; protected re
  assert.throws(()=>validatePunch('MAIN IN',{...row,is_submitted:true},1000,true));
  assert.throws(()=>validatePunch('MAIN IN',{...row,is_public_holiday:true},1000,true));
  assert.throws(()=>validatePunch('MAIN IN',{...row,check_in:'10:00'},1000,true));
+});
+
+test('smart first morning scan is MAIN IN, never a break; no eligible row blocks',()=>{
+ const s={time:'08:30:00',minute:510};
+ assert.equal(smartPlan(null,s,true).auto,'MAIN IN');
+ assert.equal(smartPlan(row,s,false).auto,'MAIN IN');
+ assert.deepEqual(smartPlan(null,s,false).choices,[]);
+ assert.deepEqual(smartPlan(null,{time:'16:00:00',minute:960},true).choices,[]);
+});
+test('smart break return is automatic only when sole valid action; break starts stay confirmable',()=>{
+ const active={...row,check_in:'08:00:00'};
+ let plan=smartPlan(active,{time:'10:30:00',minute:630},false);
+ assert.equal(plan.auto,null);assert.equal(plan.recommended,'MORNING IN');assert.ok(plan.choices.includes('AFTERNOON IN'));
+ plan=smartPlan({...active,morning_in:'10:30:00'},{time:'10:45:00',minute:645},false);
+ assert.equal(plan.auto,'MORNING OUT');
+ plan=smartPlan({...active,afternoon_in:'13:00:00'},{time:'14:15:00',minute:855},false);
+ assert.equal(plan.auto,null);assert.deepEqual(plan.choices,['AFTERNOON OUT','MAIN OUT']);
+});
+test('smart shift end prioritizes MAIN OUT; skipped breaks are not generated; cooldown and completed rows',()=>{
+ const active={...row,check_in:'08:00:00'};
+ const plan=smartPlan(active,{time:'18:00:00',minute:1080},false,false,'18:00:00');
+ assert.equal(plan.recommended,'MAIN OUT');assert.equal(plan.auto,null);
+ assert.deepEqual(smartPlan({...active,check_out:'18:00:00'},{time:'18:01:00',minute:1081},false).choices,[]);
+ assert.deepEqual(smartPlan({...active,morning_in:'10:30:00'},{time:'10:30:29',minute:630},false).choices,[]);
+ assert.equal(smartPlan({...active,morning_in:'10:30:00'},{time:'10:30:30',minute:630},false).auto,'MORNING OUT');
+ const signed=makeChallenge('secret','MAIN IN',{date:'2026-12-21'},1000,true);
+ assert.equal(readChallenge('secret',signed,2000).smart,true);
+ assert.deepEqual(smartPlan({...active,is_submitted:true},{time:'18:00:00',minute:1080},false).choices,[]);
 });
