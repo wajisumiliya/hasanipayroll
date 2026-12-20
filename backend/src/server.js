@@ -8,6 +8,7 @@ import {installSalaryReportAssignmentsApi} from './salary-report-assignments.js'
 import {installSalaryReportApi} from './salary-report.js';
 import { installAttendanceRosterApi } from './attendance-roster-api.js';
 import { installEmployeeAttendanceMonthApi } from './employee-attendance-month.js';
+import { installAttendancePilot } from './attendance-pilot.js';
 import { installEmployeeAttendanceSummaryApi } from "./employee-attendance-summary.js";
 import { installAttendanceBatchPrintApi } from './attendance-batch-print.js';
 import { installApprovedOtReportApi } from './approved-ot-report.js';
@@ -1936,6 +1937,7 @@ installIncrementReportApi(app, { authenticate, pool });
 installAttendancePrintContextApi(app, { authenticate, pool });
 installAttendanceRosterApi(app, { authenticate, pool });
 installEmployeeAttendanceMonthApi(app, { authenticate, pool });
+installAttendancePilot(app, { authenticate, pool, challengeSecret: ACCESS_TOKEN_SECRET });
 installEmployeeAttendanceSummaryApi(app, { authenticate, pool });
 installAttendanceBatchPrintApi(app, { authenticate, pool });
 installEmployeeEditorApi(app, { authenticate, pool });
