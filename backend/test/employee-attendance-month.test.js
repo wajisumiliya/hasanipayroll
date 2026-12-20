@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {installEmployeeAttendanceMonthApi} from '../src/employee-attendance-month.js';
+import {installEmployeeAttendanceMonthApi, attendanceSheetRow} from '../src/employee-attendance-month.js';
 function api(){
   const calls=[]; let handler;
   const attendance=[{employee_id:'HED2064',branch_id:'JITRA',attendance_date:'2026-10-01',check_in:'09:00',is_submitted:true},
-    {employee_id:'HED2064',branch_id:'ASTANA',attendance_date:'2026-10-21',check_in:'09:30',is_submitted:false}];
+    {employee_id:'HED2064',branch_id:'ASTANA',attendance_date:'2026-10-21',check_in:'09:30:52',morning_in:'10:04:06',morning_out:'10:04:22',afternoon_in:'12:04:33',afternoon_out:'12:04:49',overtime_in:'16:54:57',overtime_out:'16:55:08',check_out:'16:56:01',is_submitted:false}];
   installEmployeeAttendanceMonthApi({get(path,auth,fn){assert.equal(path,'/api/attendance/employee-month');handler=fn;}},
     {authenticate(){},pool:{async query(sql,params){calls.push({sql,params});return sql.includes('public.employees')
       ? {rows:[{employee_id:'HED2064',branch_id:'ASTANA'}]} : {rows:attendance.map(data=>({data}))};}}});
@@ -18,6 +18,14 @@ test('destination branch loads both source submitted rows and destination draft 
   assert.equal(res.code,200);assert.equal(res.body.attendance.length,2);
   assert.equal(res.body.attendance[0].branch_id,'JITRA');assert.equal(res.body.attendance[0].is_submitted,true);
   assert.equal(res.body.attendance[1].is_submitted,false);
+  assert.equal(res.body.attendance[1].check_in,'09:30');
+  assert.equal(res.body.attendance[1].check_out,'16:56');
+  assert.equal(res.body.attendance[1].morning_in,'10:04');
+  assert.equal(res.body.attendance[1].morning_out,'10:04');
+  assert.equal(res.body.attendance[1].afternoon_in,'12:04');
+  assert.equal(res.body.attendance[1].afternoon_out,'12:04');
+  assert.equal(res.body.attendance[1].overtime_in,'16:54');
+  assert.equal(res.body.attendance[1].overtime_out,'16:55');
   assert.deepEqual(a.calls[1].params,['HED2064',2026,10]);
   assert.match(a.calls[1].sql,/a.employee_id=\$1/);assert.match(a.calls[1].sql,/< \(make_date/);
   assert.doesNotMatch(a.calls[1].sql,/branch_id|INSERT|UPDATE|DELETE/i);
@@ -33,4 +41,13 @@ test('invalid month and employee are rejected before SQL',async()=>{
   for(const query of [{employee_id:'',year:2026,month:10},{employee_id:'HED2064',year:2026,month:13}]){
     const a=api();assert.equal((await a.run({role:'ADMIN'},query)).code,400);assert.equal(a.calls.length,0);
   }
+});
+
+test('sheet clock formatting preserves stored seconds, null, minute-only fields, status and durations',()=>{
+  const raw={check_in:'16:53:52.310',check_out:'16:56:01',morning_in:null,morning_out:'16:54',afternoon_in:'-',afternoon_out:'invalid', attendance_date:'2026-12-20',status:'Present',work_minutes:3,is_submitted:false};
+  const result=attendanceSheetRow(raw);
+  assert.deepEqual(result,{...raw,check_in:'16:53',check_out:'16:56'});
+  assert.equal(raw.check_in,'16:53:52.310');
+  assert.equal(raw.check_out,'16:56:01');
+  assert.equal(result.morning_in,null);
 });
