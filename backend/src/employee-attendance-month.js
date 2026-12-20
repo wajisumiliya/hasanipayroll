@@ -1,7 +1,25 @@
+// Attendance sheet controls and duration parser expect HH:mm. Keep the stored
+// timestamp untouched; truncate seconds only on the returned sheet projection.
+const CLOCK_FIELDS = ['check_in','check_out','morning_in','morning_out','afternoon_in','afternoon_out','overtime_in','overtime_out'];
+export function attendanceSheetRow(row) {
+  const result = {...row};
+  for (const field of CLOCK_FIELDS) {
+    const value = result[field];
+    if (typeof value !== 'string') continue;
+    const match = /^([01][0-9]|2[0-3]):([0-5][0-9]):[0-5][0-9](?:[.][0-9]+)?$/.exec(value.trim());
+    if (match) result[field] = match[1] + ':' + match[2];
+  }
+  return result;
+}
+
 // Employee sheets follow the employee after transfer; branch lists retain their
 // historical branch filter. Authorize the current employee before reading rows.
 export function installEmployeeAttendanceMonthApi(app, {authenticate, pool}) {
-  app.get('/api/attendance/employee-month', authenticate, async (req, res) => {
+  app.get('/api/attendance/employee-month', (req,res,next) => {
+    res.set('Cache-Control','private, no-store');
+    res.set('X-Hasani-Attendance-Format','HH:mm');
+    return authenticate(req,res,next);
+  }, async (req, res) => {
     const role = String(req.user?.role ?? '').trim().toUpperCase();
     if (!['ADMIN', 'BRANCH', 'EMPLOYEE'].includes(role))
       return res.status(403).json({ok:false,message:'Access denied.'});
@@ -24,7 +42,7 @@ export function installEmployeeAttendanceMonthApi(app, {authenticate, pool}) {
         WHERE a.employee_id=$1 AND a.attendance_date >= make_date($2,$3,1)
           AND a.attendance_date < (make_date($2,$3,1) + INTERVAL '1 month')
         ORDER BY a.attendance_date`, [employeeId,year,month]);
-      return res.json({ok:true,attendance:rows.rows.map(row=>row.data)});
+      return res.json({ok:true,attendance:rows.rows.map(row=>attendanceSheetRow(row.data))});
     } catch (error) {
       console.error('EMPLOYEE ATTENDANCE MONTH ERROR:',error.message);
       return res.status(503).json({ok:false,message:'Attendance is temporarily unavailable.'});
