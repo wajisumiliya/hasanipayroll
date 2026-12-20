@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import {clock, validatePunch, requireScope, makeChallenge, readChallenge, installAttendancePilot} from '../src/attendance-pilot.js';
+import {clock, validatePunch, testWindow, requireScope, makeChallenge, readChallenge, installAttendancePilot} from '../src/attendance-pilot.js';
 const row={is_submitted:false,status:'PRESENT',branch_id:'B'};
 const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
 const env={ATTENDANCE_PILOT_ENABLED:'1',ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY:publicKey.export({format:'der',type:'spki'}).toString('base64')};
@@ -82,4 +82,46 @@ test('admin enrollment grants only a pinned HED2073 device capability; no employ
  assert.equal((await call('device/punch',{challenge:ch.payload.challenge,signature:proof},device)).status,409);
  assert.equal((await call('device/status',null,device)).payload.row.check_in,'10:15:30');
  active=false;assert.equal((await call('device/status',null,device)).status,403);
+});
+
+test('Dec 20 HED2073 live test: eight signed ordered actions after normal IN window, photo returned only after save, no duplicate',async()=>{
+ const fixed=new Date('2026-12-20T09:30:00Z');let saved=null,writes=0;
+ const routes={};const app={get:(p,...h)=>routes[p]=h.at(-1),post:(p,...h)=>routes[p]=h.at(-1)};
+ const photo=Buffer.from([255,216,255,217]);
+ const query=async(sql,params)=>{
+  if(sql.startsWith('SELECT to_jsonb'))return {rows:saved?[{row:saved}]:[]};
+  if(sql.startsWith('SELECT e.branch_id'))return {rows:params[1]==='B'||!saved?[{branch_id:'B'}]:[]};
+  if(sql.startsWith('SELECT name'))return {rows:[{name:'Pilot Employee'}]};
+  if(sql.startsWith('SELECT content_type'))return {rows:[{content_type:'image/jpeg',photo_bytes:photo}]};
+  if(sql.startsWith('INSERT')){writes++;saved={...row,attendance_date:params[2],check_in:params[3]};return {rowCount:1,rows:[{saved_time:params[3]}]};}
+  if(sql.startsWith('UPDATE')){const f=sql.match(/SET ([a-z_]+)=/)[1];writes++;saved[f]=params[0];return {rowCount:1,rows:[{saved_time:params[0]}]};}
+  return {rows:[]};
+ };
+ installAttendancePilot(app,{authenticate(){},pool:{query,connect:async()=>({query,release(){}})},challengeSecret:'secret',env,now:()=>fixed});
+ const call=async(path,body,identity={})=>{let status=200,payload;await routes['/api/attendance-pilot/'+path]({...identity,body},{set(){},status(n){status=n;return this;},json(p){payload=p;return this;}});return {status,payload};};
+ const admin={user:{role:'admin',isActive:true}};
+ const c=(await call('register-challenge',{employeeId:'HED2073',branchId:'B',publicKey:env.ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY},admin)).payload.challenge;
+ const reg=await call('register',{challenge:c,signature:sign('sha256',Buffer.from(c),privateKey).toString('base64')},admin);
+ const device={headers:{authorization:'Bearer '+reg.payload.deviceToken}};
+ const status=(await call('device/status',null,device)).payload;
+ assert.equal(status.testWindow,true);assert.deepEqual(status.allowedActions,['MAIN IN']);assert.equal(status.profile,undefined);
+ assert.equal((await call('challenge',{action:'MAIN IN'},req)).status,409);
+ for(const action of ['MAIN IN','MORNING IN','MORNING OUT','AFTERNOON IN','AFTERNOON OUT','EVENING IN','EVENING OUT','MAIN OUT']){
+  const ch=await call('device/challenge',{action},device);assert.equal(ch.status,200,action);
+  const challenge=ch.payload.challenge,signature=sign('sha256',Buffer.from(challenge),privateKey).toString('base64');
+  const punch=await call('device/punch',{challenge,signature},device);
+  assert.equal(punch.status,200,action);assert.equal(punch.payload.profile.name,'Pilot Employee');assert.equal(punch.payload.profile.photo,photo.toString('base64'));
+  assert.equal((await call('device/punch',{challenge,signature},device)).status,409);
+  if(action==='MAIN IN')assert.equal((await call('device/challenge',{action:'MAIN OUT'},device)).status,409);
+ }
+ assert.equal(writes,8);assert.deepEqual((await call('device/status',null,device)).payload.allowedActions,[]);
+});
+test('temporary window is exact MYT date and fixed device identity; protected records remain protected',()=>{
+ assert.equal(testWindow({employee:'HED2073'},'2026-12-20'),true);
+ for(const date of ['2026-12-19','2026-12-21'])assert.equal(testWindow({employee:'HED2073'},date),false);
+ assert.equal(testWindow(null,'2026-12-20'),false);
+ assert.equal(testWindow({employee:'OTHER'},'2026-12-20'),false);
+ assert.throws(()=>validatePunch('MAIN IN',{...row,is_submitted:true},1000,true));
+ assert.throws(()=>validatePunch('MAIN IN',{...row,is_public_holiday:true},1000,true));
+ assert.throws(()=>validatePunch('MAIN IN',{...row,check_in:'10:00'},1000,true));
 });
