@@ -63,6 +63,44 @@ function clockSeconds(value){
  const m=/^([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9])(?:[.][0-9]+)?)?$/.exec(String(value??'').trim());
  return m?Number(m[1])*3600+Number(m[2])*60+Number(m[3]??0):null;
 }
+// Read-only attendance guidance. All durations use the server's MYT clock;
+ // never change submitted/locked records or calculate approved pay.
+export function shiftInsights(row,stamp,roster){
+ const warnings=[];
+ const now=clockSeconds(stamp.time),start=clockSeconds(roster?.shift_start),end=clockSeconds(roster?.shift_end);
+ const nonWorking=(!!roster?.assignment_type&&String(roster.assignment_type).trim().toUpperCase()!=='SHIFT')||['OFF','MC','PL','AL','EL','PH','PH-OFF','PH-SPL','UL','UL-UNPAID','UNPAID','UNPAID LEAVE','MEDICAL LEAVE'].includes(String(row?.status??'').trim().toUpperCase());
+ const scheduled=!nonWorking&&start!==null&&end!==null&&end>start;
+ const allowance=roster?.break_minutes;
+ const allowanceSeconds=scheduled&&allowance!==null&&allowance!==undefined&&String(allowance).trim()!==''&&Number.isFinite(Number(allowance))&&Number(allowance)>=0&&Number(allowance)<=1440?Math.round(Number(allowance)*60):null;
+ const inTime=clockSeconds(row?.check_in),outTime=clockSeconds(row?.check_out);
+ const shift={source:roster?.source??null,state:nonWorking?'NON_WORKING':scheduled?'ASSIGNED':start!==null&&end!==null&&end<=start?'OVERNIGHT_REVIEW':'UNKNOWN',start:scheduled?String(roster.shift_start).slice(0,5):null,end:scheduled?String(roster.shift_end).slice(0,5):null};
+ if(shift.state==='OVERNIGHT_REVIEW')warnings.push('Overnight shift needs administrator review.');
+ if(nonWorking)warnings.push('Roster is not a working shift. Check with administrator.');
+ if(scheduled&&inTime===null&&now>start)warnings.push('MAIN IN not recorded after shift start.');
+ if(scheduled&&inTime!==null&&outTime===null&&now>end)warnings.push('Shift ended; MAIN OUT is not recorded.');
+ const lateSeconds=scheduled&&inTime!==null?Math.max(0,inTime-start):null;
+ const earlySeconds=scheduled&&outTime!==null?Math.max(0,end-outTime):null;
+ const potentialOvertimeSeconds=scheduled&&outTime!==null?Math.max(0,outTime-end):null;
+ const intervals=[];let activeBreak=null,breakValid=true;
+ for(const period of ['MORNING','AFTERNOON','EVENING']){
+  const i=clockSeconds(row?.[ACTION_FIELDS[period+' IN']]),o=clockSeconds(row?.[ACTION_FIELDS[period+' OUT']]);
+  if(i===null&&o===null)continue;
+  if(i===null||inTime===null||i<inTime||i>now||(o!==null&&(o<i||o>now||outTime!==null&&o>outTime))){
+   warnings.push(period+' break has missing or inconsistent times.');breakValid=false;continue;
+  }
+  if(o===null){
+   if(outTime!==null||activeBreak!==null){warnings.push(period+' break OUT missing; administrator review.');breakValid=false;continue;}
+   activeBreak=period;intervals.push([i,now]);continue;
+  }
+  intervals.push([i,o]);
+ }
+ intervals.sort((a,b)=>a[0]-b[0]);let used=0,lastEnd=-1;
+ for(const [i,o] of intervals){if(i<lastEnd){breakValid=false;warnings.push('Overlapping breaks require administrator review.');break;}used+=o-i;lastEnd=o;}
+ const usedSeconds=breakValid?used:null;
+ const remainingBreakSeconds=allowanceSeconds!==null&&usedSeconds!==null?allowanceSeconds-usedSeconds:null;
+ if(remainingBreakSeconds!==null&&remainingBreakSeconds<0)warnings.push('Assigned daily break allowance exceeded.');
+ return {shift,allowanceSeconds,usedSeconds,remainingBreakSeconds,activeBreak:breakValid?activeBreak:null,lateSeconds,earlySeconds,potentialOvertimeSeconds,warnings};
+}
 export function smartPlan(row,stamp,canCreate,testing=false,shiftEnd=null){
  const choices=Object.keys(ACTION_FIELDS).filter(action=>{try{if(!row&&!canCreate)return false;validatePunch(action,row,stamp.minute,testing);return true;}catch{return false;}});
  const seconds=clockSeconds(stamp.time);
@@ -144,7 +182,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   if(q.rows.length!==1)throw fail(403,'Employee or registered branch is no longer active.');
  }
  const prefix='/api/attendance-pilot/';
- const header=(_req,res,next)=>{res.set('X-Hasani-Attendance-Pilot','2.0');next();};
+ const header=(_req,res,next)=>{res.set('X-Hasani-Attendance-Pilot','2.1');next();};
  app.post(prefix+'register-challenge',header,authenticate,run(async(req,key)=>{
   const {employeeId,branchId,publicKey}=req.body??{};
   if(employeeId!==EMPLOYEE||typeof branchId!=='string'||!branchId||branchId.length>128)throw fail(403,'Only HED2073 may be registered.');
@@ -160,21 +198,24 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   const expires=now().getTime()+30*86400000;
   return {employeeId:EMPLOYEE,branchId:p.branch,expires,deviceToken:encodeDevice(challengeSecret,{kind:'terminal',employee:EMPLOYEE,branch:p.branch,key:p.key,exp:expires})};
  },'admin'));
- async function scheduledEnd(date,branch){
+ async function scheduledRoster(date,branch,db=pool){
   try{
-   const q=await pool.query("SELECT shift_end::text AS shift_end, assignment_type FROM public.daily_rosters WHERE employee_id=$1 AND branch_id=$2 AND roster_date=$3::date",[EMPLOYEE,branch,date]);
-   if(q.rows.length)return String(q.rows[0].assignment_type??'').toUpperCase()==='SHIFT'?q.rows[0].shift_end:null;
+   const q=await db.query("SELECT shift_start::text AS shift_start,shift_end::text AS shift_end,break_minutes,assignment_type FROM public.daily_rosters WHERE employee_id=$1 AND LOWER(TRIM(branch_id))=LOWER(TRIM($2)) AND roster_date=$3::date",[EMPLOYEE,branch,date]);
+   if(q.rows.length===1)return {...q.rows[0],source:'DAILY'};
+   if(q.rows.length>1)return null;
    const [y,m,d]=date.split('-').map(Number);
-   const w=await pool.query("SELECT shift_end::text AS shift_end FROM public.monthly_rosters WHERE employee_id=$1 AND branch_id=$2 AND roster_year=$3 AND roster_month=$4 AND week_number=$5",[EMPLOYEE,branch,y,m,Math.floor((d-1)/7)+1]);
-   return w.rows[0]?.shift_end??null;
+   const w=await db.query("SELECT shift_start::text AS shift_start,shift_end::text AS shift_end,break_minutes FROM public.monthly_rosters WHERE employee_id=$1 AND LOWER(TRIM(branch_id))=LOWER(TRIM($2)) AND roster_year=$3 AND roster_month=$4 AND week_number=$5",[EMPLOYEE,branch,y,m,Math.floor((d-1)/7)+1]);
+   return w.rows.length===1?{...w.rows[0],source:'WEEKLY',assignment_type:'SHIFT'}:null;
   }catch{return null;}
  }
  const statusHandler=async(req,key,device)=>{
   const s=clock(now()),row=await rowFor(pool,s.date);
   const canCreateRow=!row&&!!await creationBranch(pool,s.date);
   const testing=testWindow(device,s.date);
+  const roster=device?await scheduledRoster(s.date,device.branch):null;
+  const insights=shiftInsights(row,s,roster);
   const allowedActions=Object.keys(ACTION_FIELDS).filter(action=>{try{if(!row&&!canCreateRow)return false;validatePunch(action,row,s.minute,testing);return true;}catch{return false;}});
-  return {date:s.date,time:s.time,hasRow:!!row,canCreateRow,publicKey:key.export({format:'der',type:'spki'}).toString('base64'),...(device?{employeeId:EMPLOYEE,testWindow:testing,allowedActions,smartPlan:smartPlan(row,s,canCreateRow,testing,await scheduledEnd(s.date,device.branch)),row:row?Object.fromEntries(['attendance_date','status',...Object.values(ACTION_FIELDS)].map(f=>[f,row[f]??null])):null}:{})};
+  return {date:s.date,time:s.time,hasRow:!!row,canCreateRow,publicKey:key.export({format:'der',type:'spki'}).toString('base64'),...(device?{employeeId:EMPLOYEE,testWindow:testing,allowedActions,smartPlan:smartPlan(row,s,canCreateRow,testing,insights.shift.state==='ASSIGNED'?roster.shift_end:null),insights,row:row?Object.fromEntries(['attendance_date','status',...Object.values(ACTION_FIELDS)].map(f=>[f,row[f]??null])):null}:{})};
  };
  app.get(prefix+'status',header,authenticate,run(statusHandler));
  app.get(prefix+'device/status',header,run(statusHandler,'device'));
@@ -225,7 +266,9 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
      const photo=q.rows[0];if(Buffer.isBuffer(photo?.photo_bytes)&&photo.photo_bytes.length>0&&photo.photo_bytes.length<=524288)profile.photo=photo.photo_bytes.toString('base64');
     }catch{}
    }
-   return {profile,employeeId:EMPLOYEE,date:s.date,action:p.action,time:String(result.rows[0].saved_time),rawTimeOnly:true,created:!row,testWindow:testWindow(device,s.date)};
+   let insights=null;
+   if(device){try{insights=shiftInsights({...row,[field]:String(result.rows[0].saved_time)},s,await scheduledRoster(s.date,branchId,client));}catch{}}
+   return {profile,employeeId:EMPLOYEE,date:s.date,action:p.action,time:String(result.rows[0].saved_time),rawTimeOnly:true,created:!row,testWindow:testWindow(device,s.date),insights};
   }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
  };
  app.post(prefix+'punch',authenticate,run(punchHandler));

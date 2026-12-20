@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import {clock, validatePunch, smartPlan, testWindow, requireScope, makeChallenge, readChallenge, installAttendancePilot} from '../src/attendance-pilot.js';
+import {clock, validatePunch, smartPlan, shiftInsights, testWindow, requireScope, makeChallenge, readChallenge, installAttendancePilot} from '../src/attendance-pilot.js';
 const row={is_submitted:false,status:'PRESENT',branch_id:'B'};
 const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
 const env={ATTENDANCE_PILOT_ENABLED:'1',ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY:publicKey.export({format:'der',type:'spki'}).toString('base64')};
@@ -152,4 +152,20 @@ test('smart shift end prioritizes MAIN OUT; skipped breaks are not generated; co
  const signed=makeChallenge('secret','MAIN IN',{date:'2026-12-21'},1000,true);
  assert.equal(readChallenge('secret',signed,2000).smart,true);
  assert.deepEqual(smartPlan({...active,is_submitted:true},{time:'18:00:00',minute:1080},false).choices,[]);
+});
+
+test('shift guidance uses assigned roster and counts open break against allowance',()=>{
+ const roster={shift_start:'08:30:00',shift_end:'17:00:00',break_minutes:60,assignment_type:'SHIFT',source:'DAILY'};
+ const sample={check_in:'08:40',morning_in:'10:00',morning_out:'10:15',afternoon_in:'13:00'};
+ const result=shiftInsights(sample,{time:'13:50:00'},roster);
+ assert.equal(result.shift.state,'ASSIGNED');assert.equal(result.lateSeconds,600);
+ assert.equal(result.activeBreak,'AFTERNOON');assert.equal(result.usedSeconds,3900);assert.equal(result.remainingBreakSeconds,-300);
+ assert.match(result.warnings.join(' '),/exceeded/);
+ assert.equal(shiftInsights({check_in:'08:30',check_out:'16:50'},{time:'18:00'},roster).earlySeconds,600);
+ assert.equal(shiftInsights({check_in:'08:30',check_out:'17:20'},{time:'18:00'},roster).potentialOvertimeSeconds,1200);
+ assert.equal(shiftInsights(sample,{time:'13:50'},null).remainingBreakSeconds,null);
+ assert.equal(shiftInsights(null,{time:'09:00'},roster).warnings[0],'MAIN IN not recorded after shift start.');
+ assert.equal(shiftInsights({...sample,check_out:'13:40'},{time:'13:50'},roster).usedSeconds,null);
+ assert.equal(shiftInsights(null,{time:'09:00'},{...roster,assignment_type:'OFF'}).shift.state,'NON_WORKING');
+ assert.equal(shiftInsights(null,{time:'09:00'},{...roster,shift_end:'05:00'}).shift.state,'OVERNIGHT_REVIEW');
 });
