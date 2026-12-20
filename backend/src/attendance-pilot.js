@@ -57,9 +57,30 @@ export function validatePunch(action,row,minute,testing=false){
  }
  return field;
 }
+// Smart mode never guesses an ambiguous punch. Broad Malaysia clock bands are
+// suggestions only, not employee break schedules. All choices remain server validated.
+function clockSeconds(value){
+ const m=/^([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9])(?:[.][0-9]+)?)?$/.exec(String(value??'').trim());
+ return m?Number(m[1])*3600+Number(m[2])*60+Number(m[3]??0):null;
+}
+export function smartPlan(row,stamp,canCreate,testing=false,shiftEnd=null){
+ const choices=Object.keys(ACTION_FIELDS).filter(action=>{try{if(!row&&!canCreate)return false;validatePunch(action,row,stamp.minute,testing);return true;}catch{return false;}});
+ const seconds=clockSeconds(stamp.time);
+ const previous=Object.values(ACTION_FIELDS).map(f=>clockSeconds(row?.[f])).filter(x=>x!==null&&x<=seconds);
+ if(previous.length&&seconds-Math.max(...previous)<30)return {choices:[],auto:null,recommended:null,message:'Recent punch recorded. Wait 30 seconds before scanning again.'};
+ if(!choices.length)return {choices:[],auto:null,recommended:null,message:'No eligible punch. Check today’s record or contact the payroll administrator.'};
+ if(choices.length===1)return {choices,auto:choices[0],recommended:choices[0],message:'One valid operation detected.'};
+ const open=choices.find(a=>a.endsWith(' OUT')&&a!=='MAIN OUT');
+ const band=stamp.minute<720?'MORNING IN':stamp.minute<960?'AFTERNOON IN':'EVENING IN';
+ const end=clockSeconds(shiftEnd);
+ const finish=end!==null&&seconds>=end&&choices.includes('MAIN OUT');
+ const recommended=open??(finish?'MAIN OUT':choices.includes(band)?band:null)??(choices.includes('MAIN OUT')?'MAIN OUT':choices[0]);
+ const ordered=[recommended,...choices.filter(a=>a!==recommended)];
+ return {choices:ordered,auto:null,recommended,message:open&&choices.includes('MAIN OUT')?'An open break remains. Confirm break OUT or MAIN OUT; an unfinished break needs administrator review.':'Confirm the intended operation. A missed punch must not be guessed.'};
+}
 const mac=(secret,body)=>createHmac('sha256',secret).update('hasani-pilot-v1:').update(body).digest();
-export function makeChallenge(secret,action,stamp,now=Date.now()){
- const payload={v:1,employee:EMPLOYEE,action,date:stamp.date,exp:now+90000,nonce:randomBytes(24).toString('base64url')};
+export function makeChallenge(secret,action,stamp,now=Date.now(),smart=false){
+ const payload={v:1,employee:EMPLOYEE,action,date:stamp.date,exp:now+90000,nonce:randomBytes(24).toString('base64url'),...(smart?{smart:true}:{})};
  const body=Buffer.from(JSON.stringify(payload)).toString('base64url');
  return body+'.'+mac(secret,body).toString('base64url');
 }
@@ -123,7 +144,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   if(q.rows.length!==1)throw fail(403,'Employee or registered branch is no longer active.');
  }
  const prefix='/api/attendance-pilot/';
- const header=(_req,res,next)=>{res.set('X-Hasani-Attendance-Pilot','1.9.2');next();};
+ const header=(_req,res,next)=>{res.set('X-Hasani-Attendance-Pilot','2.0');next();};
  app.post(prefix+'register-challenge',header,authenticate,run(async(req,key)=>{
   const {employeeId,branchId,publicKey}=req.body??{};
   if(employeeId!==EMPLOYEE||typeof branchId!=='string'||!branchId||branchId.length>128)throw fail(403,'Only HED2073 may be registered.');
@@ -139,20 +160,32 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   const expires=now().getTime()+30*86400000;
   return {employeeId:EMPLOYEE,branchId:p.branch,expires,deviceToken:encodeDevice(challengeSecret,{kind:'terminal',employee:EMPLOYEE,branch:p.branch,key:p.key,exp:expires})};
  },'admin'));
+ async function scheduledEnd(date,branch){
+  try{
+   const q=await pool.query("SELECT shift_end::text AS shift_end, assignment_type FROM public.daily_rosters WHERE employee_id=$1 AND branch_id=$2 AND roster_date=$3::date",[EMPLOYEE,branch,date]);
+   if(q.rows.length)return String(q.rows[0].assignment_type??'').toUpperCase()==='SHIFT'?q.rows[0].shift_end:null;
+   const [y,m,d]=date.split('-').map(Number);
+   const w=await pool.query("SELECT shift_end::text AS shift_end FROM public.monthly_rosters WHERE employee_id=$1 AND branch_id=$2 AND roster_year=$3 AND roster_month=$4 AND week_number=$5",[EMPLOYEE,branch,y,m,Math.floor((d-1)/7)+1]);
+   return w.rows[0]?.shift_end??null;
+  }catch{return null;}
+ }
  const statusHandler=async(req,key,device)=>{
   const s=clock(now()),row=await rowFor(pool,s.date);
   const canCreateRow=!row&&!!await creationBranch(pool,s.date);
   const testing=testWindow(device,s.date);
   const allowedActions=Object.keys(ACTION_FIELDS).filter(action=>{try{if(!row&&!canCreateRow)return false;validatePunch(action,row,s.minute,testing);return true;}catch{return false;}});
-  return {date:s.date,time:s.time,hasRow:!!row,canCreateRow,publicKey:key.export({format:'der',type:'spki'}).toString('base64'),...(device?{employeeId:EMPLOYEE,testWindow:testing,allowedActions,row:row?Object.fromEntries(['attendance_date','status',...Object.values(ACTION_FIELDS)].map(f=>[f,row[f]??null])):null}:{})};
+  return {date:s.date,time:s.time,hasRow:!!row,canCreateRow,publicKey:key.export({format:'der',type:'spki'}).toString('base64'),...(device?{employeeId:EMPLOYEE,testWindow:testing,allowedActions,smartPlan:smartPlan(row,s,canCreateRow,testing,await scheduledEnd(s.date,device.branch)),row:row?Object.fromEntries(['attendance_date','status',...Object.values(ACTION_FIELDS)].map(f=>[f,row[f]??null])):null}:{})};
  };
  app.get(prefix+'status',header,authenticate,run(statusHandler));
  app.get(prefix+'device/status',header,run(statusHandler,'device'));
  const challengeHandler=async(req,key,device)=>{
   const action=req.body?.action,issued=now(),s=clock(issued);
   const row=await rowFor(pool,s.date);validatePunch(action,row,s.minute,testWindow(device,s.date));
-  if(!row&&!await creationBranch(pool,s.date))throw fail(409,'No eligible attendance row; ask payroll admin to review employee and branch.');
-  return {challenge:makeChallenge(challengeSecret,action,s,issued.getTime()),date:s.date};
+  const canCreate=!row&&!!await creationBranch(pool,s.date);
+  if(!row&&!canCreate)throw fail(409,'No eligible attendance row; ask payroll admin to review employee and branch.');
+  const smart=!!device&&req.body?.smart===true;
+  if(smart&&!smartPlan(row,s,canCreate,testWindow(device,s.date)).choices.includes(action))throw fail(409,'Smart punch is not available. Refresh attendance and try again.');
+  return {challenge:makeChallenge(challengeSecret,action,s,issued.getTime(),smart),date:s.date};
  };
  app.post(prefix+'challenge',authenticate,run(challengeHandler));
  app.post(prefix+'device/challenge',run(challengeHandler,'device'));
@@ -167,6 +200,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
    const branchId=row?row.branch_id:await creationBranch(client,p.date,true);
    const instant=now(),s=clock(instant);
    if(p.date!==s.date||p.exp<instant.getTime())throw fail(409,'Challenge expired; try again.');
+   if(p.smart===true&&(!device||!smartPlan(row,s,!!branchId,testWindow(device,s.date)).choices.includes(p.action)))throw fail(409,'Smart punch no longer available. Refresh attendance.');
    const field=validatePunch(p.action,row,s.minute,testWindow(device,s.date)); // field is from fixed allowlist only.
    if(device&&branchId!==device.branch)throw fail(403,'Registered branch has changed.');
    if(!branchId)throw fail(409,'Attendance row or active branch unavailable; ask payroll admin to review.');
