@@ -27,7 +27,10 @@ export function requireScope(req,env){
 const present=v=>v!==null&&v!==undefined&&String(v).trim()!==''&&String(v).trim()!=='-';
 export function validatePunch(action,row,minute){
  if(!Object.hasOwn(ACTION_FIELDS,action))throw fail(400,'Invalid punch action.');
- if(!row)throw fail(409,'No attendance row exists for today; ask payroll admin to prepare an unsubmitted row.');
+ if(!row){
+  if(action==='MAIN IN'&&minute>=300&&minute<780)return ACTION_FIELDS[action];
+  throw fail(409,'No attendance row exists. First MAIN IN requires 05:00–13:00 MYT.');
+ }
  if(row.is_submitted!==false)throw fail(409,'Attendance is submitted or lock state is unknown.');
  const status=String(row.status??'').trim().toUpperCase();
  if(status&&!['PRESENT','LATE','EARLY OUT','LATE + EARLY OUT'].includes(status))throw fail(409,'Attendance status requires admin review.');
@@ -61,7 +64,7 @@ export function readChallenge(secret,challenge,now=Date.now()){
  if(p.v!==1||p.employee!==EMPLOYEE||!Object.hasOwn(ACTION_FIELDS,p.action)||!Number.isSafeInteger(p.exp)||p.exp<now||p.exp>now+90000)throw fail(409,'Challenge expired or invalid.');
  return p;
 }
-export function installAttendancePilot(app,{authenticate,pool,challengeSecret,env=process.env}){
+export function installAttendancePilot(app,{authenticate,pool,challengeSecret,env=process.env,now=()=>new Date()}){
  const run=handler=>async(req,res)=>{
   res.set('Cache-Control','no-store');
   try{const key=requireScope(req,env);if(!challengeSecret)throw fail(503,'Pilot challenge unavailable.');return res.json({ok:true,...await handler(req,key)});}
@@ -71,28 +74,43 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   const q=await client.query('SELECT to_jsonb(a) AS row FROM public.attendance a JOIN public.employees e ON e.employee_id=a.employee_id AND e.branch_id=a.branch_id WHERE a.employee_id=$1 AND a.attendance_date=$2::date AND e.is_active=true'+(lock?' FOR UPDATE OF a,e':''),[EMPLOYEE,date]);
   return q.rows[0]?.row??null;
  }
- app.get('/api/attendance-pilot/status',authenticate,run(async(req,key)=>{
-  const s=clock(),row=await rowFor(pool,s.date);
-  return {date:s.date,time:s.time,hasRow:!!row,publicKey:key.export({format:'der',type:'spki'}).toString('base64')};
+ // New rows are allowed only for an active employee with an active canonical branch,
+ // and only if no row exists at all (even one from a different branch).
+ async function creationBranch(client,date,lock=false){
+  const q=await client.query("SELECT e.branch_id FROM public.employees e JOIN public.branches b ON b.id=e.branch_id AND b.is_active=true WHERE e.employee_id=$1 AND e.is_active=true AND TRIM(e.branch_id)<>'' AND NOT EXISTS (SELECT 1 FROM public.attendance a WHERE a.employee_id=e.employee_id AND a.attendance_date=$2::date)"+(lock?' FOR UPDATE OF e,b':''),[EMPLOYEE,date]);
+  return q.rows[0]?.branch_id??null;
+ }
+ app.get('/api/attendance-pilot/status',(_req,res,next)=>{res.set('X-Hasani-Attendance-Pilot','1.7');next();},authenticate,run(async(req,key)=>{
+  const s=clock(now()),row=await rowFor(pool,s.date);
+  const canCreateRow=!row&&!!await creationBranch(pool,s.date);
+  return {date:s.date,time:s.time,hasRow:!!row,canCreateRow,publicKey:key.export({format:'der',type:'spki'}).toString('base64')};
  }));
  app.post('/api/attendance-pilot/challenge',authenticate,run(async(req)=>{
-  const action=req.body?.action,s=clock();
+  const action=req.body?.action,issued=now(),s=clock(issued);
   const row=await rowFor(pool,s.date);validatePunch(action,row,s.minute);
-  return {challenge:makeChallenge(challengeSecret,action,s),date:s.date};
+  if(!row&&!await creationBranch(pool,s.date))throw fail(409,'No eligible attendance row; ask payroll admin to review employee and branch.');
+  return {challenge:makeChallenge(challengeSecret,action,s,issued.getTime()),date:s.date};
  }));
  app.post('/api/attendance-pilot/punch',authenticate,run(async(req,key)=>{
-  const p=readChallenge(challengeSecret,req.body?.challenge),signature=req.body?.signature;
+  const p=readChallenge(challengeSecret,req.body?.challenge,now().getTime()),signature=req.body?.signature;
   if(typeof signature!=='string'||signature.length>512||!verify('sha256',Buffer.from(req.body.challenge,'utf8'),key,Buffer.from(signature,'base64')))throw fail(403,'Device signature rejected.');
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
-   const row=await rowFor(client,p.date,true),s=clock();
-   if(p.date!==s.date||p.exp<Date.now())throw fail(409,'Challenge expired; try again.');
+   const row=await rowFor(client,p.date,true);
+   const branchId=row?row.branch_id:await creationBranch(client,p.date,true);
+   const instant=now(),s=clock(instant);
+   if(p.date!==s.date||p.exp<instant.getTime())throw fail(409,'Challenge expired; try again.');
    const field=validatePunch(p.action,row,s.minute); // field is from fixed allowlist only.
-   const result=await client.query('UPDATE public.attendance SET '+field+'=$1 WHERE employee_id=$2 AND attendance_date=$3::date AND branch_id=$4 AND is_submitted=false RETURNING '+field+' AS saved_time',[s.time,EMPLOYEE,s.date,row.branch_id]);
+   if(!branchId)throw fail(409,'Attendance row or active branch unavailable; ask payroll admin to review.');
+   // A verified MAIN IN is the only operation that can insert. Never upsert:
+   // a simultaneous admin write or punch wins rather than being overwritten.
+   const result=row
+    ?await client.query('UPDATE public.attendance SET '+field+'=$1 WHERE employee_id=$2 AND attendance_date=$3::date AND branch_id=$4 AND is_submitted=false RETURNING '+field+' AS saved_time',[s.time,EMPLOYEE,s.date,branchId])
+    :await client.query("INSERT INTO public.attendance (employee_id,branch_id,attendance_date,check_in,status,is_submitted) VALUES ($1,$2,$3::date,$4,'Present',false) ON CONFLICT (employee_id,attendance_date) DO NOTHING RETURNING check_in AS saved_time",[EMPLOYEE,branchId,s.date,s.time]);
    if(result.rowCount!==1)throw fail(409,'Attendance changed; no punch saved.');
    await client.query('COMMIT');
-   return {employeeId:EMPLOYEE,date:s.date,action:p.action,time:String(result.rows[0].saved_time),rawTimeOnly:true};
+   return {employeeId:EMPLOYEE,date:s.date,action:p.action,time:String(result.rows[0].saved_time),rawTimeOnly:true,created:!row};
   }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
  }));
 }
