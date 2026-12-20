@@ -1,4 +1,4 @@
-import { createHmac, createPublicKey, randomBytes, timingSafeEqual, verify } from 'node:crypto';
+import { createHash, createHmac, createPublicKey, randomBytes, timingSafeEqual, verify } from 'node:crypto';
 
 export const ACTION_FIELDS = Object.freeze({
   'MAIN IN':'check_in','MAIN OUT':'check_out',
@@ -17,6 +17,10 @@ export function requireScope(req,env){
  if(env.ATTENDANCE_PILOT_ENABLED!=='1')throw fail(503,'Live pilot is disabled.');
  const u=req.user??{};
  if(String(u.role).toUpperCase()!=='EMPLOYEE'||String(u.employeeId??u.employee_id??'').trim().toUpperCase()!==EMPLOYEE||u.isActive!==true||u.mustChangePassword===true||u.must_change_password===true||req.auth?.app_metadata?.is_reviewer||['attendance','requests'].includes(req.auth?.app_metadata?.staff_scope))throw fail(403,'Pilot employee access required.');
+ return pinnedKey(env);
+}
+function pinnedKey(env){
+ if(env.ATTENDANCE_PILOT_ENABLED!=='1')throw fail(503,'Live pilot is disabled.');
  if(!env.ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY)throw fail(503,'Pilot device key not configured.');
  try{
   const key=createPublicKey({key:Buffer.from(env.ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY,'base64'),format:'der',type:'spki'});
@@ -64,10 +68,40 @@ export function readChallenge(secret,challenge,now=Date.now()){
  if(p.v!==1||p.employee!==EMPLOYEE||!Object.hasOwn(ACTION_FIELDS,p.action)||!Number.isSafeInteger(p.exp)||p.exp<now||p.exp>now+90000)throw fail(409,'Challenge expired or invalid.');
  return p;
 }
+// Dedicated, non-JWT capability. Cannot be used on ordinary payroll APIs.
+const tokenMac=(secret,body)=>createHmac('sha256',secret).update('hasani-device-19:').update(body).digest();
+function encodeDevice(secret,p){const b=Buffer.from(JSON.stringify(p)).toString('base64url');return b+'.'+tokenMac(secret,b).toString('base64url');}
+function decodeDevice(secret,t,kind,time){
+ if(typeof t!=='string'||t.length>4096)throw fail(401,'Device registration required.');
+ const a=t.split('.');if(a.length!==2)throw fail(401,'Device registration required.');
+ const expected=tokenMac(secret,a[0]),actual=Buffer.from(a[1],'base64url');
+ if(actual.length!==expected.length||!timingSafeEqual(actual,expected))throw fail(403,'Invalid device credential.');
+ let p;try{p=JSON.parse(Buffer.from(a[0],'base64url'));}catch{throw fail(403,'Invalid device credential.');}
+ if(p.kind!==kind||p.employee!==EMPLOYEE||!Number.isSafeInteger(p.exp)||p.exp<time||typeof p.branch!=='string'||!p.branch||typeof p.key!=='string')throw fail(403,'Device registration expired or invalid.');
+ return p;
+}
+const fingerprintKey=key=>createHash('sha256').update(key.export({format:'der',type:'spki'})).digest('hex');
+function requireAdminSetup(req){
+ const u=req.user??{},m=req.auth?.app_metadata??{};
+ if(String(u.role).toUpperCase()!=='ADMIN'||u.isActive!==true||u.admin_scope!=null||u.adminScoped===true||u.mustChangePassword===true||u.must_change_password===true||m.is_reviewer||m.staff_scope!=null)throw fail(403,'Unrestricted active payroll administrator required.');
+}
 export function installAttendancePilot(app,{authenticate,pool,challengeSecret,env=process.env,now=()=>new Date()}){
- const run=handler=>async(req,res)=>{
+ const run=(handler,kind='employee')=>async(req,res)=>{
   res.set('Cache-Control','no-store');
-  try{const key=requireScope(req,env);if(!challengeSecret)throw fail(503,'Pilot challenge unavailable.');return res.json({ok:true,...await handler(req,key)});}
+  try{
+   if(!challengeSecret)throw fail(503,'Pilot challenge unavailable.');
+   const key=kind==='employee'?requireScope(req,env):pinnedKey(env);
+   let device=null;
+   if(kind==='admin')requireAdminSetup(req);
+   if(kind==='device'){
+    const bearer=req.headers?.authorization??'';
+    if(!bearer.startsWith('Bearer '))throw fail(401,'Device registration required.');
+    device=decodeDevice(challengeSecret,bearer.slice(7),'terminal',now().getTime());
+    if(device.key!==fingerprintKey(key))throw fail(403,'Device key changed; register again.');
+    await activeBranch(pool,device.branch);
+   }
+   return res.json({ok:true,...await handler(req,key,device)});
+  }
   catch(e){return res.status(e.status??503).json({ok:false,message:e.status?e.message:'Pilot unavailable; check payroll before retrying.'});}
  };
  async function rowFor(client,date,lock=false){
@@ -80,28 +114,55 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   const q=await client.query("SELECT e.branch_id FROM public.employees e JOIN public.branches b ON b.id=e.branch_id AND b.is_active=true WHERE e.employee_id=$1 AND e.is_active=true AND TRIM(e.branch_id)<>'' AND NOT EXISTS (SELECT 1 FROM public.attendance a WHERE a.employee_id=e.employee_id AND a.attendance_date=$2::date)"+(lock?' FOR UPDATE OF e,b':''),[EMPLOYEE,date]);
   return q.rows[0]?.branch_id??null;
  }
- app.get('/api/attendance-pilot/status',(_req,res,next)=>{res.set('X-Hasani-Attendance-Pilot','1.7');next();},authenticate,run(async(req,key)=>{
+ async function activeBranch(client,branch,lock=false){
+  const q=await client.query('SELECT e.branch_id FROM public.employees e JOIN public.branches b ON b.id=e.branch_id AND b.is_active=true WHERE e.employee_id=$1 AND e.is_active=true AND e.branch_id=$2'+(lock?' FOR UPDATE OF e,b':''),[EMPLOYEE,branch]);
+  if(q.rows.length!==1)throw fail(403,'Employee or registered branch is no longer active.');
+ }
+ const prefix='/api/attendance-pilot/';
+ const header=(_req,res,next)=>{res.set('X-Hasani-Attendance-Pilot','1.9');next();};
+ app.post(prefix+'register-challenge',header,authenticate,run(async(req,key)=>{
+  const {employeeId,branchId,publicKey}=req.body??{};
+  if(employeeId!==EMPLOYEE||typeof branchId!=='string'||!branchId||branchId.length>128)throw fail(403,'Only HED2073 may be registered.');
+  if(publicKey!==key.export({format:'der',type:'spki'}).toString('base64'))throw fail(403,'Device key does not match Render. Copy the current key to the Render setting.');
+  await activeBranch(pool,branchId);
+  return {challenge:encodeDevice(challengeSecret,{kind:'register',employee:EMPLOYEE,branch:branchId,key:fingerprintKey(key),exp:now().getTime()+90000,nonce:randomBytes(24).toString('base64url')})};
+ },'admin'));
+ app.post(prefix+'register',header,authenticate,run(async(req,key)=>{
+  const {challenge,signature}=req.body??{};
+  const p=decodeDevice(challengeSecret,challenge,'register',now().getTime());
+  if(p.key!==fingerprintKey(key)||typeof signature!=='string'||signature.length>512||!verify('sha256',Buffer.from(challenge),key,Buffer.from(signature,'base64')))throw fail(403,'Device registration proof rejected.');
+  await activeBranch(pool,p.branch);
+  const expires=now().getTime()+30*86400000;
+  return {employeeId:EMPLOYEE,branchId:p.branch,expires,deviceToken:encodeDevice(challengeSecret,{kind:'terminal',employee:EMPLOYEE,branch:p.branch,key:p.key,exp:expires})};
+ },'admin'));
+ const statusHandler=async(req,key,device)=>{
   const s=clock(now()),row=await rowFor(pool,s.date);
   const canCreateRow=!row&&!!await creationBranch(pool,s.date);
-  return {date:s.date,time:s.time,hasRow:!!row,canCreateRow,publicKey:key.export({format:'der',type:'spki'}).toString('base64')};
- }));
- app.post('/api/attendance-pilot/challenge',authenticate,run(async(req)=>{
+  return {date:s.date,time:s.time,hasRow:!!row,canCreateRow,publicKey:key.export({format:'der',type:'spki'}).toString('base64'),...(device?{employeeId:EMPLOYEE,row:row?Object.fromEntries(['attendance_date','status',...Object.values(ACTION_FIELDS)].map(f=>[f,row[f]??null])):null}:{})};
+ };
+ app.get(prefix+'status',header,authenticate,run(statusHandler));
+ app.get(prefix+'device/status',header,run(statusHandler,'device'));
+ const challengeHandler=async(req,key,device)=>{
   const action=req.body?.action,issued=now(),s=clock(issued);
   const row=await rowFor(pool,s.date);validatePunch(action,row,s.minute);
   if(!row&&!await creationBranch(pool,s.date))throw fail(409,'No eligible attendance row; ask payroll admin to review employee and branch.');
   return {challenge:makeChallenge(challengeSecret,action,s,issued.getTime()),date:s.date};
- }));
- app.post('/api/attendance-pilot/punch',authenticate,run(async(req,key)=>{
+ };
+ app.post(prefix+'challenge',authenticate,run(challengeHandler));
+ app.post(prefix+'device/challenge',run(challengeHandler,'device'));
+ const punchHandler=async(req,key,device)=>{
   const p=readChallenge(challengeSecret,req.body?.challenge,now().getTime()),signature=req.body?.signature;
   if(typeof signature!=='string'||signature.length>512||!verify('sha256',Buffer.from(req.body.challenge,'utf8'),key,Buffer.from(signature,'base64')))throw fail(403,'Device signature rejected.');
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
+   if(device)await activeBranch(client,device.branch,true);
    const row=await rowFor(client,p.date,true);
    const branchId=row?row.branch_id:await creationBranch(client,p.date,true);
    const instant=now(),s=clock(instant);
    if(p.date!==s.date||p.exp<instant.getTime())throw fail(409,'Challenge expired; try again.');
    const field=validatePunch(p.action,row,s.minute); // field is from fixed allowlist only.
+   if(device&&branchId!==device.branch)throw fail(403,'Registered branch has changed.');
    if(!branchId)throw fail(409,'Attendance row or active branch unavailable; ask payroll admin to review.');
    // A verified MAIN IN is the only operation that can insert. Never upsert:
    // a simultaneous admin write or punch wins rather than being overwritten.
@@ -112,5 +173,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
    await client.query('COMMIT');
    return {employeeId:EMPLOYEE,date:s.date,action:p.action,time:String(result.rows[0].saved_time),rawTimeOnly:true,created:!row};
   }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
- }));
+ };
+ app.post(prefix+'punch',authenticate,run(punchHandler));
+ app.post(prefix+'device/punch',run(punchHandler,'device'));
 }
