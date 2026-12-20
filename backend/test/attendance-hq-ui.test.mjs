@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {HQ_HTML,HQ_JS} from '../src/attendance-hq-ui.js';
+import {summarize} from '../src/attendance-hq.js';
+class Element {
+ constructor(tag='div'){this.tag=tag;this.children=[];this.dataset={};this.hidden=false;this.open=false;this.value='';this.listeners={};this.attributes={};this.textContent='';this.classList={toggle(){}};}
+ append(...nodes){this.children.push(...nodes);}
+ replaceChildren(...nodes){this.children=nodes;this.value='';this.textContent='';}
+ setAttribute(k,v){this.attributes[k]=v;}
+ addEventListener(k,f){this.listeners[k]=f;}
+ get options(){return this.children;}
+ showModal(){this.open=true;}
+ close(){this.open=false;this.listeners.close?.();}
+ focus(){}
+ get text(){return this.textContent+this.children.map(n=>n.text).join(' ');}
+}
+function fixture(){
+ const elements=Object.fromEntries([...HQ_HTML.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element()]));
+ const document={getElementById:id=>{assert.ok(elements[id],id);return elements[id];},createElement:tag=>new Element(tag),querySelectorAll:()=>[]};
+ const ctx=vm.createContext({document,Node:Element,setInterval(){},console});
+ vm.runInContext(HQ_JS+'\n;globalThis.fixture={set(v){data=v;render();},renderDetail,breakInfo,signOut};',ctx);
+ return {elements,ui:ctx.fixture};
+}
+const stamp={date:'2026-12-20',time:'17:30:00'};
+const branches=[{id:'B',name:'ALOR SETAR'},{id:'J',name:'JITRA'}];
+const employees=['Amira Test','Faris Test','Siti Test','Kumar Test','Hana Test','Amin Test','Jaya Test','Rina Test'].map((name,i)=>({employee_id:'TEST'+(i+1),name,branch_id:i<5?'B':'J'}));
+const roster=employees.map(e=>({...e,shift_start:'08:30',shift_end:'17:00',break_minutes:60}));
+const records=[{...employees[0],status:'Present',check_in:'08:35',afternoon_in:'16:20'},{...employees[1],status:'Present',check_in:'08:25',check_out:'17:10'},{...employees[2],status:'Absent'},{...employees[3],status:'AL'},{...employees[5],status:'Present',check_in:'09:00',overtime_in:'17:00'},{...employees[6],status:'Present',check_in:'08:00'}];
+const data={...stamp,...summarize(branches,employees,records,[],roster,stamp)};
+test('all eight flash cards open exact live snapshot counts including zero',()=>{
+ const {elements:e,ui}=fixture();ui.set(data);
+ assert.equal(e.stats.children.length,8);
+ for(const card of e.stats.children){card.onclick();assert.equal(e.detailDialog.open,true);const n=data.totals[card.dataset.metric];assert.equal(e.detailCount.textContent,n+' of '+n+' employees');e.closeDetail.onclick();assert.equal(e.detailDialog.open,false);}
+ const zero={...stamp,...summarize(branches,employees,[],[],[],stamp)};ui.set(zero);e.stats.children.find(c=>c.dataset.metric==='onBreak').onclick();assert.equal(e.detailCount.textContent,'0 of 0 employees');assert.match(e.detailRows.text,/No matching employees/);
+});
+test('on break details show only open breaks, name/ID, actual IN, elapsed, all punches and alerts',()=>{
+ const {elements:e,ui}=fixture();ui.set(data);e.stats.children.find(c=>c.dataset.metric==='onBreak').onclick();
+ assert.equal(e.detailRows.children.length,2);assert.match(e.detailRows.text,/Amira Test.*TEST1.*Afternoon.*16:20.*1h 10m/s);assert.match(e.detailRows.text,/Amin Test.*Evening.*17:00.*0h 30m/s);assert.doesNotMatch(e.detailRows.text,/Faris Test/);
+ e.detailRows.children[0].children[0].children[0].onclick();assert.equal(e.punchDetail.hidden,false);assert.match(e.punchTimes.text,/MAIN IN.*08:35/s);assert.match(e.punchTimes.text,/AFTERNOON IN.*16:20/s);
+ e.detailBranch.value='J';e.detailBranch.onchange();assert.equal(e.detailCount.textContent,'1 of 1 employees');assert.equal(e.punchDetail.hidden,true);e.detailSearch.value='no match';e.detailSearch.oninput();assert.equal(e.detailCount.textContent,'0 of 1 employees');
+});
+test('branch number drilldown, live refresh and logout clear',()=>{
+ const {elements:e,ui}=fixture();ui.set(data);e.branchRows.children[0].children[5].children[0].onclick();assert.equal(e.detailBranch.value,'B');assert.equal(e.detailCount.textContent,'1 of 1 employees');
+ const next={...stamp,time:'17:31:00',...summarize(branches,employees,records,[],roster,{...stamp,time:'17:31:00'})};ui.set(next);assert.equal(e.detailBranch.value,'B');assert.match(e.detailRows.text,/1h 11m/);
+ ui.signOut();assert.equal(e.detailDialog.open,false);assert.equal(e.detailRows.children.length,0);assert.equal(e.punchDetail.hidden,true);
+});
