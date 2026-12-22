@@ -57,6 +57,73 @@ export function summarize(branches,employees,attendance,daily,weekly,stamp){
  const totals=Object.fromEntries(['total','present','absent','late','onBreak','missing','unconfirmed','nonWorking','alerts'].map(k=>[k,result.reduce((sum,b)=>sum+b[k],0)]));
  return {branches:result,people,totals};
 }
+// Analytics are read-only and deliberately limited to completed dates. Historical roster
+// membership is not guaranteed, so the cohort is current active employees/current branch.
+export function analyticsDates(from,to,today){
+ const valid=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+ if(!valid(from)||!valid(to)||from>to||to>=today)throw fail(400,'Select completed dates before today, in order.');
+ const start=Date.parse(from+'T00:00:00Z'),end=Date.parse(to+'T00:00:00Z');
+ if((end-start)/86400000>=31)throw fail(400,'Select a maximum of 31 days.');
+ const dates=[];for(let t=start;t<=end;t+=86400000)dates.push(new Date(t).toISOString().slice(0,10));return dates;
+}
+const monthKey=d=>Number(d.slice(0,4))*100+Number(d.slice(5,7));
+const weeklyKey=d=>monthKey(d)+'|'+Math.floor((Number(d.slice(8,10))-1)/7+1);
+const group=(rows,key)=>{const out=new Map();for(const r of rows){const k=key(r);if(!out.has(k))out.set(k,[]);out.get(k).push(r);}return out;};
+const newStats=()=>({scheduled:0,arrivals:0,onTime:0,late:0,absent:0,unconfirmed:0,nonWorking:0,unknownShift:0,missing:0,early:0,overbreak:0,breakReview:0});
+const ratio=(n,d)=>d?Math.round(n/d*1000)/10:null;
+function finishStats(r){return {...r,attendancePct:ratio(r.arrivals,r.scheduled),punctualityPct:ratio(r.onTime,r.arrivals)};}
+export function summarizeAnalytics(branches,employees,attendance,daily,weekly,dates){
+ const byDate=group(attendance,r=>r.date),byDay=group(daily,r=>r.date),byWeek=group(weekly,r=>(Number(r.roster_year)*100+Number(r.roster_month))+'|'+Number(r.week_number));
+ const totals=newStats(),branchMap=new Map(branches.map(b=>[String(b.id),{id:b.id,name:b.name,...newStats()}])),employeeMap=new Map(),trend=[];
+ for(const date of dates){
+  const a=byDate.get(date)||[],d=byDay.get(date)||[],w=byWeek.get(weeklyKey(date))||[];
+  const hasData=new Set([...a,...d,...w].map(ek)),relevant=employees.filter(e=>hasData.has(ek(e)));
+  const snapshot=summarize(branches,relevant,a,d,w,{date,time:'23:59:59'});
+  const day=newStats();
+  for(const p of snapshot.people){
+   const b=branchMap.get(String(p.branchId));if(!b)continue;
+   const key=String(p.branchId)+'|'+String(p.employeeId);
+   if(!employeeMap.has(key))employeeMap.set(key,{employeeId:p.employeeId,name:p.name,branchId:p.branchId,branchName:p.branchName,...newStats(),history:[]});
+   const e=employeeMap.get(key),assigned=p.shift.state==='ASSIGNED'&&p.state!=='NON_WORKING',arrived=['CLOCKED_IN','CLOCKED_OUT','ON_BREAK'].includes(p.state),late=assigned&&arrived&&p.lateSeconds>0;
+   // Never extrapolate an unmatched historical break to midnight.
+   const open=[['morning_in','morning_out'],['afternoon_in','afternoon_out'],['overtime_in','overtime_out']].some(([i,o])=>present(p.punches?.[i])&&!present(p.punches?.[o]));
+   const legacy=p.alerts.some(x=>x.startsWith('Legacy evening break'));
+   const validAllowance=!open&&!legacy&&Number.isFinite(p.breakRemaining)&&p.state!=='NON_WORKING';
+   const over=validAllowance&&p.breakRemaining<0;
+   const flags={scheduled:+assigned,arrivals:+(assigned&&arrived),onTime:+(assigned&&arrived&&p.lateSeconds===0),late:+late,absent:+(p.state==='ABSENT'),unconfirmed:+(assigned&&p.state==='NO_PUNCH'),nonWorking:+(p.state==='NON_WORKING'),unknownShift:+(p.shift.state!=='ASSIGNED'&&p.state!=='NON_WORKING'),missing:+p.missing,early:+p.alerts.some(x=>x.startsWith('Early departure:')),overbreak:+over,breakReview:+(p.state!=='NON_WORKING'&&(open||legacy||p.alerts.some(x=>/break.*(missing|inconsistent|overlap)|overlapping breaks/i.test(x))))};
+   for(const target of [totals,day,b,e])for(const k of Object.keys(flags))target[k]+=flags[k];
+   e.history.push({date,state:p.state,shift:p.shift.start?p.shift.start+' – '+p.shift.end:null,in:p.punches?.check_in??null,out:p.punches?.check_out??null,lateMinutes:assigned&&arrived?Math.floor(p.lateSeconds/60):null,overbreakMinutes:over?Math.ceil(-p.breakRemaining/60):null,breakReview:!!flags.breakReview,missing:p.missing});
+  }
+  trend.push({date,...finishStats(day)});
+ }
+ const ranked=[...branchMap.values()].map(finishStats).sort((a,b)=>(b.attendancePct??-1)-(a.attendancePct??-1)||b.scheduled-a.scheduled||a.name.localeCompare(b.name));
+ let rank=0,prev=null;for(let j=0;j<ranked.length;j++){const b=ranked[j];if(b.attendancePct===null)b.rank=null;else{if(b.attendancePct!==prev)rank=j+1;b.rank=rank;prev=b.attendancePct;}}
+ return {from:dates[0],to:dates.at(-1),totals:finishStats(totals),branches:ranked,trend,employees:[...employeeMap.values()].map(finishStats).sort((a,b)=>b.late-a.late||b.overbreak-a.overbreak||a.name.localeCompare(b.name))};
+}
+async function readAnalytics(pool,query,stamp){
+ const dates=analyticsDates(query?.from,query?.to,stamp.date),from=dates[0],to=dates.at(-1);
+ const [branches,employees,attendance,daily,weekly]=await Promise.all([
+  pool.query('SELECT id,name FROM public.branches WHERE is_active=true ORDER BY name'),
+  pool.query('SELECT employee_id,name,branch_id FROM public.employees WHERE is_active=true ORDER BY name'),
+  pool.query('SELECT attendance_date::text AS date,employee_id,branch_id,status,is_submitted,is_public_holiday,is_unpaid,check_in,check_out,morning_in,morning_out,afternoon_in,afternoon_out,overtime_in,overtime_out,evening_in,evening_out FROM public.attendance WHERE attendance_date BETWEEN $1::date AND $2::date',[from,to]),
+  pool.query('SELECT roster_date::text AS date,employee_id,branch_id,shift_start,shift_end,break_minutes,assignment_type FROM public.daily_rosters WHERE roster_date BETWEEN $1::date AND $2::date',[from,to]),
+  pool.query('SELECT roster_year,roster_month,week_number,employee_id,branch_id,shift_start,shift_end,break_minutes FROM public.monthly_rosters WHERE roster_year*100+roster_month BETWEEN $1 AND $2',[monthKey(from),monthKey(to)])
+ ]);
+ return summarizeAnalytics(branches.rows,employees.rows,attendance.rows,daily.rows,weekly.rows,dates);
+}
+export function writeAnalyticsWorkbook(book,report){
+ const add=(name,headers,rows)=>{const ws=book.addWorksheet(name);ws.addRow(headers);ws.addRows(rows);ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173756'}};ws.views=[{state:'frozen',ySplit:1}];headers.forEach((h,i)=>{ws.getColumn(i+1).width=Math.max(14,Math.min(38,h.length+4));});return ws;};
+ const keys=['scheduled','arrivals','onTime','late','absent','unconfirmed','nonWorking','unknownShift','missing','early','overbreak','breakReview','attendancePct','punctualityPct'];
+ const values=r=>keys.map(k=>r[k]??null);
+ const headers=['Scheduled days','Assigned arrivals','On time','Late days','Explicit absence','Unconfirmed assigned','Non-working','Unknown shift','Missing punch','Early departure','Overbreak','Break review','Attendance %','Punctuality %'];
+ add('Report notes',['Field','Value'],[['From',report.from],['To',report.to],['Population','Current active employees in current active branch; transfers and inactive staff excluded.'],['Dates','Completed MYT dates only; maximum 31 days.'],['Attendance','Assigned arrivals / assigned working days.'],['Punctuality','On-time arrivals / assigned arrivals.'],['Overbreak','Completed valid breaks exceeding assigned daily allowance; open or legacy breaks require review.'],['Export','All branch and employee rows; on-screen filters do not restrict export.']]);
+ add('HQ summary',headers,[values(report.totals)]);
+ add('Branches',['Rank','Branch',...headers],report.branches.map(b=>[b.rank,String(b.name),...values(b)]));
+ add('Daily trend',['Date',...headers],report.trend.map(d=>[d.date,...values(d)]));
+ add('Employees',['Employee ID','Name','Branch',...headers],report.employees.map(e=>[String(e.employeeId),String(e.name),String(e.branchName),...values(e)]));
+ add('Employee history',['Employee ID','Name','Branch','Date','Recorded state','Assigned shift','MAIN IN','MAIN OUT','Late minutes','Overbreak minutes','Break review','Missing punch'],report.employees.flatMap(e=>e.history.map(h=>[String(e.employeeId),String(e.name),String(e.branchName),h.date,h.state,h.shift,h.in==null?null:String(h.in),h.out==null?null:String(h.out),h.lateMinutes,h.overbreakMinutes,h.breakReview,h.missing])));
+ return book;
+}
 export function validateCorrection(row,field,value,date,stamp){
  if(!fields.includes(field)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))throw fail(400,'Select a valid missing punch and HH:mm time.');
  if(date!==stamp.date)throw fail(409,'HQ corrections are restricted to today. Use the existing payroll editor for previous dates.');
@@ -90,6 +157,10 @@ export function installAttendanceHq(app,{authenticate,pool,env=process.env,now=(
   const data=summarize(branches.rows,employees.rows,attendance.rows,daily.rows,weekly.rows,s);
   return {date:s.date,time:s.time,...data};
  }));
+ app.get(BASE+'/analytics',authenticate,run(async(req)=>readAnalytics(pool,req.query,clock(now()))));
+ app.get(BASE+'/analytics.xlsx',authenticate,async(req,res)=>{
+  res.set('Cache-Control','no-store');try{assertHqAdmin(req);const report=await readAnalytics(pool,req.query,clock(now()));const {default:ExcelJS}=await import('exceljs');const book=writeAnalyticsWorkbook(new ExcelJS.Workbook(),report);const bytes=await book.xlsx.writeBuffer();res.set('Content-Disposition','attachment; filename="Hasani-Attendance-'+report.from+'-to-'+report.to+'.xlsx"');res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(bytes));}catch(e){res.status(e.status??503).json({ok:false,message:e.status?e.message:'Excel report unavailable.'});}
+ });
  app.get(BASE+'/device',authenticate,run(async()=>{
   const configured=env.ATTENDANCE_PILOT_ENABLED==='1'&&!!env.ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY;
   const initialized=await tableExists(pool,CONTROL)&&await tableExists(pool,AUDIT);
@@ -123,3 +194,4 @@ export function installAttendanceHq(app,{authenticate,pool,env=process.env,now=(
  }));
  app.get(BASE+'/audit',authenticate,run(async()=>({events:await tableExists(pool,AUDIT)?(await pool.query(`SELECT id,created_at,actor,event_type,employee_id,attendance_date::text,field,old_value,new_value,reason FROM ${AUDIT} ORDER BY id DESC LIMIT 100`)).rows:[]})));
 }
+
