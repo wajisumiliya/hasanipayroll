@@ -106,7 +106,8 @@ class app_user {
           json['display_name']?.toString() ?? json['displayName']?.toString(),
       staffScope:
           json['staff_scope']?.toString() ?? json['staffScope']?.toString(),
-      isSuperAdmin: json['isSuperAdmin'] == true || json['is_super_admin'] == true,
+      isSuperAdmin:
+          json['isSuperAdmin'] == true || json['is_super_admin'] == true,
       adminScoped: json['adminScoped'] == true,
       adminDelegations: app_user.readAdminDelegations(json['adminDelegations']),
       isReviewer: json['is_reviewer'] == true || json['isReviewer'] == true,
@@ -370,9 +371,11 @@ class AppService extends ChangeNotifier {
   Future<Map<String, dynamic>> loadEmployeeRequestFeatures() =>
       _getAuth('/api/employee/request-features');
 
-  Future<EmployeeAttendanceSummary> loadEmployeeAttendanceSummary(DateTime month) async {
+  Future<EmployeeAttendanceSummary> loadEmployeeAttendanceSummary(
+      DateTime month) async {
     final period = '${month.year}-${month.month.toString().padLeft(2, '0')}';
-    final data = await _getAuth('/api/attendance/employee-summary?period=$period');
+    final data =
+        await _getAuth('/api/attendance/employee-summary?period=$period');
     final summary = data['summary'];
     if (data['ok'] != true || summary is! Map) {
       throw StateError('Unable to load the attendance summary.');
@@ -1260,7 +1263,8 @@ class AppService extends ChangeNotifier {
           isReviewer: verified['isReviewer'] == true,
           isSuperAdmin: verified['isSuperAdmin'] == true,
           adminScoped: verified['adminScoped'] == true,
-          adminDelegations: app_user.readAdminDelegations(verified['adminDelegations']),
+          adminDelegations:
+              app_user.readAdminDelegations(verified['adminDelegations']),
         );
         await _persistCurrentUser();
       } catch (_) {
@@ -2057,7 +2061,8 @@ class AppService extends ChangeNotifier {
         return 'This fingerprint sign-in is linked to a different employee account.';
       }
 
-      if (firstLogin && (role == 'employee' || data['requiresPasswordChange'] == true)) {
+      if (firstLogin &&
+          (role == 'employee' || data['requiresPasswordChange'] == true)) {
         _firstLoginOtpState = FirstLoginOtpState(
           employeeId: employeeId,
           email: email,
@@ -2128,7 +2133,8 @@ class AppService extends ChangeNotifier {
         isReviewer: isReviewer,
         isSuperAdmin: userData['isSuperAdmin'] == true,
         adminScoped: userData['adminScoped'] == true,
-        adminDelegations: app_user.readAdminDelegations(userData['adminDelegations']),
+        adminDelegations:
+            app_user.readAdminDelegations(userData['adminDelegations']),
       );
       _accessToken = data['accessToken']?.toString();
       if (_accessToken == null || _accessToken!.isEmpty) {
@@ -2302,7 +2308,8 @@ class AppService extends ChangeNotifier {
       String? branchId =
           employee['branchId']?.toString() ?? employee['branch_id']?.toString();
 
-      String? displayName = employee['name']?.toString() ?? userData['displayName']?.toString();
+      String? displayName =
+          employee['name']?.toString() ?? userData['displayName']?.toString();
 
       if (!isReviewer && employeeId != null) {
         try {
@@ -2333,7 +2340,8 @@ class AppService extends ChangeNotifier {
         isReviewer: isReviewer,
         isSuperAdmin: userData['isSuperAdmin'] == true,
         adminScoped: userData['adminScoped'] == true,
-        adminDelegations: app_user.readAdminDelegations(userData['adminDelegations']),
+        adminDelegations:
+            app_user.readAdminDelegations(userData['adminDelegations']),
       );
       _accessToken = data['accessToken']?.toString();
       if (_accessToken == null || _accessToken!.isEmpty) {

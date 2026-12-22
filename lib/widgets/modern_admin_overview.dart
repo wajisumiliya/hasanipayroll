@@ -1495,11 +1495,12 @@ class _ReferencePayrollDashboard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(view.accountUsername ?? 'Admin User',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w800)),
                       Text(view.accountRole,
-                        style: const TextStyle(fontSize: 10, color: muted)),
+                          style: const TextStyle(fontSize: 10, color: muted)),
                     ],
                   ),
                 ),

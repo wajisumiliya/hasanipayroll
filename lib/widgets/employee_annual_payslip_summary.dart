@@ -180,7 +180,8 @@ class _EmployeeAnnualPayslipSummaryState
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
-        title: Text('Edit ${AnnualPayslipSummary.monthNames[month.month - 1]} ${summary.year}'),
+        title: Text(
+            'Edit ${AnnualPayslipSummary.monthNames[month.month - 1]} ${summary.year}'),
         content: SizedBox(
           width: 420,
           child: Form(
@@ -188,25 +189,32 @@ class _EmployeeAnnualPayslipSummaryState
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Edits apply to this report and its exports while this screen is open.'),
+                const Text(
+                    'Edits apply to this report and its exports while this screen is open.'),
                 for (final index in AnnualPayslipSummary.editableAmounts)
                   TextFormField(
                     initialValue: current[index]?.toStringAsFixed(2) ?? '',
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
                     decoration: InputDecoration(
-                      labelText: AnnualPayslipSummary.salaryHeaders[index + 2].replaceAll('\n', ' '),
+                      labelText: AnnualPayslipSummary.salaryHeaders[index + 2]
+                          .replaceAll('\n', ' '),
                       suffixText: 'RM',
                     ),
                     validator: (input) {
                       final text = input?.trim() ?? '';
                       if (text.isEmpty) return null;
                       final value = double.tryParse(text.replaceAll(',', ''));
-                      return value == null || !value.isFinite || value < 0 || value > 9999999999.99
+                      return value == null ||
+                              !value.isFinite ||
+                              value < 0 ||
+                              value > 9999999999.99
                           ? 'Enter a valid non-negative amount.'
                           : null;
                     },
                     onSaved: (input) {
-                      final value = double.tryParse((input ?? '').replaceAll(',', '').trim());
+                      final value = double.tryParse(
+                          (input ?? '').replaceAll(',', '').trim());
                       if (value == null || annualMoney(value) == base[index]) {
                         edits.remove(index);
                       } else {
@@ -224,7 +232,9 @@ class _EmployeeAnnualPayslipSummaryState
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: edits.isEmpty ? null : () => Navigator.pop(context, <int, double>{}),
+            onPressed: edits.isEmpty
+                ? null
+                : () => Navigator.pop(context, <int, double>{}),
             child: const Text('Reset month'),
           ),
           FilledButton(
@@ -280,7 +290,8 @@ class _EmployeeAnnualPayslipSummaryState
           for (final id in branches)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(dialogContext, id),
-              child: Text('${label(id)} · ${byBranch[id]!.length} active employees'),
+              child: Text(
+                  '${label(id)} · ${byBranch[id]!.length} active employees'),
             ),
         ],
       ),
@@ -299,9 +310,12 @@ class _EmployeeAnnualPayslipSummaryState
             summary: AnnualPayslipSummary(
               employeeId: employee.employeeId,
               year: reportYear,
-              records: recordsByEmployee[employee.employeeId.trim().toUpperCase()] ?? [],
+              records:
+                  recordsByEmployee[employee.employeeId.trim().toUpperCase()] ??
+                      [],
               welfare: welfare,
-              monthEdits: _reportEdits[(employee.employeeId, reportYear)] ?? const {},
+              monthEdits:
+                  _reportEdits[(employee.employeeId, reportYear)] ?? const {},
             ),
             name: employee.name,
           ),
@@ -413,7 +427,8 @@ class _EmployeeAnnualPayslipSummaryState
                       importing ? 'Importing...' : 'Import Welfare Excel')),
             OutlinedButton.icon(
                 onPressed: summary == null || exporting
-                    ? null : () => _editReportMonth(summary!),
+                    ? null
+                    : () => _editReportMonth(summary!),
                 icon: const Icon(Icons.edit_outlined),
                 label: const Text('Edit report month')),
             OutlinedButton.icon(
@@ -431,8 +446,8 @@ class _EmployeeAnnualPayslipSummaryState
                 onPressed: exporting ||
                         loadingWelfare ||
                         welfareError != null ||
-                        !employees.any((e) =>
-                            _canPrint(e) && e.branchId.trim().isNotEmpty)
+                        !employees.any(
+                            (e) => _canPrint(e) && e.branchId.trim().isNotEmpty)
                     ? null
                     : () => printBranch(employees),
                 icon: const Icon(Icons.print_outlined),

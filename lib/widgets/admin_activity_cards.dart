@@ -107,8 +107,11 @@ class AdminActivityCards extends StatelessWidget {
       final current = e['inc_details'];
       final recorded = IncrementEligibilityService.recordedMonth(current);
       final selected = DateTime(month.year, month.month);
-      if (IncrementEligibilityService.recordedMonth(snapshot?['applied_inc_details']) == selected) continue;
-      final useSnapshot = snapshot != null && recorded != null && recorded.isAfter(selected);
+      if (IncrementEligibilityService.recordedMonth(
+              snapshot?['applied_inc_details']) ==
+          selected) continue;
+      final useSnapshot =
+          snapshot != null && recorded != null && recorded.isAfter(selected);
       final previousBasis = snapshot?['inc_details_before'];
       final previousJoining = snapshot?['joining_date_before'];
       final basis = useSnapshot ? previousBasis : current;
@@ -527,9 +530,8 @@ class AdminActivityCards extends StatelessWidget {
     const gap = 10.0;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = ((constraints.maxWidth + gap) / 255)
-            .floor()
-            .clamp(1, 4);
+        final columns =
+            ((constraints.maxWidth + gap) / 255).floor().clamp(1, 4);
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
         return Wrap(
           spacing: gap,
@@ -549,7 +551,8 @@ class AdminActivityCards extends StatelessWidget {
                     onTap: late ? () => lateDetails(context, row) : null,
                     child: Container(
                       decoration: BoxDecoration(
-                        border: Border(left: BorderSide(color: color, width: 3)),
+                        border:
+                            Border(left: BorderSide(color: color, width: 3)),
                       ),
                       padding: const EdgeInsets.all(11),
                       child: Column(
@@ -563,16 +566,23 @@ class AdminActivityCards extends StatelessWidget {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(employeeId(row), style: const TextStyle(
-                                      color: ink, fontWeight: FontWeight.w800, fontSize: 14,
-                                    )),
-                                    Text(name(row), style: const TextStyle(
-                                      color: ink, fontSize: 13,
-                                    )),
+                                    Text(employeeId(row),
+                                        style: const TextStyle(
+                                          color: ink,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 14,
+                                        )),
+                                    Text(name(row),
+                                        style: const TextStyle(
+                                          color: ink,
+                                          fontSize: 13,
+                                        )),
                                   ],
                                 ),
                               ),
-                              if (late) Icon(Icons.chevron_right, color: color, size: 18),
+                              if (late)
+                                Icon(Icons.chevron_right,
+                                    color: color, size: 18),
                             ],
                           ),
                           const SizedBox(height: 6),
@@ -593,11 +603,16 @@ class AdminActivityCards extends StatelessWidget {
                                   '${combinedCount(row)} (M${issueCount(row, 'arrival')}/B${issueCount(row, 'break')})',
                                   color,
                                 ),
-                                _flashMetric('Late minutes', recordedMinutesLabel(row, 'arrival'), color),
-                                _flashMetric('Excess break', recordedMinutesLabel(row, 'break'), color),
+                                _flashMetric(
+                                    'Late minutes',
+                                    recordedMinutesLabel(row, 'arrival'),
+                                    color),
+                                _flashMetric('Excess break',
+                                    recordedMinutesLabel(row, 'break'), color),
                               ] else
                                 for (final entry in values(row).asMap().entries)
-                                  _flashMetric(headers[entry.key], entry.value, color),
+                                  _flashMetric(
+                                      headers[entry.key], entry.value, color),
                             ],
                           ),
                         ],
@@ -616,9 +631,12 @@ class AdminActivityCards extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(value, style: TextStyle(
-            color: color, fontSize: 15, fontWeight: FontWeight.w800,
-          )),
+          Text(value,
+              style: TextStyle(
+                color: color,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              )),
           Text(label, style: const TextStyle(color: muted, fontSize: 11)),
         ],
       );
@@ -637,42 +655,47 @@ class AdminActivityCards extends StatelessWidget {
       bool increments = false,
       bool upcoming = false}) {
     final flashCards = late || increments;
-    final compactEmpty = !showCelebrations && !lateOnly && late &&
-        rows != null && rows.isEmpty;
+    final compactEmpty =
+        !showCelebrations && !lateOnly && late && rows != null && rows.isEmpty;
     final preview = Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: upcoming ? 260 : 0),
-                  child: rows == null
-                      ? const Center(
-                          child: Text('Report data unavailable. Refresh to retry.'))
-                      : rows.isEmpty
-                          ? Container(
-                              padding: EdgeInsets.symmetric(vertical: upcoming ? 0 : 22),
-                              decoration: BoxDecoration(
-                                color: color.withValues(alpha: .05),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  upcoming
-                                      ? 'No events in the next 5 days.'
-                                      : increments
-                                          ? 'No eligible employees for ${DateFormat('MMMM yyyy').format(month)}.'
-                                          : compactEmpty
-                                              ? 'No employees reached 3 occurrences this month.'
-                                              : 'No matching records for this month.',
-                                  style: const TextStyle(color: muted, fontSize: 12),
-                                ),
-                              ),
-                            )
-                          : flashCards
-                              ? _employeeFlashCards(
-                                  context, rows.take(5).toList(), headers,
-                                  values, color, late: late,
-                                )
-                              : recordsTable(context, rows.take(5).toList(),
-                                  headers, values, color)));
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: upcoming ? 260 : 0),
+            child: rows == null
+                ? const Center(
+                    child: Text('Report data unavailable. Refresh to retry.'))
+                : rows.isEmpty
+                    ? Container(
+                        padding:
+                            EdgeInsets.symmetric(vertical: upcoming ? 0 : 22),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: .05),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Center(
+                          child: Text(
+                            upcoming
+                                ? 'No events in the next 5 days.'
+                                : increments
+                                    ? 'No eligible employees for ${DateFormat('MMMM yyyy').format(month)}.'
+                                    : compactEmpty
+                                        ? 'No employees reached 3 occurrences this month.'
+                                        : 'No matching records for this month.',
+                            style: const TextStyle(color: muted, fontSize: 12),
+                          ),
+                        ),
+                      )
+                    : flashCards
+                        ? _employeeFlashCards(
+                            context,
+                            rows.take(5).toList(),
+                            headers,
+                            values,
+                            color,
+                            late: late,
+                          )
+                        : recordsTable(context, rows.take(5).toList(), headers,
+                            values, color)));
     final chip = OutlinedButton.icon(
         onPressed: upcoming ? null : () => chooseMonth(context),
         style: OutlinedButton.styleFrom(
@@ -722,114 +745,135 @@ class AdminActivityCards extends StatelessWidget {
                     end: Alignment.bottomRight,
                     colors: [Colors.white, color.withValues(alpha: .025)],
                   )),
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-              child: LayoutBuilder(
-                  builder: (_, c) => c.maxWidth >= 630
-                      ? Row(children: [
-                          Expanded(child: heading),
-                          const SizedBox(width: 10),
-                          chip
-                        ])
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                              heading,
-                              Align(
-                                  alignment: Alignment.centerRight, child: chip)
-                            ]))),
-          Divider(height: 1, color: color.withValues(alpha: .08)),
-          if (!compactEmpty)
-            Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
-                child: stats(totals)),
-          if (compactEmpty) const SizedBox(height: 10),
-          if (increments && !showCelebrations && rows != null && rows.isNotEmpty)
-            ExpansionTile(
-              title: Text('Preview eligible employees (${rows.length})'),
-              tilePadding: const EdgeInsets.symmetric(horizontal: 20),
-              shape: const Border(),
-              collapsedShape: const Border(),
-              expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
-                  ? AnimationStyle.noAnimation
-                  : const AnimationStyle(
-                      duration: Duration(milliseconds: 280),
-                      curve: Curves.easeOutCubic,
-                    ),
-              children: [preview],
-            )
-          else
-            preview,
-          if (compactEmpty) const SizedBox(height: 12),
-          if (!compactEmpty) Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 16, 14),
-              child: Row(children: [
-                Expanded(
-                    child: increments
-                        ? ExpansionTile(
-                            tilePadding: EdgeInsets.zero,
-                            title: const Text('Eligibility rules'),
-                            children: [
-                              Text(note, style: const TextStyle(color: muted, fontSize: 11)),
-                            ],
-                          )
-                        : Container(
-                        padding: const EdgeInsets.all(11),
-                        decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(11),
-                            color: color.withValues(alpha: .065)),
+        child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 8),
+                      child: LayoutBuilder(
+                          builder: (_, c) => c.maxWidth >= 630
+                              ? Row(children: [
+                                  Expanded(child: heading),
+                                  const SizedBox(width: 10),
+                                  chip
+                                ])
+                              : Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                      heading,
+                                      Align(
+                                          alignment: Alignment.centerRight,
+                                          child: chip)
+                                    ]))),
+                  Divider(height: 1, color: color.withValues(alpha: .08)),
+                  if (!compactEmpty)
+                    Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+                        child: stats(totals)),
+                  if (compactEmpty) const SizedBox(height: 10),
+                  if (increments &&
+                      !showCelebrations &&
+                      rows != null &&
+                      rows.isNotEmpty)
+                    ExpansionTile(
+                      title:
+                          Text('Preview eligible employees (${rows.length})'),
+                      tilePadding: const EdgeInsets.symmetric(horizontal: 20),
+                      shape: const Border(),
+                      collapsedShape: const Border(),
+                      expansionAnimationStyle:
+                          MediaQuery.disableAnimationsOf(context)
+                              ? AnimationStyle.noAnimation
+                              : const AnimationStyle(
+                                  duration: Duration(milliseconds: 280),
+                                  curve: Curves.easeOutCubic,
+                                ),
+                      children: [preview],
+                    )
+                  else
+                    preview,
+                  if (compactEmpty) const SizedBox(height: 12),
+                  if (!compactEmpty)
+                    Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 10, 16, 14),
                         child: Row(children: [
-                          Icon(Icons.info, color: color, size: 21),
-                          const SizedBox(width: 9),
                           Expanded(
-                              child: Text(note,
-                                  style: TextStyle(fontSize: 11, color: color)))
-                        ]))),
-                const SizedBox(width: 8),
-                TextButton(
-                    onPressed: rows == null
-                        ? null
-                        : () => showAll(
-                            context, title, rows, headers, values, color,
-                            late: late, increments: increments),
-                    style: TextButton.styleFrom(foregroundColor: color),
-                    child: Row(children: [
-                      const Text('View All',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700, fontSize: 13)),
-                      const SizedBox(width: 5),
-                      const Icon(Icons.arrow_forward, size: 18)
-                    ]))
-              ])),
-          if (increments)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-              child: Wrap(spacing: 10, runSpacing: 8, children: [
-                IncrementReportButton(
-                    month: month, branch: branch, comparison: false),
-                IncrementReportButton(
-                    month: month, branch: branch, comparison: true),
-              ]),
-            ),
-          if (late)
-            Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                child: Wrap(spacing: 10, runSpacing: 8, children: [
-                  LateAttendancePrintButton(
-                      month: month,
-                      branch: branch,
-                      employeeIds: rows?.map(employeeId).toSet().toList()),
-                  for (final status in ['MC', 'UNPAID', 'OT'])
-                    AttendanceStatusReportButton(
-                        month: month,
-                        branch: branch,
-                        status: status,
-                        employeeIds:
-                            employees.map(employeeId).toSet().toList()),
-                ])),
-        ]));
+                              child: increments
+                                  ? ExpansionTile(
+                                      tilePadding: EdgeInsets.zero,
+                                      title: const Text('Eligibility rules'),
+                                      children: [
+                                        Text(note,
+                                            style: const TextStyle(
+                                                color: muted, fontSize: 11)),
+                                      ],
+                                    )
+                                  : Container(
+                                      padding: const EdgeInsets.all(11),
+                                      decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(11),
+                                          color: color.withValues(alpha: .065)),
+                                      child: Row(children: [
+                                        Icon(Icons.info,
+                                            color: color, size: 21),
+                                        const SizedBox(width: 9),
+                                        Expanded(
+                                            child: Text(note,
+                                                style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: color)))
+                                      ]))),
+                          const SizedBox(width: 8),
+                          TextButton(
+                              onPressed: rows == null
+                                  ? null
+                                  : () => showAll(context, title, rows, headers,
+                                      values, color,
+                                      late: late, increments: increments),
+                              style:
+                                  TextButton.styleFrom(foregroundColor: color),
+                              child: Row(children: [
+                                const Text('View All',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13)),
+                                const SizedBox(width: 5),
+                                const Icon(Icons.arrow_forward, size: 18)
+                              ]))
+                        ])),
+                  if (increments)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                      child: Wrap(spacing: 10, runSpacing: 8, children: [
+                        IncrementReportButton(
+                            month: month, branch: branch, comparison: false),
+                        IncrementReportButton(
+                            month: month, branch: branch, comparison: true),
+                      ]),
+                    ),
+                  if (late)
+                    Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                        child: Wrap(spacing: 10, runSpacing: 8, children: [
+                          LateAttendancePrintButton(
+                              month: month,
+                              branch: branch,
+                              employeeIds:
+                                  rows?.map(employeeId).toSet().toList()),
+                          for (final status in ['MC', 'UNPAID', 'OT'])
+                            AttendanceStatusReportButton(
+                                month: month,
+                                branch: branch,
+                                status: status,
+                                employeeIds:
+                                    employees.map(employeeId).toSet().toList()),
+                        ])),
+                ])));
   }
 
   @override
@@ -987,38 +1031,41 @@ class AdminActivityCards extends StatelessWidget {
               note:
                   'Eligibility Basis uses the latest recorded increment for the selected month. Employees already awarded an increment are removed from the pending list. Eligible From is six months later. Overdue awards remain eligible through month ten after the last increment. Blank inc_details uses six or more months of service for employees who joined from 1 January 2026. Active employees only. Salary and allowances come from salary defaults.',
               increments: true),
-          if (showCelebrations && !lateOnly) card(context,
-              title: 'Upcoming Birthdays',
-              subtitle: 'Employees celebrating their birthday',
-              color: gold,
-              icon: Icons.cake,
-              totals: eventStats(birthdays, false),
-              rows: birthdays,
-              headers: ['Birthday', 'Days Left'],
-              values: (r) => [
-                    DateFormat('d MMM yyyy').format(r['event'] as DateTime),
-                    r['days'] == 0 ? 'Today' : '${r['days']} days'
-                  ],
-              note: 'Shows upcoming birthdays within the next 5 days.',
-              upcoming: true),
-          if (showCelebrations && !lateOnly) card(context,
-              title: 'Work Anniversary',
-              subtitle: 'Employees celebrating their service anniversary',
-              color: blue,
-              icon: Icons.star,
-              totals: eventStats(anniversaries, true),
-              rows: anniversaries,
-              headers: ['Joined Date', 'Years'],
-              values: (r) => [
-                    DateFormat('d MMM yyyy').format(r['original'] as DateTime),
-                    '${r['years']} years'
-                  ],
-              note: 'Shows work anniversaries within the next 5 days.',
-              upcoming: true)
+          if (showCelebrations && !lateOnly)
+            card(context,
+                title: 'Upcoming Birthdays',
+                subtitle: 'Employees celebrating their birthday',
+                color: gold,
+                icon: Icons.cake,
+                totals: eventStats(birthdays, false),
+                rows: birthdays,
+                headers: ['Birthday', 'Days Left'],
+                values: (r) => [
+                      DateFormat('d MMM yyyy').format(r['event'] as DateTime),
+                      r['days'] == 0 ? 'Today' : '${r['days']} days'
+                    ],
+                note: 'Shows upcoming birthdays within the next 5 days.',
+                upcoming: true),
+          if (showCelebrations && !lateOnly)
+            card(context,
+                title: 'Work Anniversary',
+                subtitle: 'Employees celebrating their service anniversary',
+                color: blue,
+                icon: Icons.star,
+                totals: eventStats(anniversaries, true),
+                rows: anniversaries,
+                headers: ['Joined Date', 'Years'],
+                values: (r) => [
+                      DateFormat('d MMM yyyy')
+                          .format(r['original'] as DateTime),
+                      '${r['years']} years'
+                    ],
+                note: 'Shows work anniversaries within the next 5 days.',
+                upcoming: true)
         ];
         if (lateOnly) return cards.first;
-        final useFullWidth = !showCelebrations &&
-            (late == null || late.isEmpty || inc.isEmpty);
+        final useFullWidth =
+            !showCelebrations && (late == null || late.isEmpty || inc.isEmpty);
         return LayoutBuilder(
             builder: (_, c) => Wrap(spacing: 16, runSpacing: 12, children: [
                   for (final item in cards)

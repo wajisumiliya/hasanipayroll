@@ -13,14 +13,16 @@ class AnnualPayslipExport {
   static List<List<String>> salaryRows(
     AnnualPayslipSummary summary, {
     String missingAmount = '—',
-  }) => [
+  }) =>
+      [
         for (final m in summary.months)
           [
             '${m.month}',
             AnnualPayslipSummary.monthNames[m.month - 1],
             for (final amount in summary.reportAmounts(m))
               m.record == null && !summary.monthEdits.containsKey(m.month)
-                  ? missingAmount : money(amount),
+                  ? missingAmount
+                  : money(amount),
           ],
         ['', 'Annual total', ...summary.annualTotals.map(money)],
       ];
@@ -37,13 +39,12 @@ class AnnualPayslipExport {
                 ]
               : ['${i + 1}', '', '', ''],
       ];
-  static Future<Uint8List> pdf(
-      AnnualPayslipSummary summary, String name) =>
+  static Future<Uint8List> pdf(AnnualPayslipSummary summary, String name) =>
       bulkPdf([(summary: summary, name: name)]);
 
   static Future<Uint8List> bulkPdf(
-      Iterable<({AnnualPayslipSummary summary, String name})> reports, {
-      String? branch,
+    Iterable<({AnnualPayslipSummary summary, String name})> reports, {
+    String? branch,
   }) async {
     final doc = pw.Document();
     doc.document.catalog.params['/ViewerPreferences'] = PdfDict.values({
@@ -76,7 +77,8 @@ class AnnualPayslipExport {
               if (headers == AnnualPayslipSummary.salaryHeaders &&
                   (AnnualPayslipSummary.boldSalaryColumns.contains(column) ||
                       row == rows.length)) {
-                return pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold);
+                return pw.TextStyle(
+                    fontSize: 8, fontWeight: pw.FontWeight.bold);
               }
               return null;
             },
@@ -87,57 +89,60 @@ class AnnualPayslipExport {
             cellPadding: const pw.EdgeInsets.all(4));
     for (final (:summary, :name) in reports) {
       doc.addPage(pw.Page(
-        pageFormat: PdfPageFormat.a4.landscape,
-        margin: const pw.EdgeInsets.all(36),
-        build: (_) => pw.FittedBox(
-            fit: pw.BoxFit.scaleDown,
-            alignment: pw.Alignment.topCenter,
-            child: pw.SizedBox(
-                width: PdfPageFormat.a4.landscape.width - 72,
-                child: pw.Column(
-                    mainAxisSize: pw.MainAxisSize.min,
-                    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                    children: [
-                      if (logo != null)
+          pageFormat: PdfPageFormat.a4.landscape,
+          margin: const pw.EdgeInsets.all(36),
+          build: (_) => pw.FittedBox(
+              fit: pw.BoxFit.scaleDown,
+              alignment: pw.Alignment.topCenter,
+              child: pw.SizedBox(
+                  width: PdfPageFormat.a4.landscape.width - 72,
+                  child: pw.Column(
+                      mainAxisSize: pw.MainAxisSize.min,
+                      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                      children: [
+                        if (logo != null)
+                          pw.Center(
+                              child: pw.Image(logo,
+                                  width: 250,
+                                  height: 48,
+                                  fit: pw.BoxFit.contain)),
                         pw.Center(
-                            child: pw.Image(logo,
-                                width: 250,
-                                height: 48,
-                                fit: pw.BoxFit.contain)),
-                      pw.Center(
-                          child: pw.Text('ANNUAL SALARY YEAR ${summary.year}',
-                              style: pw.TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: pw.FontWeight.bold))),
-                      pw.SizedBox(height: 10),
-                      pw.Text(
-                          'NAME: $name   |   ID: ${summary.employeeId}'
-                          '${branch == null ? '' : '   |   BRANCH: $branch'}',
-                          style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
-                      pw.SizedBox(height: 10),
-                      table(AnnualPayslipSummary.salaryHeaders,
-                          salaryRows(summary, missingAmount: ''), {
-                        0: const pw.FixedColumnWidth(26),
-                        1: const pw.FixedColumnWidth(70),
-                        for (var i = 2; i < AnnualPayslipSummary.salaryHeaders.length; i++)
-                          i: const pw.FlexColumnWidth(),
-                      }),
-                      pw.SizedBox(height: 14),
-                      pw.Center(
-                          child: pw.Text(
-                              'WELFARE/GIFT/BONUS YEAR ${summary.year}',
-                              style: pw.TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: pw.FontWeight.bold))),
-                      pw.SizedBox(height: 12),
-                      table(AnnualPayslipSummary.bonusHeaders,
-                          bonusRows(summary), {
-                        0: const pw.FixedColumnWidth(22),
-                        1: const pw.FixedColumnWidth(100),
-                        2: const pw.FlexColumnWidth(3),
-                        3: const pw.FlexColumnWidth(1.3),
-                      }),
-                    ])))));
+                            child: pw.Text('ANNUAL SALARY YEAR ${summary.year}',
+                                style: pw.TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: pw.FontWeight.bold))),
+                        pw.SizedBox(height: 10),
+                        pw.Text(
+                            'NAME: $name   |   ID: ${summary.employeeId}'
+                            '${branch == null ? '' : '   |   BRANCH: $branch'}',
+                            style: pw.TextStyle(
+                                fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                        pw.SizedBox(height: 10),
+                        table(AnnualPayslipSummary.salaryHeaders,
+                            salaryRows(summary, missingAmount: ''), {
+                          0: const pw.FixedColumnWidth(26),
+                          1: const pw.FixedColumnWidth(70),
+                          for (var i = 2;
+                              i < AnnualPayslipSummary.salaryHeaders.length;
+                              i++)
+                            i: const pw.FlexColumnWidth(),
+                        }),
+                        pw.SizedBox(height: 14),
+                        pw.Center(
+                            child: pw.Text(
+                                'WELFARE/GIFT/BONUS YEAR ${summary.year}',
+                                style: pw.TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: pw.FontWeight.bold))),
+                        pw.SizedBox(height: 12),
+                        table(AnnualPayslipSummary.bonusHeaders,
+                            bonusRows(summary), {
+                          0: const pw.FixedColumnWidth(22),
+                          1: const pw.FixedColumnWidth(100),
+                          2: const pw.FlexColumnWidth(3),
+                          3: const pw.FlexColumnWidth(1.3),
+                        }),
+                      ])))));
     }
     return doc.save();
   }
@@ -150,7 +155,9 @@ class AnnualPayslipExport {
     }
     final sheet = book['Annual Summary'];
     final border = xls.Border(borderStyle: xls.BorderStyle.Thin);
-    void row(int index, List<dynamic> values, {
+    void row(
+      int index,
+      List<dynamic> values, {
       bool header = false,
       bool salary = false,
     }) {
@@ -162,7 +169,8 @@ class AnnualPayslipExport {
             ? xls.DoubleCellValue(v.toDouble())
             : xls.TextCellValue('$v');
         cell.cellStyle = xls.CellStyle(
-            bold: header || (salary && AnnualPayslipSummary.boldSalaryColumns.contains(c)),
+            bold: header ||
+                (salary && AnnualPayslipSummary.boldSalaryColumns.contains(c)),
             textWrapping: xls.TextWrapping.WrapText,
             horizontalAlign: xls.HorizontalAlign.Center,
             verticalAlign: xls.VerticalAlign.Center,
@@ -183,11 +191,14 @@ class AnnualPayslipExport {
     row(2, ['NAME: $name', '', 'ID: ${summary.employeeId}'], header: true);
     row(4, AnnualPayslipSummary.salaryHeaders, header: true);
     for (final m in summary.months) {
-      row(4 + m.month, [
-        m.month,
-        AnnualPayslipSummary.monthNames[m.month - 1],
-        for (final amount in summary.reportAmounts(m)) amount ?? ''
-      ], salary: true);
+      row(
+          4 + m.month,
+          [
+            m.month,
+            AnnualPayslipSummary.monthNames[m.month - 1],
+            for (final amount in summary.reportAmounts(m)) amount ?? ''
+          ],
+          salary: true);
     }
     row(17, ['', 'Annual total', ...summary.annualTotals], header: true);
     row(19, ['WELFARE/GIFT/BONUS YEAR ${summary.year}'], header: true);

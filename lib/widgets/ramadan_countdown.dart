@@ -12,7 +12,8 @@ class RamadanCountdown extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final leftInset = width >= 480 ? width * .29 : (width >= 335 ? 70.0 : 16.0);
+        final leftInset =
+            width >= 480 ? width * .29 : (width >= 335 ? 70.0 : 16.0);
         return ClipRRect(
           borderRadius: BorderRadius.circular(18),
           child: Stack(
@@ -69,7 +70,6 @@ class RamadanCountdown extends StatelessWidget {
       },
     );
   }
-
 }
 
 class _RamadanClock extends StatefulWidget {

@@ -13,7 +13,8 @@ void main() {
     expect(photos.map((photo) => photo.value), ['Gurun', 'Sungai Petani']);
     final before = DateTime.parse('2026-12-14T15:59:59Z');
     final midnight = DateTime.parse('2026-12-14T16:00:00Z');
-    expect(branchLoginScene(before, photos), isNot(branchLoginScene(midnight, photos)));
+    expect(branchLoginScene(before, photos),
+        isNot(branchLoginScene(midnight, photos)));
     expect(branchLoginScene(midnight, photos),
         branchLoginScene(midnight.add(const Duration(minutes: 59)), photos));
   });

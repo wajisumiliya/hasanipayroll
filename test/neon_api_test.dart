@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:hasani_payroll_portal/services/neon_api.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   tearDown(() => NeonApi.setAccessToken(null));
 
   test('database queries use the Node endpoint and its backend JWT', () async {

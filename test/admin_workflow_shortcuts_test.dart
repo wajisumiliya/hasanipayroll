@@ -3,7 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hasani_payroll_portal/widgets/admin_workflow_shortcuts.dart';
 
 void main() {
-  testWidgets('regular admin shortcuts open the existing tools with reduced motion',
+  testWidgets(
+      'regular admin shortcuts open the existing tools with reduced motion',
       (tester) async {
     final pages = <int>[];
     await tester.pumpWidget(MaterialApp(
@@ -12,7 +13,9 @@ void main() {
         child: Scaffold(
           body: Align(
             alignment: Alignment.topLeft,
-            child: SizedBox(width: 340, child: AdminWorkflowShortcuts(onNavigate: pages.add)),
+            child: SizedBox(
+                width: 340,
+                child: AdminWorkflowShortcuts(onNavigate: pages.add)),
           ),
         ),
       ),

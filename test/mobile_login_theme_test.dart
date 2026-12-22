@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +13,8 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(MaterialApp(
           theme: ThemeData(platform: TargetPlatform.windows),
@@ -24,15 +27,18 @@ void main() {
       expect(find.text('SIGN IN'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
+      debugDefaultTargetPlatformOverride = null;
     });
   }
 
-  testWidgets('Android uses the mountain scene and glass sign-in controls',
+  testWidgets('Android uses the Malaysian scene and secure sign-in controls',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(MaterialApp(
         theme: ThemeData(platform: TargetPlatform.android),
@@ -44,9 +50,9 @@ void main() {
             widget.image is AssetImage &&
             (widget.image as AssetImage)
                 .assetName
-                .startsWith('assets/login_mountains/')),
+                .startsWith('assets/login_malaysia/')),
         findsOneWidget);
-    expect(find.text('Welcome Back'), findsOneWidget);
+    expect(find.text('Employee Sign In'), findsOneWidget);
     expect(find.byType(TextField), findsNWidgets(2));
     await tester.tap(find.byTooltip('Show password'));
     await tester.pump();
@@ -54,10 +60,11 @@ void main() {
         isFalse);
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
     await tester.pump();
-    await tester.ensureVisible(find.text('SIGN IN'));
+    await tester.ensureVisible(find.text('Secure Login'));
     expect(tester.takeException(), isNull);
     tester.view.resetViewInsets();
     await tester.pumpWidget(const SizedBox.shrink());
+    debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets(
@@ -67,6 +74,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(MaterialApp(
         theme: ThemeData(platform: TargetPlatform.windows),
@@ -97,15 +106,15 @@ void main() {
           findsOneWidget);
       final logo = find.byWidgetPredicate((widget) =>
           widget is Image &&
-          widget.image is ResizeImage &&
-          ((widget.image as ResizeImage).imageProvider as AssetImage)
-                  .assetName ==
-              'assets/hasani_books_logo.jpg');
+          widget.image is AssetImage &&
+          (widget.image as AssetImage).assetName ==
+              'assets/hasani_books_logo_card.jpg');
       expect(logo, findsOneWidget);
       expect(tester.getCenter(logo).dy,
           lessThan(tester.getCenter(find.byType(TextField).first).dy));
+      final fieldBounds = tester.getRect(find.byType(TextField).first);
       expect(tester.getCenter(logo).dx,
-          closeTo(tester.getCenter(find.byType(TextField).first).dx, 1));
+          inInclusiveRange(fieldBounds.left, fieldBounds.right));
       expect(tester.takeException(), isNull);
     }
     // The keyboard must leave the form scrollable instead of hiding sign in.
@@ -115,5 +124,6 @@ void main() {
     expect(tester.takeException(), isNull);
     tester.view.resetViewInsets();
     await tester.pumpWidget(const SizedBox.shrink());
+    debugDefaultTargetPlatformOverride = null;
   });
 }

@@ -1,0 +1,749 @@
+package com.hasani.attendance.test;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
+import android.hardware.fingerprint.FingerprintManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.EditText;
+import android.text.InputType;
+import java.time.YearMonth;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.time.ZonedDateTime;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.LocalDateTime;
+import java.security.KeyStore;
+import java.security.KeyPairGenerator;
+import java.security.Signature;
+import java.security.PrivateKey;
+import java.security.SecureRandom;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+
+public final class MainActivity extends Activity {
+    private final int BG=Color.rgb(8,19,35), PANEL=Color.rgb(19,35,57), INK=Color.rgb(242,246,252),
+      MUTED=Color.rgb(169,184,205), TEAL=Color.rgb(115,231,166), GOLD=Color.rgb(245,200,104);
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private SharedPreferences prefs;
+    private TextView time, date, device, feedback, state, history, linkStatus;
+    private Button bioTest, enroll, in, out, reset, link, unlink, mainTab, breakTab;
+    private final Button[] breakButtons=new Button[6];
+    private final TextView[] breakTimes=new TextView[3];
+    private LinearLayout mainPanel, breakPanel, managementPanel, tabs, matchCard;
+    private ImageView matchPhoto;
+    private TextView matchName, matchDetails, photoNotice;
+    private boolean matchVisible=false;
+    private boolean smartFlow=false;
+    private Button scanButton;
+    private final Button[] terminalActions=new Button[8];
+    private final TextView[] terminalTimes=new TextView[8];
+    private TextView timelineText, terminalConnection, profileSummary;
+    private LinearLayout terminalPanel, timelinePanel, profilePanel;
+    private JSONArray smartChoices;
+    private long statusReceived;
+    private boolean confirmedStatus;
+    private boolean choosingAction;
+    private JSONObject insights;
+    private long insightReceived;
+    private LinearLayout insightPanel;
+    private TextView shiftInfo,breakInfo,warningsInfo;
+    private android.speech.tts.TextToSpeech speech;
+    private boolean speechReady=false;
+    private Button homeButton, managementButton;
+    private boolean actionSelected=false, managementOpen=false;
+    private final Runnable returnToClock=this::returnAfterPunch;
+    private TextView mainStatus;
+    private boolean showingBreak=false, liveMode=true;
+    private LocalDate liveDate;
+    private JSONObject liveRow;
+    private boolean liveCanCreate=false;
+    private boolean testWindow=false;
+    private JSONArray serverActions=null;
+    private Button liveToggle,copyKey;
+    private TextView modeStatus;
+    private static final String[] LIVE_FIELDS={"check_in","check_out","morning_in","morning_out","afternoon_in","afternoon_out","overtime_in","overtime_out"};
+    private final PayrollApi payrollApi=new PayrollApi();
+    private final ExecutorService payrollWorker=Executors.newSingleThreadExecutor();
+    private PayrollApi.Session payrollSession;
+    private boolean payrollBusy=false;
+    private long payrollEpoch=0;
+    private YearMonth payrollMonth=YearMonth.now(PunchRules.ZONE);
+    private TextView payrollStatus,payrollPeriod;
+    private LinearLayout payrollRows;
+    private Button payrollLogin,payrollLogout,payrollRefresh,payrollPrev,payrollNext;
+    private String lastMinute="";
+    private static final String DAILY_PREFIX="v13_day_";
+    private static final DateTimeFormatter DATE_FORMAT=DateTimeFormatter.ofPattern("dd MMM yyyy  HH:mm:ss",Locale.ENGLISH);
+    private static final String EMPLOYEE="HED2073", KEY_ALIAS="hasani_pilot_HED2073_v11";
+    private boolean busy=false, foreground=false;
+    private CancellationSignal cancellation;
+    private long generation=0;
+    private final Runnable ticker=new Runnable(){public void run(){if(foreground){updateClock();updateInsights();ZonedDateTime n=now();String minute=n.toLocalDate()+" "+n.getHour()+":"+n.getMinute();if(!minute.equals(lastMinute)){lastMinute=minute;refresh();if(payrollSession!=null&&!payrollBusy&&!busy)loadPayroll();}handler.postDelayed(this,1000);}}};
+    @Override public void onCreate(Bundle b){
+      super.onCreate(b);
+      getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+      prefs=getSharedPreferences("pilot_HED2073_v11",MODE_PRIVATE);
+      migrateLegacy();
+      ScrollView scroll=new ScrollView(this);
+      scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
+      LinearLayout outer=new LinearLayout(this);outer.setGravity(Gravity.CENTER_HORIZONTAL);outer.setOrientation(LinearLayout.VERTICAL);
+      int top=dp(12), bottom=dp(16);
+      if(Build.VERSION.SDK_INT>=35){
+        outer.setOnApplyWindowInsetsListener((v,w)->{
+          android.graphics.Insets sys=w.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());
+          v.setPadding(dp(20)+sys.left,top+sys.top,dp(20)+sys.right,bottom+sys.bottom);return w;
+        });
+      }
+      outer.setPadding(dp(20),top,dp(20),bottom);scroll.addView(outer);
+      LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
+      final boolean wide=getResources().getConfiguration().screenWidthDp>=720;
+      int width=Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(1240));
+      outer.addView(root,new LinearLayout.LayoutParams(Math.max(dp(220),width),-2));
+      LinearLayout header=panel();header.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+      header.setGravity(Gravity.CENTER_VERTICAL);root.addView(header,new LinearLayout.LayoutParams(-1,-2));
+      ImageView logo=new ImageView(this);
+      logo.setContentDescription("Hasani Books");
+      logo.setImageResource(getResources().getIdentifier("hasani_books_logo","drawable",getPackageName()));
+      logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+      logo.setPadding(dp(10),dp(6),dp(10),dp(6));logo.setBackground(bg(Color.WHITE,8));
+      header.addView(logo,new LinearLayout.LayoutParams(wide?dp(180):-1,dp(54)));
+      LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.VERTICAL);brand.setPadding(dp(12),dp(6),dp(12),dp(6));
+      header.addView(brand,new LinearLayout.LayoutParams(wide?0:-1,-2,wide?1:0));
+      brand.addView(text("Smart Attendance Terminal",19,GOLD,true));
+      brand.addView(text("V3.0  •  Luxury Corporate Edition",12,MUTED,false));
+      LinearLayout clock=new LinearLayout(this);clock.setOrientation(LinearLayout.VERTICAL);clock.setGravity(Gravity.CENTER);
+      header.addView(clock,new LinearLayout.LayoutParams(wide?dp(240):-1,-2));
+      time=text("",wide?28:34,INK,true);time.setGravity(Gravity.CENTER);time.setSingleLine(true);
+      time.setAutoSizeTextTypeUniformWithConfiguration(18,34,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+      clock.addView(time,new LinearLayout.LayoutParams(-1,dp(46)));
+      date=text("",12,MUTED,false);date.setGravity(Gravity.CENTER);clock.addView(date);
+      terminalConnection=text("Checking payroll…",12,GOLD,true);terminalConnection.setGravity(Gravity.CENTER);gap(clock,terminalConnection,3);
+      LinearLayout body=new LinearLayout(this);body.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+      gap(root,body,12);
+      LinearLayout left=new LinearLayout(this);left.setOrientation(LinearLayout.VERTICAL);
+      LinearLayout right=new LinearLayout(this);right.setOrientation(LinearLayout.VERTICAL);
+      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(wide?0:-1,-2,wide?0.38f:0);
+      if(wide)lp.rightMargin=dp(12);body.addView(left,lp);
+      body.addView(right,new LinearLayout.LayoutParams(wide?0:-1,-2,wide?0.62f:0));
+      profilePanel=panel();gap(left,profilePanel,0);
+      profilePanel.addView(text("EMPLOYEE ATTENDANCE",13,GOLD,true));
+      profileSummary=text("Personal pilot  •  "+EMPLOYEE,17,INK,true);gap(profilePanel,profileSummary,8);
+      state=text("",15,TEAL,true);gap(profilePanel,state,5);
+      modeStatus=text("",12,GOLD,true);gap(profilePanel,modeStatus,5);
+      managementPanel=new LinearLayout(this);managementPanel.setOrientation(LinearLayout.VERTICAL);
+      gap(managementPanel,text("V3.0  •  HED2073 PILOT",12,GOLD,true),8);
+      gap(managementPanel,text("Register the device through Administrator setup. No employee login required.",14,MUTED,false),8);
+      Button adminSetup=button("ADMIN LOGIN • Employee setup",Color.rgb(44,67,91),INK);gap(managementPanel,adminSetup,12);
+      adminSetup.setOnClickListener(v->startActivity(new Intent(this,AdminActivity.class)));
+      Button hq=button("HQ ATTENDANCE CONTROL CENTRE",Color.rgb(44,67,91),INK);gap(managementPanel,hq,8);
+      hq.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://hasaniworkhub.onrender.com/attendance-hq")));}catch(Exception e){android.widget.Toast.makeText(this,"Open the HQ page in your browser.",android.widget.Toast.LENGTH_LONG).show();}});
+
+      tabs=panel();gap(right,tabs,0);
+      tabs.addView(text("Fingerprint verification",17,GOLD,true));
+      gap(tabs,text("Choose a punch below, or let Smart Scan suggest the next eligible action.",13,MUTED,false),5);
+      mainTab=button("MAIN",GOLD,BG);breakTab=button("BREAK",GOLD,BG);
+      scanButton=button("SCAN FINGERPRINT",GOLD,BG);scanButton.setTextSize(19);scanButton.setMinHeight(dp(76));scanButton.setMinimumHeight(dp(76));
+      android.graphics.drawable.Drawable finger=getDrawable(getResources().getIdentifier("fingerprint","drawable",getPackageName()));
+      if(finger!=null){finger.setBounds(0,0,dp(34),dp(34));scanButton.setCompoundDrawables(finger,null,null,null);scanButton.setCompoundDrawablePadding(dp(10));}
+      gap(tabs,scanButton,10);scanButton.setOnClickListener(v->startSmartScan());
+      mainTab.setOnClickListener(v->selectAction(false));breakTab.setOnClickListener(v->selectAction(true));
+      terminalPanel=panel();gap(right,terminalPanel,12);
+      terminalPanel.addView(text("Record attendance",18,GOLD,true));
+      String[] titles={"MAIN IN","MAIN OUT","Morning break","Afternoon break","Evening break"};
+      for(int group=0;group<5;group++){
+        LinearLayout tile=panel();tile.setPadding(dp(12),dp(8),dp(12),dp(8));gap(terminalPanel,tile,8);
+        TextView tileTitle=text(titles[group],14,INK,true);
+        if(wide){tile.setOrientation(LinearLayout.HORIZONTAL);tile.setGravity(Gravity.CENTER_VERTICAL);tile.addView(tileTitle,new LinearLayout.LayoutParams(dp(120),-2));}
+        else tile.addView(tileTitle);
+        final int first=group<2?group:2+(group-2)*2;int count=group<2?1:2;
+        LinearLayout actions=new LinearLayout(this);
+        for(int j=0;j<count;j++){
+          final int k=first+j;
+          LinearLayout cell=new LinearLayout(this);cell.setOrientation(LinearLayout.VERTICAL);
+          LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);if(j>0)cp.leftMargin=dp(8);actions.addView(cell,cp);
+          terminalTimes[k]=text("—",12,MUTED,false);gap(cell,terminalTimes[k],2);
+          terminalActions[k]=button(group<2?titles[group]:j==0?"Start break":"End break",GOLD,BG);
+          gap(cell,terminalActions[k],3);terminalActions[k].setOnClickListener(v->startSmartScan(PunchRules.ACTIONS[k]));
+        }
+        if(wide)tile.addView(actions,new LinearLayout.LayoutParams(0,-2,1));else gap(tile,actions,4);
+      }
+      insightPanel=panel();gap(left,insightPanel,12);
+      insightPanel.addView(text("Shift & break allowance",16,GOLD,true));
+      shiftInfo=text("Checking assigned shift…",15,INK,true);gap(insightPanel,shiftInfo,8);
+      breakInfo=text("",14,TEAL,true);gap(insightPanel,breakInfo,8);
+      warningsInfo=text("",13,GOLD,false);gap(insightPanel,warningsInfo,6);
+      timelinePanel=panel();gap(root,timelinePanel,12);timelinePanel.addView(text("Today’s timeline",16,GOLD,true));
+      timelineText=text("Awaiting payroll status.",14,MUTED,false);gap(timelinePanel,timelineText,8);
+      homeButton=button("‹  Back to clock",Color.rgb(44,67,91),INK);gap(root,homeButton,12);
+      homeButton.setOnClickListener(v->showHome());
+      managementButton=button("⚙  Setup / Management • V3.0",BG,MUTED);gap(root,managementButton,24);
+      managementButton.setOnClickListener(v->{if(!busy&&!choosingAction){clearMatch();handler.removeCallbacks(returnToClock);managementOpen=true;actionSelected=false;feedback.setText("");showTab();}});
+      feedback=text("",16,TEAL,true);gap(right,feedback,10);
+      matchCard=panel();gap(left,matchCard,12);matchCard.setVisibility(View.GONE);
+      TextView matched=text("FINGERPRINT VERIFIED",15,TEAL,true);matched.setGravity(Gravity.CENTER);matchCard.addView(matched);
+      matchPhoto=new ImageView(this);matchPhoto.setContentDescription("Payroll employee photo");matchPhoto.setScaleType(ImageView.ScaleType.FIT_CENTER);
+      LinearLayout.LayoutParams photoParams=new LinearLayout.LayoutParams(dp(132),dp(132));photoParams.gravity=Gravity.CENTER;photoParams.topMargin=dp(14);matchCard.addView(matchPhoto,photoParams);
+      photoNotice=text("Payroll photo unavailable",13,MUTED,false);photoNotice.setGravity(Gravity.CENTER);gap(matchCard,photoNotice,8);
+      matchName=text("",23,INK,true);matchName.setGravity(Gravity.CENTER);gap(matchCard,matchName,12);
+      matchDetails=text("",16,TEAL,true);matchDetails.setGravity(Gravity.CENTER);gap(matchCard,matchDetails,6);
+      mainPanel=panel();gap(root,mainPanel,12);
+      mainPanel.addView(text("MAIN  •  "+EMPLOYEE,19,INK,true));
+      mainStatus=text("",14,MUTED,false);gap(mainPanel,mainStatus,8);
+      in=button("IN",TEAL,BG);gap(mainPanel,in,12);
+      out=button("OUT",Color.rgb(139,59,66),INK);gap(mainPanel,out,12);
+      in.setOnClickListener(v->authenticate("MAIN IN"));out.setOnClickListener(v->authenticate("MAIN OUT"));
+      breakPanel=panel();gap(root,breakPanel,12);
+      breakPanel.addView(text("BREAK  •  "+EMPLOYEE,19,INK,true));
+      gap(breakPanel,text("IN starts a break. OUT ends it. Breaks require active MAIN attendance.",13,MUTED,false),6);
+      String[] periods={"MORNING","AFTERNOON","EVENING"};
+      for(int i=0;i<3;i++){
+        gap(breakPanel,text(periods[i],15,INK,true),16);
+        breakTimes[i]=text("",13,MUTED,false);gap(breakPanel,breakTimes[i],4);
+        LinearLayout row=new LinearLayout(this);gap(breakPanel,row,8);
+        final String ai=periods[i]+" IN", ao=periods[i]+" OUT";
+        breakButtons[i*2]=button("IN",TEAL,BG);breakButtons[i*2+1]=button("OUT",Color.rgb(139,59,66),INK);
+        pair(row,breakButtons[i*2],breakButtons[i*2+1]);
+        breakButtons[i*2].setOnClickListener(v->authenticate(ai));breakButtons[i*2+1].setOnClickListener(v->authenticate(ao));
+      }
+      gap(root,managementPanel,10);
+      LinearLayout live=panel();gap(managementPanel,live,14);
+      live.addView(text("Live Payroll Attendance Card",19,INK,true));
+      gap(live,text("HED2073 • Live payroll attendance. Administrator registration required.",12,GOLD,false),6);
+      payrollStatus=text("Device not registered. Use Administrator setup.",14,MUTED,false);gap(live,payrollStatus,9);
+      payrollLogin=button("Register through administrator",TEAL,BG);gap(live,payrollLogin,12);
+      payrollLogin.setOnClickListener(v->startActivity(new Intent(this,AdminActivity.class)));
+      copyKey=button("Copy pilot device public key",Color.rgb(44,67,91),INK);gap(live,copyKey,8);
+      copyKey.setVisibility(View.GONE);copyKey.setOnClickListener(v->{try{
+        ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Pilot public key",publicKey()));
+        feedback.setText("Public key copied. Give it to the payroll administrator for Render setup.");
+        new AlertDialog.Builder(this).setMessage("Public key copied. Set it as ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY on Render.").setPositiveButton("OK",null).show();
+      }catch(Exception e){feedback.setText("Link your personal device first.");}});
+      liveToggle=button("Enable live pilot",TEAL,BG);gap(live,liveToggle,8);
+      liveToggle.setVisibility(View.GONE);liveToggle.setOnClickListener(v->{restoreDevice();});
+      LinearLayout controls=new LinearLayout(this);gap(live,controls,8);
+      payrollRefresh=button("Refresh live card",Color.rgb(44,67,91),INK);payrollLogout=button("Sign out",Color.rgb(44,67,91),INK);pair(controls,payrollRefresh,payrollLogout);
+      payrollRefresh.setOnClickListener(v->loadPayroll());payrollLogout.setVisibility(View.GONE);
+      payrollPeriod=text("",16,INK,true);payrollPeriod.setGravity(Gravity.CENTER);gap(live,payrollPeriod,14);
+      LinearLayout months=new LinearLayout(this);gap(live,months,6);months.setVisibility(View.GONE);
+      payrollPrev=button("Previous month",Color.rgb(44,67,91),INK);payrollNext=button("Next month",Color.rgb(44,67,91),INK);pair(months,payrollPrev,payrollNext);
+      payrollPrev.setOnClickListener(v->{payrollMonth=payrollMonth.minusMonths(1);loadPayroll();});
+      payrollNext.setOnClickListener(v->{payrollMonth=payrollMonth.plusMonths(1);loadPayroll();});
+      payrollRows=new LinearLayout(this);payrollRows.setOrientation(LinearLayout.VERTICAL);gap(live,payrollRows,10);
+      updatePayrollControls();
+      LinearLayout capability=panel();gap(managementPanel,capability,14);capability.setVisibility(View.GONE);
+      capability.addView(text("Device verification",19,INK,true));
+      device=text("",13,MUTED,false);gap(capability,device,8);
+      bioTest=button("Test biometric sensor",TEAL,BG);gap(capability,bioTest,12);
+      bioTest.setOnClickListener(v->authenticate("TEST"));
+      enroll=button("Open biometric settings",PANEL,INK);gap(capability,enroll,8);
+      enroll.setOnClickListener(v->openSettings());
+
+      LinearLayout setup=panel();gap(managementPanel,setup,14);setup.setVisibility(View.GONE);
+      setup.addView(text("Employee setup",19,INK,true));
+      gap(setup,text("Employee ID: "+EMPLOYEE,20,TEAL,true),8);
+      linkStatus=text("",14,MUTED,false);gap(setup,linkStatus,8);
+      gap(setup,text("Use only your own enrolled biometrics on this personal phone. Android does not identify the individual finger. This is a test device link, not fingerprint enrollment.",13,MUTED,false),8);
+      link=button("Link my device biometric",TEAL,BG);gap(setup,link,12);
+      link.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Set up "+EMPLOYEE).setMessage("Confirm this is your personal device and only your own biometrics are enrolled. This link will not identify employees on a shared terminal or update payroll.").setNegativeButton("Cancel",null).setPositiveButton("Confirm & verify",(d,w)->authenticate("LINK")).show());
+      unlink=button("Unlink test device",Color.rgb(44,67,91),INK);gap(setup,unlink,8);
+      unlink.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Unlink pilot device?").setMessage("This removes the local verification link only. Existing test history is retained.").setNegativeButton("Cancel",null).setPositiveButton("Unlink",(d,w)->{deleteKey();prefs.edit().remove("linked").apply();feedback.setText("Local device link removed.");refresh();}).show());
+      LinearLayout log=panel();gap(managementPanel,log,14);log.setVisibility(View.GONE);log.addView(text("Local test history",19,INK,true));
+      history=text("",14,MUTED,false);gap(log,history,10);
+      reset=button("Clear demo history",Color.rgb(44,67,91),INK);gap(log,reset,14);
+      reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Clear local test history?").setMessage("This affects only this test app.").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{clearTestHistory();feedback.setText("Local pilot history cleared.");refresh();}).show());
+      gap(managementPanel,text("No fingerprint images stored · Live punches require verified device signatures",12,MUTED,false),18);
+      setContentView(scroll);speech=new android.speech.tts.TextToSpeech(this,status->{speechReady=status==android.speech.tts.TextToSpeech.SUCCESS;});updateClock();refresh();restoreDevice();
+    }
+    private void updatePayrollControls(){
+      boolean signed=payrollSession!=null;
+      payrollLogin.setVisibility(signed?View.GONE:View.VISIBLE);
+      payrollPeriod.setText("Today’s attendance");
+      enable(payrollLogin,!payrollBusy);enable(payrollRefresh,signed&&!payrollBusy);enable(payrollLogout,!busy&&(signed||payrollBusy));
+      enable(payrollRefresh,signed&&!payrollBusy&&!busy);
+      enable(payrollPrev,signed&&!payrollBusy&&!liveMode&&!busy&&payrollMonth.getYear()>2000);
+      enable(payrollNext,signed&&!payrollBusy&&!liveMode&&!busy&&payrollMonth.isBefore(YearMonth.now(PunchRules.ZONE)));
+    }
+    private void restoreDevice(){
+      String token=prefs.getString("device_token_v19","");
+      if(token.isEmpty()||prefs.getLong("device_expires_v19",0)<=System.currentTimeMillis()||!linked()){
+        payrollSession=null;liveRow=null;liveCanCreate=false;confirmedStatus=false;smartChoices=null;acceptInsights(null);payrollStatus.setText("Registration required. Open Administrator setup.");refresh();return;
+      }
+      if(payrollSession==null||!token.equals(payrollSession.token)){payrollSession=new PayrollApi.Session(token,EMPLOYEE);loadPayroll();}
+      else if(!payrollBusy&&!busy)loadPayroll();
+    }
+    private void loadPayroll(){
+      if(payrollSession==null||payrollBusy||busy)return;
+      if(liveMode)payrollMonth=YearMonth.now(PunchRules.ZONE);
+      PayrollApi.Session session=payrollSession;YearMonth period=payrollMonth;long epoch=++payrollEpoch;final boolean readingLive=liveMode;
+      payrollBusy=true;if(liveMode){liveRow=null;liveCanCreate=false;serverActions=null;testWindow=false;confirmedStatus=false;smartChoices=null;}payrollRows.removeAllViews();payrollStatus.setText("Loading "+period+" from payroll…");updatePayrollControls();refresh();
+      payrollWorker.execute(()->{try{
+         JSONObject pilot=readingLive?verifiedPilotStatus(session):null;
+         JSONArray rows=new JSONArray();if(pilot!=null&&pilot.optJSONObject("row")!=null){JSONObject row=pilot.optJSONObject("row");row.put("employee_id",EMPLOYEE);rows.put(row);}
+         runOnUiThread(()->{if(isDestroyed()||epoch!=payrollEpoch)return;payrollBusy=false;payrollStatus.setText("Connected • "+session.name+(liveMode?" • LIVE PILOT • ":" • VIEW ONLY • ")+now().format(DateTimeFormatter.ofPattern("HH:mm:ss",Locale.ENGLISH))+" MYT");renderPayrollRows(rows);if(liveMode)captureLiveRow(rows,pilot);updatePayrollControls();refresh();});
+      }catch(Exception ex){runOnUiThread(()->payrollFailure(epoch,ex));}});
+    }
+    private void payrollFailure(long epoch,Exception ex){
+      if(isDestroyed()||epoch!=payrollEpoch)return;
+      payrollBusy=false;liveRow=null;liveCanCreate=false;confirmedStatus=false;smartChoices=null;acceptInsights(null);payrollRows.removeAllViews();
+      if(ex instanceof PayrollApi.Failure){PayrollApi.Failure f=(PayrollApi.Failure)ex;if(f.code==401||f.code==403){payrollSession=null;prefs.edit().remove("device_token_v19").remove("device_expires_v19").apply();}payrollStatus.setText(f.getMessage());}
+      else payrollStatus.setText(liveMode?pilotError(ex):"Connection failed. Check internet and try again.");
+      updatePayrollControls();refresh();
+    }
+    private void signOutPayroll(){acceptInsights(null);liveMode=false;liveRow=null;liveCanCreate=false;payrollEpoch++;payrollSession=null;payrollBusy=false;payrollRows.removeAllViews();payrollStatus.setText("Signed out of payroll.");updatePayrollControls();refresh();}
+    private String minuteTime(String time){return time!=null&&time.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?")?time.substring(0,5):time;}
+    private String val(JSONObject row,String key){String v=row.optString(key,"");return row.isNull(key)||v.trim().isEmpty()||"-".equals(v.trim())||"null".equalsIgnoreCase(v)?"—":minuteTime(v);}
+    private void renderPayrollRows(JSONArray rows){
+      payrollRows.removeAllViews();
+      if(rows.length()==0){payrollRows.addView(text("No attendance record returned for today.",14,MUTED,false));return;}
+      for(int i=rows.length()-1;i>=0;i--){JSONObject r=rows.optJSONObject(i);
+        LinearLayout day=new LinearLayout(this);day.setOrientation(LinearLayout.VERTICAL);day.setPadding(dp(12),dp(10),dp(12),dp(10));day.setBackground(bg(BG,12));
+        day.addView(text(val(r,"attendance_date").substring(0,10)+"   "+val(r,"status"),14,INK,true));
+        gap(day,text("MAIN       IN "+val(r,"check_in")+"   OUT "+val(r,"check_out"),13,TEAL,false),8);
+        gap(day,text("MORNING     IN "+val(r,"morning_in")+"   OUT "+val(r,"morning_out"),12,MUTED,false),5);
+        gap(day,text("AFTERNOON   IN "+val(r,"afternoon_in")+"   OUT "+val(r,"afternoon_out"),12,MUTED,false),5);
+        gap(day,text("EVENING     IN "+val(r,"overtime_in")+"   OUT "+val(r,"overtime_out"),12,MUTED,false),5);
+        gap(payrollRows,day,8);
+      }
+    }
+    private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
+    private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setLineSpacing(dp(2),1.0f);return t;}
+    private GradientDrawable bg(int c,int r){GradientDrawable g=new GradientDrawable();g.setColor(c);g.setCornerRadius(dp(r));return g;}
+    private GradientDrawable raised(int top,int bottom,int stroke,int radius){
+      GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{top,bottom});
+      g.setCornerRadius(dp(radius));g.setStroke(dp(1),stroke);return g;
+    }
+    private LinearLayout panel(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(14),dp(12),dp(14),dp(12));l.setBackground(raised(0xff233954,0xff101f34,0xff486079,14));l.setElevation(dp(3));return l;}
+    private Button button(String label,int c,int fg){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(13);b.setTextColor(fg);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));b.setPadding(dp(8),dp(10),dp(8),dp(10));b.setBackground(c==GOLD?raised(0xffffdf91,0xffbd8832,0xfff6ce78,9):raised(c,0xff14263d,0xff536780,9));b.setElevation(dp(2));return b;}
+    private void gap(LinearLayout l,View v,int top){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(top);l.addView(v,p);}
+    private void pair(LinearLayout l,Button a,Button b){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.rightMargin=dp(4);l.addView(a,p);LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(0,-2,1);q.leftMargin=dp(4);l.addView(b,q);}
+    private ZonedDateTime now(){return ZonedDateTime.now(PunchRules.ZONE);}
+    private String dayKey(LocalDate d){return DAILY_PREFIX+d;}
+    private int mask(LocalDate d){return prefs.getInt(dayKey(d),0);}
+    private String punchTime(LocalDate d,String a){return prefs.getString(dayKey(d)+"_"+a,"—");}
+    private void updateClock(){ZonedDateTime n=now();date.setText(n.format(DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy",Locale.ENGLISH))+"  •  MYT");time.setText(n.format(DateTimeFormatter.ofPattern("hh:mm:ss a",Locale.ENGLISH)));if(terminalConnection!=null&&!freshStatus())renderTerminal();}
+    private int viewMask(LocalDate d){if(!liveMode)return mask(d);int m=0;if(liveRow!=null&&d.equals(liveDate))for(int i=0;i<8;i++)if(!"—".equals(val(liveRow,LIVE_FIELDS[i])))m|=1<<i;return m;}
+    private String viewTime(LocalDate d,String action){if(!liveMode)return punchTime(d,action);int i=Integer.numberOfTrailingZeros(PunchRules.bit(action));return liveRow!=null&&d.equals(liveDate)&&i<8?val(liveRow,LIVE_FIELDS[i]):"—";}
+    private boolean rule(String a,LocalDate d){
+      if(!liveMode)return PunchRules.allowedLocal(a,mask(d),now().toLocalTime());
+      if(!d.equals(liveDate)||payrollSession==null||payrollBusy||!(liveRow!=null||liveCanCreate&&"MAIN IN".equals(a)))return false;
+      if(testWindow&&serverActions!=null){for(int i=0;i<serverActions.length();i++)if(a.equals(serverActions.optString(i)))return true;return false;}
+      return PunchRules.allowed(a,viewMask(d),now().toLocalTime());
+    }
+    private String current(){return liveMode&&((liveRow==null&&!liveCanCreate)||!now().toLocalDate().equals(liveDate))?"LIVE DATA NOT READY":PunchRules.status(viewMask(now().toLocalDate()));}
+    private boolean allowed(String a){if("TEST".equals(a))return true;if("LINK".equals(a))return !linked();ZonedDateTime n=now();return rule(a,n.toLocalDate());}
+    private void selectAction(boolean breaks){
+      if(busy)return;
+      handler.removeCallbacks(returnToClock);
+      clearMatch();smartFlow=false;actionSelected=true;managementOpen=false;showingBreak=breaks;feedback.setText("");showTab();
+    }
+    private void showHome(){
+      if(busy||choosingAction)return;
+      handler.removeCallbacks(returnToClock);
+      clearMatch();smartFlow=false;actionSelected=false;managementOpen=false;feedback.setText("");showTab();
+      View content=findViewById(android.R.id.content);
+      if(content instanceof android.view.ViewGroup){
+        android.view.ViewGroup group=(android.view.ViewGroup)content;
+        if(group.getChildCount()>0&&group.getChildAt(0) instanceof ScrollView)((ScrollView)group.getChildAt(0)).smoothScrollTo(0,0);
+      }
+    }
+    private void clearMatch(){matchVisible=false;if(matchPhoto!=null)matchPhoto.setImageDrawable(null);if(matchName!=null)matchName.setText("");if(matchDetails!=null)matchDetails.setText("");}
+    private android.graphics.Bitmap decodePhoto(JSONObject profile){
+      if(profile==null)return null;
+      try{
+        String encoded=profile.optString("photo","");
+        if(encoded.isEmpty()||encoded.length()>700000)return null;
+        byte[] bytes=android.util.Base64.decode(encoded,android.util.Base64.DEFAULT);
+        if(bytes.length>524288)return null;
+        android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inJustDecodeBounds=true;
+        android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
+        if(opts.outWidth<=0||opts.outHeight<=0)return null;
+        opts.inSampleSize=1;while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>512)opts.inSampleSize*=2;
+        opts.inJustDecodeBounds=false;return android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
+      }catch(Exception|OutOfMemoryError e){return null;}
+    }
+    private void acceptInsights(JSONObject data){
+      insights=data;insightReceived=android.os.SystemClock.elapsedRealtime();updateInsights();
+    }
+    private String duration(long seconds){
+      seconds=Math.max(0,seconds);return String.format(Locale.ENGLISH,"%02d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);
+    }
+    private String punchInsight(String action){
+      if(insights==null)return "";
+      String key="MAIN IN".equals(action)?"lateSeconds":"MAIN OUT".equals(action)?"earlySeconds":null;
+      String result="";
+      if(key!=null&&!insights.isNull(key)&&insights.optLong(key)>0)result+="\n"+("MAIN IN".equals(action)?"Late: ":"Early departure: ")+duration(insights.optLong(key));
+      if("MAIN OUT".equals(action)&&insights.optLong("potentialOvertimeSeconds")>0)result+="\nExtra time for review: "+duration(insights.optLong("potentialOvertimeSeconds"));
+      return result;
+    }
+    private void updateInsights(){
+      if(shiftInfo==null)return;
+      long elapsed=Math.max(0,(android.os.SystemClock.elapsedRealtime()-insightReceived)/1000);
+      if(insights==null||elapsed>120){
+        shiftInfo.setText(payrollSession==null?"Administrator registration required":payrollBusy?"Checking assigned shift…":"Payroll shift unavailable");
+        breakInfo.setText("");warningsInfo.setVisibility(View.VISIBLE);warningsInfo.setText(payrollSession!=null&&!payrollBusy?"Reconnect / scan to retry. Offline punches are not saved.":"");return;
+      }
+      JSONObject shift=insights.optJSONObject("shift");
+      String state=shift==null?"UNKNOWN":shift.optString("state");
+      shiftInfo.setText("ASSIGNED".equals(state)?"SHIFT  "+shift.optString("start")+" – "+shift.optString("end"):("NON_WORKING".equals(state)?"Non-working roster":("OVERNIGHT_REVIEW".equals(state)?"Overnight shift • review":"No assigned shift available")));
+      String active=insights.isNull("activeBreak")?"":insights.optString("activeBreak","");
+      long add=active.isEmpty()?0:elapsed;
+      String info=insights.isNull("usedSeconds")?"Break time needs review":"Break used: "+duration(insights.optLong("usedSeconds")+add);
+      if(!insights.isNull("allowanceSeconds"))info+="\nAllowance: "+duration(insights.optLong("allowanceSeconds"));
+      if(!insights.isNull("remainingBreakSeconds")){
+        long remaining=insights.optLong("remainingBreakSeconds")-add;
+        info+="\n"+(active.isEmpty()?"":active+" • ")+(remaining<0?"Exceeded: ":"Remaining: ")+duration(Math.abs(remaining));
+        breakInfo.setTextColor(remaining<0?GOLD:TEAL);
+      }else{info+="\nNo configured break allowance";breakInfo.setTextColor(TEAL);}
+      breakInfo.setText(info);
+      StringBuilder warnings=new StringBuilder();
+      JSONArray arr=insights.optJSONArray("warnings");
+      if(arr!=null)for(int i=0;i<arr.length();i++){if(warnings.length()>0)warnings.append("\n");warnings.append(arr.optString(i));}
+      for(String key:new String[]{"lateSeconds","earlySeconds","potentialOvertimeSeconds"}){
+        if(insights.optLong(key)>0){if(warnings.length()>0)warnings.append("\n");warnings.append("lateSeconds".equals(key)?"Late: ":"earlySeconds".equals(key)?"Early departure: ":"Extra time (review only): ").append(duration(insights.optLong(key)));}
+      }
+      warningsInfo.setText(warnings.toString());
+      warningsInfo.setVisibility(warnings.length()>0?View.VISIBLE:View.GONE);
+    }
+    private void displayMatch(JSONObject profile,android.graphics.Bitmap bitmap,String action,String stamp){
+      matchVisible=true;
+      String name=profile==null?EMPLOYEE:profile.optString("name",EMPLOYEE);
+      matchName.setText(name+"\n"+EMPLOYEE);matchDetails.setText(action+" • "+minuteTime(stamp)+" MYT\nSaved to payroll"+punchInsight(action));
+      matchPhoto.setImageBitmap(bitmap);matchPhoto.setVisibility(bitmap==null?View.GONE:View.VISIBLE);
+      photoNotice.setVisibility(bitmap==null?View.VISIBLE:View.GONE);
+    }
+    private void returnAfterPunch(){if(!busy&&!managementOpen)showHome();}
+    private void showTab(){
+      boolean home=!actionSelected&&!managementOpen;
+      tabs.setVisibility(home?View.VISIBLE:View.GONE);
+      insightPanel.setVisibility(!managementOpen?View.VISIBLE:View.GONE);profilePanel.setVisibility(!managementOpen?View.VISIBLE:View.GONE);
+      terminalPanel.setVisibility(!managementOpen?View.VISIBLE:View.GONE);timelinePanel.setVisibility(!managementOpen?View.VISIBLE:View.GONE);updateInsights();renderTerminal();
+      mainPanel.setVisibility(actionSelected&&!smartFlow&&!showingBreak&&!matchVisible?View.VISIBLE:View.GONE);
+      breakPanel.setVisibility(actionSelected&&!smartFlow&&showingBreak&&!matchVisible?View.VISIBLE:View.GONE);
+      managementPanel.setVisibility(managementOpen?View.VISIBLE:View.GONE);
+      managementButton.setVisibility(home?View.VISIBLE:View.GONE);
+      homeButton.setVisibility(home?View.GONE:View.VISIBLE);
+      feedback.setVisibility(matchVisible?View.GONE:View.VISIBLE);
+      matchCard.setVisibility(actionSelected&&matchVisible?View.VISIBLE:View.GONE);
+      enable(homeButton,!busy);enable(mainTab,!busy);enable(breakTab,!busy);enable(managementButton,!busy);enable(scanButton,home&&!busy&&!choosingAction&&!payrollBusy&&payrollSession!=null&&linked()&&ready());
+    }
+    @Override public void onBackPressed(){if(busy)return;if(actionSelected||managementOpen)showHome();else super.onBackPressed();}
+
+    private void migrateLegacy(){
+      if(prefs.getBoolean("v13_migrated",false))return;
+      SharedPreferences.Editor e=prefs.edit();
+      String[] rows=prefs.getString("history","").split("\n");
+      java.util.Map<LocalDate,Integer> days=new java.util.HashMap<>();
+      for(int i=rows.length-1;i>=0;i--){
+        String[] p=rows[i].split("  •  ");
+        if(p.length!=3||!EMPLOYEE.equals(p[1]))continue;
+        String a="CLOCK IN".equals(p[2])?"MAIN IN":"CLOCK OUT".equals(p[2])?"MAIN OUT":null;
+        if(a==null)continue; // legacy generic breaks stay in history, not guessed as a named period
+        try{
+          LocalDateTime t=LocalDateTime.parse(p[0],DATE_FORMAT);LocalDate d=t.toLocalDate();
+          int m=days.getOrDefault(d,0);int bit=PunchRules.bit(a);
+          if((m&bit)==0){days.put(d,m|bit);e.putString(dayKey(d)+"_"+a,t.format(DateTimeFormatter.ofPattern("HH:mm:ss",Locale.ENGLISH)));}
+        }catch(Exception ignored){}
+      }
+      for(java.util.Map.Entry<LocalDate,Integer> item:days.entrySet())e.putInt(dayKey(item.getKey()),item.getValue());
+      e.putBoolean("v13_migrated",true).commit();
+    }
+    private void clearTestHistory(){
+      SharedPreferences.Editor e=prefs.edit().remove("state").remove("history");
+      for(String k:prefs.getAll().keySet())if(k.startsWith(DAILY_PREFIX))e.remove(k);
+      e.apply();
+    }
+    @SuppressWarnings("deprecation")
+    private String capability(){
+      FingerprintManager f=getSystemService(FingerprintManager.class);
+      if(f==null||!f.isHardwareDetected())return "No fingerprint hardware detected by Android. This tablet may not support the fingerprint test.";
+      if(!f.hasEnrolledFingerprints())return "Fingerprint sensor detected. Enroll a fingerprint in device settings before testing.";
+      if(Build.VERSION.SDK_INT>=30){
+        BiometricManager m=getSystemService(BiometricManager.class);
+        if(m==null||m.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)!=BiometricManager.BIOMETRIC_SUCCESS)return "Sensor enrolled; strong biometric authentication is currently unavailable.";
+      }
+      return "Fingerprint hardware detected and enrolled. Android controls verification; it does not reveal fingerprint identity.";
+    }
+    @SuppressWarnings("deprecation")
+    private boolean ready(){
+      FingerprintManager f=getSystemService(FingerprintManager.class);
+      if(f==null||!f.isHardwareDetected()||!f.hasEnrolledFingerprints())return false;
+      if(Build.VERSION.SDK_INT>=30){BiometricManager m=getSystemService(BiometricManager.class);return m!=null&&m.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS;}
+      return true;
+    }
+    private KeyStore keyStore() throws Exception {KeyStore k=KeyStore.getInstance("AndroidKeyStore");k.load(null);return k;}
+    private void deleteKey(){try{keyStore().deleteEntry(KEY_ALIAS);}catch(Exception ignored){}}
+    private Signature signature() throws Exception {
+      PrivateKey key=(PrivateKey)keyStore().getKey(KEY_ALIAS,null);
+      if(key==null)throw new IllegalStateException("No biometric key");
+      Signature sig=Signature.getInstance("SHA256withECDSA");sig.initSign(key);return sig;
+    }
+    private boolean linked(){if(!prefs.getBoolean("linked",false))return false;try{signature();return true;}catch(Exception ex){return false;}}
+    private void generateKey() throws Exception {
+      deleteKey();
+      KeyGenParameterSpec.Builder spec=new KeyGenParameterSpec.Builder(KEY_ALIAS,KeyProperties.PURPOSE_SIGN)
+        .setAlgorithmParameterSpec(new java.security.spec.ECGenParameterSpec("secp256r1"))
+        .setDigests(KeyProperties.DIGEST_SHA256).setUserAuthenticationRequired(true).setInvalidatedByBiometricEnrollment(true);
+      if(Build.VERSION.SDK_INT>=30)spec.setUserAuthenticationParameters(0,KeyProperties.AUTH_BIOMETRIC_STRONG);
+      else spec.setUserAuthenticationValidityDurationSeconds(-1);
+      KeyPairGenerator gen=KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC,"AndroidKeyStore");gen.initialize(spec.build());gen.generateKeyPair();
+    }
+    private void refresh(){
+      if(isDestroyed())return;
+      device.setText(Build.MANUFACTURER+" "+Build.MODEL+"  •  Android "+Build.VERSION.RELEASE+"\n"+capability());
+      state.setText(current());
+      modeStatus.setText(payrollSession==null?"ADMIN REGISTRATION REQUIRED":current().equals("LIVE DATA NOT READY")?"PAYROLL NOT READY":testWindow&&now().toLocalDate().equals(liveDate)?"LIVE TEST TODAY • REAL PAYROLL":"LIVE PAYROLL • HED2073");
+      liveToggle.setText(liveMode?"Return to local test":"Enable live pilot");
+      enable(liveToggle,!busy&&!payrollBusy&&(liveMode||payrollSession!=null&&linked()));
+      enable(copyKey,!busy&&linked());
+      updatePayrollControls();
+      history.setText(prefs.getString("history","No pilot punches recorded."));
+      boolean hasLink=linked();
+      linkStatus.setText(hasLink?"Device linked • local pilot only":prefs.getBoolean("linked",false)?"Link invalid or unavailable. Re-link required.":"Not linked • verify your device to begin");
+      linkStatus.setTextColor(hasLink?TEAL:GOLD);
+      boolean enabled=!busy&&ready();
+      enable(bioTest,enabled);enable(link,enabled&&!hasLink);enable(unlink,!busy&&prefs.getBoolean("linked",false));
+      ZonedDateTime n=now();LocalDate d=n.toLocalDate();int m=viewMask(d);String next=PunchRules.nextMain(m);
+      in.setVisibility("MAIN IN".equals(next)?View.VISIBLE:View.GONE);out.setVisibility("MAIN OUT".equals(next)?View.VISIBLE:View.GONE);
+      enable(in,enabled&&hasLink&&rule("MAIN IN",d));enable(out,enabled&&hasLink&&rule("MAIN OUT",d));
+      String timing=testWindow&&d.equals(liveDate)?"LIVE TEST • Actual payroll times • Today only":"IN: 05:00–13:00  •  OUT: 14:00–00:00 (MYT)";
+      String extra="COMPLETE".equals(next)?"Completed for today.":("MAIN IN".equals(next)?(PunchRules.mainInWindow(n.toLocalTime())?"Ready for IN.":"IN unavailable outside its time window."):(PunchRules.mainOutWindow(n.toLocalTime())?"Ready for OUT.":"OUT opens at 2:00 PM."));
+      if(testWindow&&d.equals(liveDate)&&!"COMPLETE".equals(next))extra="MAIN IN, then all 3 break pairs, then MAIN OUT. "+(rule(next,d)?"Ready.":"Complete required preceding steps or check payroll status.");
+      if(!hasLink||payrollSession==null)extra+=" Register in Administrator setup.";if(liveMode&&liveRow==null)extra+=liveCanCreate&&d.equals(liveDate)?" First verified MAIN IN creates today’s row.":" Refresh the live payroll card in Setup / Management.";
+      mainStatus.setText(timing+"\nIN: "+viewTime(d,"MAIN IN")+"  |  OUT: "+viewTime(d,"MAIN OUT")+"\n"+extra);
+      for(int i=0;i<6;i++)enable(breakButtons[i],enabled&&hasLink&&rule(PunchRules.ACTIONS[i+2],d));
+      for(int i=0;i<3;i++)breakTimes[i].setText("IN: "+viewTime(d,PunchRules.ACTIONS[i*2+2])+"  |  OUT: "+viewTime(d,PunchRules.ACTIONS[i*2+3]));
+      enable(reset,!busy);enable(enroll,!busy);showTab();
+    }
+    private boolean freshStatus(){
+      return confirmedStatus&&payrollSession!=null&&!payrollBusy&&now().toLocalDate().equals(liveDate)
+        &&prefs.getLong("device_expires_v19",0)>System.currentTimeMillis()
+        &&android.os.SystemClock.elapsedRealtime()-statusReceived<=120000;
+    }
+    private java.util.List<String> arrayStrings(JSONArray array){
+      java.util.List<String> result=new java.util.ArrayList<>();
+      if(array!=null)for(int i=0;i<array.length();i++)result.add(array.optString(i));
+      return result;
+    }
+    private java.util.List<String> choices(){return arrayStrings(smartChoices);}
+    private void renderTerminal(){
+      if(terminalConnection==null||timelineText==null||terminalActions[7]==null)return;
+      boolean fresh=freshStatus();
+      terminalConnection.setText(payrollSession==null?"Registration required":payrollBusy?"Checking payroll…":fresh?"Payroll status verified":"Payroll status unavailable");
+      terminalConnection.setTextColor(fresh?TEAL:GOLD);
+      boolean actionable=!busy&&!choosingAction&&!actionSelected&&!managementOpen&&fresh&&ready()&&linked();
+      LocalDate day=now().toLocalDate();
+      String[] punches=new String[8];
+      for(int i=0;i<8;i++){
+        String action=PunchRules.ACTIONS[i];punches[i]=fresh?viewTime(day,action):"—";
+        terminalTimes[i].setText(TerminalPresentation.hasTime(punches[i])?"Recorded  "+punches[i]:fresh?(choices().contains(action)?"Available":"Not recorded • unavailable"):"Status unavailable");
+        terminalTimes[i].setTextColor(TerminalPresentation.hasTime(punches[i])?TEAL:MUTED);
+        enable(terminalActions[i],TerminalPresentation.eligible(action,actionable,fresh,choices())&&!TerminalPresentation.hasTime(punches[i]));
+      }
+      timelineText.setText(fresh?TerminalPresentation.timeline(punches):"Payroll status unavailable. Scan or refresh to retry.");
+      if(!fresh&&!matchVisible){state.setText("STATUS UNAVAILABLE");}
+    }
+    private void enable(Button b,boolean e){b.setEnabled(e);b.setAlpha(e?1f:.45f);}
+    private void openSettings(){try{if(Build.VERSION.SDK_INT>=30){Intent i=new Intent(Settings.ACTION_BIOMETRIC_ENROLL);i.putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED,BiometricManager.Authenticators.BIOMETRIC_STRONG);startActivity(i);}else startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));}catch(Exception e){try{startActivity(new Intent(Settings.ACTION_SETTINGS));}catch(Exception ignored){feedback.setText("Open Settings manually to enroll a fingerprint.");}}}
+    private void authenticate(final String action){
+      handler.removeCallbacks(returnToClock);
+      final boolean sensorTest="TEST".equals(action), setup="LINK".equals(action);
+      if(liveMode&&!sensorTest&&!setup){requestLivePunch(action);return;}
+      if(busy||!ready()||!allowed(action)||(!sensorTest&&!setup&&!linked()))return;
+      final LocalDate actionDay=now().toLocalDate();
+      busy=true;final long token=++generation;cancellation=new CancellationSignal();refresh();feedback.setText("Waiting for Android biometric verification…");
+      try{
+        if(setup){prefs.edit().remove("linked").apply();generateKey();}
+        final Signature sig=sensorTest?null:signature();
+        final byte[] challenge=new byte[32];new SecureRandom().nextBytes(challenge);
+        BiometricPrompt.Builder builder=new BiometricPrompt.Builder(this)
+          .setTitle(sensorTest?"Hasani sensor test":setup?"Link device • "+EMPLOYEE:action+" • "+EMPLOYEE)
+          .setSubtitle("Personal device biometric verification")
+          .setDescription("Local pilot only. No payroll update.")
+          .setNegativeButton("Cancel",getMainExecutor(),(d,w)->finishAttempt(token,"Cancelled. Nothing saved."));
+        if(Build.VERSION.SDK_INT>=30)builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG);
+        BiometricPrompt.AuthenticationCallback callback=new BiometricPrompt.AuthenticationCallback(){
+          public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r){
+            if(!active(token))return;
+            if(Build.VERSION.SDK_INT>=30&&r.getAuthenticationType()!=BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC){finishAttempt(token,"Non-biometric result rejected.");return;}
+            if(sensorTest){finishAttempt(token,"Device biometric verified. No attendance record created.");return;}
+            try{
+              if(r.getCryptoObject()==null||r.getCryptoObject().getSignature()==null)throw new IllegalStateException("No authenticated signature");
+              Signature verified=r.getCryptoObject().getSignature();verified.update(challenge);
+              byte[] signed=verified.sign();
+              Signature checker=Signature.getInstance("SHA256withECDSA");checker.initVerify(keyStore().getCertificate(KEY_ALIAS));checker.update(challenge);
+              if(!checker.verify(signed))throw new SecurityException("Challenge verification failed");
+              if(setup){prefs.edit().putBoolean("linked",true).apply();finishAttempt(token,"Device linked to "+EMPLOYEE+" for this local pilot.");return;}
+              ZonedDateTime stamp=now();
+              if(!actionDay.equals(stamp.toLocalDate())||!PunchRules.allowedLocal(action,mask(actionDay),stamp.toLocalTime())||!prefs.getBoolean("linked",false)){finishAttempt(token,"Punch no longer valid. Nothing saved.");return;}
+              if(!save(action,stamp)){finishAttempt(token,"Local save failed. Check history before retrying.");return;}
+              finishAttempt(token,"LOCAL SAVED • "+action+" • "+stamp.format(DateTimeFormatter.ofPattern("HH:mm:ss",Locale.ENGLISH))+" MYT • Not sent to payroll.");
+            }catch(Exception e){finishAttempt(token,"Biometric key verification failed. Nothing saved; re-link if needed.");}
+          }
+          public void onAuthenticationFailed(){if(active(token))feedback.setText("Not recognized. Please try again.");}
+          public void onAuthenticationError(int code,CharSequence msg){finishAttempt(token,"Not verified: "+msg+". Nothing saved.");}
+        };
+        if(sensorTest)builder.build().authenticate(cancellation,getMainExecutor(),callback);
+        else builder.build().authenticate(new BiometricPrompt.CryptoObject(sig),cancellation,getMainExecutor(),callback);
+      }catch(Exception e){finishAttempt(token,"Biometric key or prompt unavailable. Nothing saved; re-link if needed.");}
+    }
+    private String publicKey() throws Exception {return android.util.Base64.encodeToString(keyStore().getCertificate(KEY_ALIAS).getPublicKey().getEncoded(),android.util.Base64.NO_WRAP);}
+    private void captureLiveRow(JSONArray rows,JSONObject pilot){
+      liveRow=null;liveCanCreate=false;testWindow=false;serverActions=null;smartChoices=null;confirmedStatus=false;liveDate=now().toLocalDate();
+      if(pilot==null||!liveDate.toString().equals(pilot.optString("date"))){acceptInsights(null);return;}
+      confirmedStatus=true;statusReceived=android.os.SystemClock.elapsedRealtime();
+      JSONObject plan=pilot.optJSONObject("smartPlan");smartChoices=plan==null?null:plan.optJSONArray("choices");
+      acceptInsights(pilot.optJSONObject("insights"));
+      testWindow=pilot.optBoolean("testWindow",false);serverActions=pilot.optJSONArray("allowedActions");
+      for(int i=0;i<rows.length();i++){JSONObject r=rows.optJSONObject(i);if(r!=null&&r.optString("attendance_date").startsWith(liveDate.toString())){liveRow=r;break;}}
+      // A confirmed empty day is distinct from a failed or stale read.
+      liveCanCreate=liveRow==null&&!pilot.optBoolean("hasRow")&&pilot.optBoolean("canCreateRow");
+      if(liveCanCreate)payrollStatus.setText("LIVE READY • No row today. First verified MAIN IN creates it.");
+      else if(liveRow==null)payrollStatus.setText("LIVE NOT READY • Today's record is unavailable. Ask payroll admin to review.");
+    }
+    private JSONObject verifiedPilotStatus(PayrollApi.Session session) throws Exception {
+      JSONObject st=PayrollApi.https("/api/attendance-pilot/device/status",session.token,null);
+      if(!st.optBoolean("ok"))throw new SecurityException("Server did not confirm pilot access.");
+      if(!publicKey().equals(st.optString("publicKey")))throw new SecurityException("Device public key does not match Render. Copy the current key and update Render.");
+      if(!now().toLocalDate().toString().equals(st.optString("date")))throw new SecurityException("Server date differs from device Malaysia date.");
+      if(!EMPLOYEE.equals(st.optString("employeeId")))throw new SecurityException("Unexpected registered employee.");
+      return st;
+    }
+    private void enableLivePilot(){
+      if(busy||payrollBusy||payrollSession==null||!linked())return;
+      final PayrollApi.Session session=payrollSession;final long epoch=++payrollEpoch;
+      payrollBusy=true;payrollStatus.setText("Checking secure pilot access…");refresh();
+      payrollWorker.execute(()->{try{
+        verifiedPilotStatus(session);
+        runOnUiThread(()->{if(isDestroyed()||epoch!=payrollEpoch)return;payrollBusy=false;liveMode=true;liveRow=null;payrollMonth=YearMonth.now(PunchRules.ZONE);loadPayroll();});
+      }catch(Exception e){runOnUiThread(()->{if(isDestroyed()||epoch!=payrollEpoch)return;payrollBusy=false;payrollStatus.setText("Live pilot not ready: "+pilotError(e)+". Local mode unchanged.");refresh();});}});
+    }
+    private String pilotError(Exception e){
+      if(e instanceof PayrollApi.Failure||e instanceof SecurityException)return e.getMessage();
+      return "Connection or device key unavailable; check internet and device link";
+    }
+    private void startSmartScan(){startSmartScan(null);}
+    private void startSmartScan(String intended){
+      if(busy||choosingAction||payrollBusy||payrollSession==null||!ready()||!linked())return;
+      if(intended!=null&&!TerminalPresentation.eligible(intended,true,freshStatus(),choices()))return;
+      clearMatch();smartFlow=true;actionSelected=true;managementOpen=false;
+      final PayrollApi.Session session=payrollSession;final long token=++generation;busy=true;feedback.setText("Checking your live attendance…");refresh();
+      payrollWorker.execute(()->{try{
+        JSONObject status=verifiedPilotStatus(session);JSONObject plan=status.optJSONObject("smartPlan");
+        if(plan==null)throw new SecurityException("Smart mode is not deployed. Try again after server update.");
+        runOnUiThread(()->{if(!active(token))return;
+          if(!foreground){finishAttempt(token,"Cancelled. Nothing saved.");return;}
+          busy=false;feedback.setText(plan.optString("message","Choose attendance action."));refresh();
+          JSONArray choices=plan.optJSONArray("choices");
+          if(choices==null||choices.length()==0)return;
+          if(intended!=null){
+            if(!TerminalPresentation.eligible(intended,true,true,arrayStrings(choices))){
+              feedback.setText("This action is no longer available. Refresh payroll before trying again.");
+              loadPayroll();return;
+            }
+            requestLivePunch(intended,true);return;
+          }
+          String automatic=plan.optString("auto","");
+          if(!plan.isNull("auto")&&!automatic.isEmpty()&&choices.length()==1&&automatic.equals(choices.optString(0))){
+            requestLivePunch(automatic,true);return;
+          }
+          java.util.ArrayList<String> actions=new java.util.ArrayList<>();
+          for(int i=0;i<choices.length();i++){String action=choices.optString(i);if(PunchRules.bit(action)!=0&&!actions.contains(action))actions.add(action);}
+          if(actions.isEmpty())return;
+          String recommended=plan.optString("recommended","");
+          String[] labels=new String[actions.size()];
+          for(int i=0;i<actions.size();i++)labels[i]=actions.get(i)+(actions.get(i).equals(recommended)?"  (Suggested)":"");
+          choosingAction=true;refresh();
+          AlertDialog choiceDialog=new AlertDialog.Builder(this).setTitle("Confirm attendance operation")
+            .setItems(labels,(dialog,index)->{choosingAction=false;if(foreground&&!busy)requestLivePunch(actions.get(index),true);})
+            .setNegativeButton("Cancel",(dialog,which)->{choosingAction=false;showHome();})
+            .setOnCancelListener(dialog->{choosingAction=false;showHome();}).create();
+          choiceDialog.setOnDismissListener(dialog->{choosingAction=false;refresh();});choiceDialog.show();
+        });
+      }catch(Exception e){runOnUiThread(()->finishAttempt(token,"Smart attendance unavailable: "+pilotError(e)+". Nothing saved."));}});
+    }
+    private void requestLivePunch(String action){requestLivePunch(action,false);}
+    private void requestLivePunch(String action,boolean smart){
+      if(busy||payrollSession==null||!ready()||!linked()||(!smart&&!allowed(action)))return;
+      final PayrollApi.Session session=payrollSession;final long token=++generation;
+      busy=true;refresh();feedback.setText("Requesting live payroll challenge…");
+      payrollWorker.execute(()->{try{
+        JSONObject body=new JSONObject().put("action",action).put("smart",smart);
+        JSONObject response=PayrollApi.https("/api/attendance-pilot/device/challenge",session.token,body);
+        String challenge=response.optString("challenge"),day=response.optString("date");
+        if(!response.optBoolean("ok")||challenge.isEmpty()||!day.equals(now().toLocalDate().toString()))throw new SecurityException("Invalid pilot challenge");
+        runOnUiThread(()->{if(active(token)&&foreground)showLiveBiometric(token,session,action,challenge,day);else if(active(token))finishAttempt(token,"Live verification cancelled. Nothing submitted.");});
+      }catch(Exception e){runOnUiThread(()->finishAttempt(token,"Live punch not permitted: "+pilotError(e)+". No local punch saved. Refresh payroll."));}});
+    }
+    private void showLiveBiometric(long token,PayrollApi.Session session,String action,String challenge,String day){
+      try{
+        cancellation=new CancellationSignal();
+        BiometricPrompt.Builder builder=new BiometricPrompt.Builder(this).setTitle(action+" • "+EMPLOYEE).setSubtitle("LIVE payroll attendance").setDescription("Successful verification will submit to your payroll attendance card.").setNegativeButton("Cancel",getMainExecutor(),(d,w)->finishAttempt(token,"Cancelled. No punch submitted."));
+        if(Build.VERSION.SDK_INT>=30)builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG);
+        builder.build().authenticate(new BiometricPrompt.CryptoObject(signature()),cancellation,getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
+          public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r){
+            if(!active(token))return;
+            try{
+              if(Build.VERSION.SDK_INT>=30&&r.getAuthenticationType()!=BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC)throw new SecurityException();
+              Signature sig=r.getCryptoObject().getSignature();sig.update(challenge.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+              String proof=android.util.Base64.encodeToString(sig.sign(),android.util.Base64.NO_WRAP);
+              feedback.setText("Verified • submitting to payroll…");
+              payrollWorker.execute(()->{try{
+                JSONObject result=PayrollApi.https("/api/attendance-pilot/device/punch",session.token,new JSONObject().put("challenge",challenge).put("signature",proof));
+                String t=result.optString("time");
+                if(!result.optBoolean("ok")||!EMPLOYEE.equals(result.optString("employeeId"))||!action.equals(result.optString("action"))||!day.equals(result.optString("date"))||!t.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?"))throw new SecurityException("Invalid confirmation");
+                JSONObject profile=result.optJSONObject("profile");android.graphics.Bitmap bitmap=decodePhoto(profile);
+                runOnUiThread(()->{if(!active(token))return;acceptInsights(result.optJSONObject("insights"));if(foreground)displayMatch(profile,bitmap,action,t);if(speechReady&&speech!=null)speech.speak(action+" successful",android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"attendance-"+token);try{if(liveRow==null&&"MAIN IN".equals(action)){liveRow=new JSONObject();liveDate=LocalDate.parse(day);}liveCanCreate=false;if(liveRow!=null)liveRow.put(LIVE_FIELDS[Integer.numberOfTrailingZeros(PunchRules.bit(action))],t);}catch(Exception ignored){}finishAttempt(token,"LIVE SAVED • "+action+" • "+t+" MYT • Payroll confirmed.");loadPayroll();});
+              }catch(Exception e){runOnUiThread(()->{if(!active(token))return;liveRow=null;liveCanCreate=false;finishAttempt(token,"Live save not confirmed: "+pilotError(e)+". Do not assume success; refreshing payroll before retry. No local punch saved.");loadPayroll();});}});
+            }catch(Exception e){finishAttempt(token,"Biometric verification failed. No punch submitted.");}
+          }
+          public void onAuthenticationFailed(){if(active(token))feedback.setText("Not recognized. Try again.");}
+          public void onAuthenticationError(int code,CharSequence msg){finishAttempt(token,"Not verified. No punch submitted.");}
+        });
+      }catch(Exception e){finishAttempt(token,"Biometric key unavailable. No punch submitted.");}
+    }
+    private boolean active(long t){return busy&&t==generation&&!isDestroyed();}
+    private void finishAttempt(long t,String message){
+      if(!active(t))return;busy=false;cancellation=null;feedback.setText(message);refresh();
+      if(actionSelected&&(message.startsWith("LIVE SAVED")||message.startsWith("LOCAL SAVED"))){
+        handler.removeCallbacks(returnToClock);handler.postDelayed(returnToClock,5000);
+      }
+    }
+    private boolean save(String a,ZonedDateTime stamp){
+      LocalDate d=stamp.toLocalDate();int m=mask(d);
+      if(!PunchRules.allowedLocal(a,m,stamp.toLocalTime()))return false;
+      String line=stamp.format(DATE_FORMAT)+"  •  "+EMPLOYEE+"  •  "+a;
+      String old=prefs.getString("history","");
+      String history=line+(old.isEmpty()?"":"\n"+old);
+      return prefs.edit().putInt(dayKey(d),m|PunchRules.bit(a))
+        .putString(dayKey(d)+"_"+a,stamp.format(DateTimeFormatter.ofPattern("HH:mm:ss",Locale.ENGLISH)))
+        .putString("history",history).commit();
+    }
+    @Override public void onResume(){super.onResume();foreground=true;handler.removeCallbacks(ticker);handler.post(ticker);refresh();restoreDevice();}
+    @Override public void onPause(){foreground=false;handler.removeCallbacks(ticker);clearMatch();if(matchCard!=null)matchCard.setVisibility(View.GONE);super.onPause();}
+    @Override public void onDestroy(){payrollEpoch++;payrollSession=null;payrollWorker.shutdownNow();generation++;busy=false;if(cancellation!=null)cancellation.cancel();handler.removeCallbacks(ticker);handler.removeCallbacks(returnToClock);if(speech!=null)speech.shutdown();super.onDestroy();}
+}

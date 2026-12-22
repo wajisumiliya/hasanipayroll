@@ -72,7 +72,8 @@ class _EmployeePortalState extends State<EmployeePortal>
   DateTime get _attendanceSummaryMonth =>
       _selectedAttendanceSummaryMonth ?? _currentSummaryMonth;
 
-  bool get _usesAndroidLayout => defaultTargetPlatform == TargetPlatform.android;
+  bool get _usesAndroidLayout =>
+      defaultTargetPlatform == TargetPlatform.android;
   bool get _isAndroid => !kIsWeb && _usesAndroidLayout;
   bool get _usesSharedDashboard => kIsWeb || _usesAndroidLayout;
   bool _checkingSalaryIncrease = false;
@@ -265,7 +266,8 @@ class _EmployeePortalState extends State<EmployeePortal>
         value == 6 && !_overtimeRequestsEnabled) return;
     setState(() => tab = value);
     if (value == 1) unawaited(_refreshPayroll());
-    if (value == 0 && _usesSharedDashboard) unawaited(_refreshAttendanceSummary());
+    if (value == 0 && _usesSharedDashboard)
+      unawaited(_refreshAttendanceSummary());
   }
 
   Future<void> _loadEmployeeNotifications() async {
@@ -756,7 +758,8 @@ class _EmployeePortalState extends State<EmployeePortal>
         item('Dashboard', Icons.dashboard_outlined, 0),
         if (_showLeaveRequests) item('Leave', Icons.flight_takeoff_outlined, 3),
         item('Attendance', Icons.calendar_month_outlined, 2),
-        if (_overtimeRequestsEnabled) item('OT Request', Icons.more_time_outlined, 6),
+        if (_overtimeRequestsEnabled)
+          item('OT Request', Icons.more_time_outlined, 6),
         item('Payslip', Icons.receipt_long_outlined, 1),
         item('EA Forms', Icons.description_outlined, 7),
         item('Bank Information', Icons.account_balance_outlined, 4),
@@ -801,7 +804,8 @@ class _EmployeePortalState extends State<EmployeePortal>
           if (_showLeaveRequests)
             _side('Leave', Icons.flight_takeoff_outlined, 3),
           _side('Attendance', Icons.calendar_month_outlined, 2),
-          if (_overtimeRequestsEnabled) _side('OT Request', Icons.more_time_outlined, 6),
+          if (_overtimeRequestsEnabled)
+            _side('OT Request', Icons.more_time_outlined, 6),
           _side('Payslip', Icons.receipt_long_outlined, 1),
           _side('Bank Information', Icons.account_balance_outlined, 4),
           _side('Change Password', Icons.lock_outline, 5),
@@ -899,7 +903,8 @@ class _EmployeePortalState extends State<EmployeePortal>
               ])),
           const SizedBox(width: 22),
           _notificationButton(),
-          if (tab != 4) _financialVisibilityButton(color: const Color(0xFF08255F)),
+          if (tab != 4)
+            _financialVisibilityButton(color: const Color(0xFF08255F)),
           const SizedBox(width: 8),
           const AppReloadButton(color: Color(0xFF08255F)),
           const SizedBox(width: 16),
@@ -1002,26 +1007,33 @@ class _EmployeePortalState extends State<EmployeePortal>
 
   Widget _sharedDashboard() {
     final localTime = malaysiaTime(DateTime.now());
-    final today = service.employeeAttendance(employeeId).where((row) =>
-        row.date.year == localTime.year &&
-        row.date.month == localTime.month &&
-        row.date.day == localTime.day).firstOrNull;
-    final latestPayslip = records.where((record) => record.isPublished).firstOrNull;
+    final today = service
+        .employeeAttendance(employeeId)
+        .where((row) =>
+            row.date.year == localTime.year &&
+            row.date.month == localTime.month &&
+            row.date.day == localTime.day)
+        .firstOrNull;
+    final latestPayslip =
+        records.where((record) => record.isPublished).firstOrNull;
     final attendanceStatus = today?.status.trim() ?? '';
     return EmployeeDashboard(
       employee: employee!,
       localTime: localTime,
-      attendance: attendanceStatus.isEmpty ? 'No entry today' : attendanceStatus,
-      attendanceSummary: _attendanceSummary?.monthStart == _attendanceSummaryMonth
-          ? _attendanceSummary
-          : null,
+      attendance:
+          attendanceStatus.isEmpty ? 'No entry today' : attendanceStatus,
+      attendanceSummary:
+          _attendanceSummary?.monthStart == _attendanceSummaryMonth
+              ? _attendanceSummary
+              : null,
       attendanceSummaryMonth: _attendanceSummaryMonth,
       onPreviousAttendanceMonth: _attendanceSummaryMonth == DateTime(2000)
           ? null
           : () => _shiftAttendanceSummaryMonth(-1),
-      onNextAttendanceMonth: _attendanceSummaryMonth.isBefore(_currentSummaryMonth)
-          ? () => _shiftAttendanceSummaryMonth(1)
-          : null,
+      onNextAttendanceMonth:
+          _attendanceSummaryMonth.isBefore(_currentSummaryMonth)
+              ? () => _shiftAttendanceSummaryMonth(1)
+              : null,
       attendanceSummaryFailed: _attendanceSummaryFailed,
       onRetryAttendance: _refreshAttendanceSummary,
       payrollPeriod: latestPayslip == null
@@ -1099,33 +1111,35 @@ class _EmployeePortalState extends State<EmployeePortal>
       ),
       child: Scaffold(
         backgroundColor: const Color(0xFFEAF3FF),
-        appBar: tab == 0 ? null : AppBar(
-          title: Text(tab == 8 ? 'Profile' : _mobileTitle()),
-          backgroundColor: navy,
-          foregroundColor: Colors.white,
-          leading: IconButton(
-            tooltip: 'Employee menu',
-            onPressed: _showEmployeeActions,
-            icon: const Icon(Icons.menu_rounded),
-          ),
-          actions: [
-            if (tab == 1)
-              _financialVisibilityButton(color: Colors.white),
-            _notificationButton(color: Colors.white),
-          ],
-        ),
+        appBar: tab == 0
+            ? null
+            : AppBar(
+                title: Text(tab == 8 ? 'Profile' : _mobileTitle()),
+                backgroundColor: navy,
+                foregroundColor: Colors.white,
+                leading: IconButton(
+                  tooltip: 'Employee menu',
+                  onPressed: _showEmployeeActions,
+                  icon: const Icon(Icons.menu_rounded),
+                ),
+                actions: [
+                  if (tab == 1) _financialVisibilityButton(color: Colors.white),
+                  _notificationButton(color: Colors.white),
+                ],
+              ),
         body: _page(),
         bottomNavigationBar: ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(23)),
           child: NavigationBarTheme(
             data: NavigationBarThemeData(
-              labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: states.contains(WidgetState.selected)
-                    ? FontWeight.w700
-                    : FontWeight.w500,
-              )),
+              labelTextStyle:
+                  WidgetStateProperty.resolveWith((states) => TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: states.contains(WidgetState.selected)
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      )),
             ),
             child: NavigationBar(
               backgroundColor: navy,
@@ -1154,7 +1168,9 @@ class _EmployeePortalState extends State<EmployeePortal>
     final dailyTheme = _dailyTheme;
     final narrowPhone = MediaQuery.sizeOf(context).width < 430;
     final mobilePages = [
-      0, 1, 2,
+      0,
+      1,
+      2,
       if (_overtimeRequestsEnabled) 6,
       if (_showLeaveRequests) 3,
     ];
@@ -1262,10 +1278,10 @@ class _EmployeePortalState extends State<EmployeePortal>
             ),
             if (_overtimeRequestsEnabled)
               NavigationDestination(
-              icon: _mobileNavIcon(Icons.more_time_outlined, false),
-              selectedIcon: _mobileNavIcon(Icons.more_time_rounded, true),
-              label: 'OT Request',
-            ),
+                icon: _mobileNavIcon(Icons.more_time_outlined, false),
+                selectedIcon: _mobileNavIcon(Icons.more_time_rounded, true),
+                label: 'OT Request',
+              ),
             if (_showLeaveRequests)
               NavigationDestination(
                 icon: _mobileNavIcon(Icons.flight_takeoff_outlined, false),
@@ -2196,8 +2212,7 @@ class _EmployeePortalState extends State<EmployeePortal>
         'Employee ID': current.employeeId,
         'Designation': current.designation,
         'Department': current.department,
-        'Branch':
-            service.getBranch(current.branchId)?.name ?? current.branchId,
+        'Branch': service.getBranch(current.branchId)?.name ?? current.branchId,
         'Joining Date': current.joiningDate == null
             ? ''
             : DateFormat('dd MMM yyyy').format(current.joiningDate!),
@@ -2324,7 +2339,8 @@ class _EmployeePortalState extends State<EmployeePortal>
                                     ],
                                   )
                                 : Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       portrait,
                                       const SizedBox(height: 14),
@@ -2446,8 +2462,10 @@ class _EmployeePortalState extends State<EmployeePortal>
 
   Future<Uint8List> _payslipBytes(PayrollRecord payroll) async {
     final currentEmployee = employee;
-    if (currentEmployee == null || !payroll.isPublished ||
-        currentEmployee.employeeId.trim().toUpperCase() != payroll.employeeId.trim().toUpperCase()) {
+    if (currentEmployee == null ||
+        !payroll.isPublished ||
+        currentEmployee.employeeId.trim().toUpperCase() !=
+            payroll.employeeId.trim().toUpperCase()) {
       throw StateError('This payslip is unavailable.');
     }
     try {
@@ -2463,14 +2481,16 @@ class _EmployeePortalState extends State<EmployeePortal>
     );
   }
 
-  Future<void> _openPayslipDocument(PayrollRecord payroll, {required bool preview}) async {
+  Future<void> _openPayslipDocument(PayrollRecord payroll,
+      {required bool preview}) async {
     try {
       final bytes = await _payslipBytes(payroll);
       if (!mounted) return;
       if (preview) {
         await Navigator.of(context).push<void>(MaterialPageRoute(
           builder: (_) => Scaffold(
-            appBar: AppBar(title: Text(DateFormat('MMMM yyyy').format(payroll.period))),
+            appBar: AppBar(
+                title: Text(DateFormat('MMMM yyyy').format(payroll.period))),
             body: PdfPreview(
               build: (_) async => bytes,
               initialPageFormat: PdfService.payslipPageFormat,
@@ -2491,7 +2511,9 @@ class _EmployeePortalState extends State<EmployeePortal>
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(preview ? 'Unable to open this payslip.' : 'Unable to print this payslip.'),
+        content: Text(preview
+            ? 'Unable to open this payslip.'
+            : 'Unable to print this payslip.'),
       ));
     }
   }
@@ -2500,7 +2522,8 @@ class _EmployeePortalState extends State<EmployeePortal>
     try {
       final bytes = await _payslipBytes(payroll);
       if (!mounted) return;
-      final saved = await PayslipDownloadService.save(bytes, _payslipFilename(payroll));
+      final saved =
+          await PayslipDownloadService.save(bytes, _payslipFilename(payroll));
       if (saved && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Payslip downloaded successfully.')),
@@ -2513,7 +2536,6 @@ class _EmployeePortalState extends State<EmployeePortal>
       );
     }
   }
-
 }
 
 class _ChangePasswordPage extends StatefulWidget {
@@ -2610,9 +2632,11 @@ class _ChangePasswordPageState extends State<_ChangePasswordPage> {
         final employeeId = user.employeeId;
         if (widget.isAndroid && employeeId != null && employeeId.isNotEmpty) {
           try {
-            const channel = MethodChannel('com.hasani.payroll/employee_biometrics');
+            const channel =
+                MethodChannel('com.hasani.payroll/employee_biometrics');
             removedFingerprint = await channel.invokeMethod<bool>(
-                  'removeForEmployee', {'employeeId': employeeId},
+                  'removeForEmployee',
+                  {'employeeId': employeeId},
                 ) ??
                 false;
           } on PlatformException {
@@ -2658,166 +2682,213 @@ class _ChangePasswordPageState extends State<_ChangePasswordPage> {
     required bool hidden,
     required VoidCallback onToggle,
     bool last = false,
-  }) => TextField(
-    controller: controller,
-    enabled: !isUpdating,
-    obscureText: hidden,
-    autocorrect: false,
-    enableSuggestions: false,
-    keyboardType: TextInputType.visiblePassword,
-    textInputAction: last ? TextInputAction.done : TextInputAction.next,
-    onSubmitted: last ? (_) => updatePassword() : null,
-    decoration: InputDecoration(
-      labelText: label,
-      prefixIcon: const Icon(Icons.lock_outline, color: _navy),
-      suffixIcon: IconButton(
-        onPressed: isUpdating ? null : onToggle,
-        tooltip: hidden ? 'Show ${label.toLowerCase()}' : 'Hide ${label.toLowerCase()}',
-        icon: Icon(hidden ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-      ),
-    ),
-  );
-
-  Widget _checklist() => ListenableBuilder(
-    listenable: Listenable.merge([currentController, newController, confirmController]),
-    builder: (context, _) {
-      final current = currentController.text.trim();
-      final password = newController.text.trim();
-      final confirmed = confirmController.text.trim();
-      final rules = <String, bool>{
-        'Use 8 to 128 characters': password.length >= 8 && password.length <= 128,
-        'Choose a different password': current.isNotEmpty && password.isNotEmpty && current != password,
-        'Confirm the new password': password.isNotEmpty && password == confirmed,
-      };
-      return Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: const Color(0xFFE6F1FF),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Password requirements',
-              style: TextStyle(color: _navy, fontWeight: FontWeight.w800)),
-            for (final rule in rules.entries)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Row(children: [
-                  Icon(rule.value ? Icons.check_circle : Icons.radio_button_unchecked,
-                    color: rule.value ? const Color(0xFF127244) : _navy,
-                    size: 17, semanticLabel: rule.value ? 'Met' : 'Pending'),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(rule.key, style: const TextStyle(color: _navy))),
-                ]),
-              ),
-          ],
+  }) =>
+      TextField(
+        controller: controller,
+        enabled: !isUpdating,
+        obscureText: hidden,
+        autocorrect: false,
+        enableSuggestions: false,
+        keyboardType: TextInputType.visiblePassword,
+        textInputAction: last ? TextInputAction.done : TextInputAction.next,
+        onSubmitted: last ? (_) => updatePassword() : null,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: const Icon(Icons.lock_outline, color: _navy),
+          suffixIcon: IconButton(
+            onPressed: isUpdating ? null : onToggle,
+            tooltip: hidden
+                ? 'Show ${label.toLowerCase()}'
+                : 'Hide ${label.toLowerCase()}',
+            icon: Icon(hidden
+                ? Icons.visibility_off_outlined
+                : Icons.visibility_outlined),
+          ),
         ),
       );
-    },
-  );
+
+  Widget _checklist() => ListenableBuilder(
+        listenable: Listenable.merge(
+            [currentController, newController, confirmController]),
+        builder: (context, _) {
+          final current = currentController.text.trim();
+          final password = newController.text.trim();
+          final confirmed = confirmController.text.trim();
+          final rules = <String, bool>{
+            'Use 8 to 128 characters':
+                password.length >= 8 && password.length <= 128,
+            'Choose a different password': current.isNotEmpty &&
+                password.isNotEmpty &&
+                current != password,
+            'Confirm the new password':
+                password.isNotEmpty && password == confirmed,
+          };
+          return Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE6F1FF),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Password requirements',
+                    style:
+                        TextStyle(color: _navy, fontWeight: FontWeight.w800)),
+                for (final rule in rules.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(children: [
+                      Icon(
+                          rule.value
+                              ? Icons.check_circle
+                              : Icons.radio_button_unchecked,
+                          color: rule.value ? const Color(0xFF127244) : _navy,
+                          size: 17,
+                          semanticLabel: rule.value ? 'Met' : 'Pending'),
+                      const SizedBox(width: 8),
+                      Expanded(
+                          child: Text(rule.key,
+                              style: const TextStyle(color: _navy))),
+                    ]),
+                  ),
+              ],
+            ),
+          );
+        },
+      );
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: Image.asset('assets/login_office_background.png',
-                      fit: BoxFit.cover, alignment: Alignment.centerRight, excludeFromSemantics: true),
-                  ),
-                  const Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(gradient: LinearGradient(
-                        colors: [Color(0xF0082750), Color(0x80082750)],
-                      )),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(7, 13, 14, 12),
-                    child: Column(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: Image.asset('assets/hasani_books_logo_card.jpg',
-                            width: 158, semanticLabel: 'Hasani Books Payroll'),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ClipRRect(
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(20)),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: Image.asset('assets/login_office_background.png',
+                            fit: BoxFit.cover,
+                            alignment: Alignment.centerRight,
+                            excludeFromSemantics: true),
+                      ),
+                      const Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                            colors: [Color(0xF0082750), Color(0x80082750)],
+                          )),
                         ),
-                        Row(children: [
-                          IconButton(
-                            onPressed: isUpdating ? null : widget.onBack,
-                            tooltip: 'Back to profile',
-                            icon: const Icon(Icons.arrow_back, color: Colors.white),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(7, 13, 14, 12),
+                        child: Column(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: Image.asset(
+                                  'assets/hasani_books_logo_card.jpg',
+                                  width: 158,
+                                  semanticLabel: 'Hasani Books Payroll'),
+                            ),
+                            Row(children: [
+                              IconButton(
+                                onPressed: isUpdating ? null : widget.onBack,
+                                tooltip: 'Back to profile',
+                                icon: const Icon(Icons.arrow_back,
+                                    color: Colors.white),
+                              ),
+                              const Expanded(
+                                  child: Text('Change Password',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 19,
+                                        fontWeight: FontWeight.w800,
+                                      ))),
+                            ]),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Material(
+                  color: const Color(0xFFF9FCFF),
+                  borderRadius:
+                      const BorderRadius.vertical(bottom: Radius.circular(20)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(17),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const CircleAvatar(
+                          radius: 30,
+                          backgroundColor: Color(0xFFDDEEFF),
+                          child: Icon(Icons.admin_panel_settings,
+                              color: _blue, size: 37),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text('Update your password',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                color: _navy,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 17),
+                        _passwordField(
+                            controller: currentController,
+                            label: 'Current Password',
+                            hidden: hideCurrent,
+                            onToggle: () =>
+                                setState(() => hideCurrent = !hideCurrent)),
+                        const SizedBox(height: 12),
+                        _passwordField(
+                            controller: newController,
+                            label: 'New Password',
+                            hidden: hideNew,
+                            onToggle: () => setState(() => hideNew = !hideNew)),
+                        const SizedBox(height: 12),
+                        _passwordField(
+                            controller: confirmController,
+                            label: 'Confirm New Password',
+                            hidden: hideConfirm,
+                            onToggle: () =>
+                                setState(() => hideConfirm = !hideConfirm),
+                            last: true),
+                        const SizedBox(height: 16),
+                        _checklist(),
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          onPressed: isUpdating ? null : updatePassword,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(50),
+                            backgroundColor: _blue,
+                            foregroundColor: Colors.white,
                           ),
-                          const Expanded(child: Text('Change Password', style: TextStyle(
-                            color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800,
-                          ))),
-                        ]),
+                          icon: isUpdating
+                              ? const SizedBox.square(
+                                  dimension: 17,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.lock_rounded),
+                          label: Text(
+                              isUpdating ? 'Updating…' : 'Update Password'),
+                        ),
                       ],
                     ),
                   ),
-                ],
-              ),
-            ),
-            Material(
-              color: const Color(0xFFF9FCFF),
-              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
-              child: Padding(
-                padding: const EdgeInsets.all(17),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const CircleAvatar(
-                      radius: 30,
-                      backgroundColor: Color(0xFFDDEEFF),
-                      child: Icon(Icons.admin_panel_settings, color: _blue, size: 37),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text('Update your password', textAlign: TextAlign.center,
-                      style: TextStyle(color: _navy, fontSize: 22, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 17),
-                    _passwordField(controller: currentController,
-                      label: 'Current Password', hidden: hideCurrent,
-                      onToggle: () => setState(() => hideCurrent = !hideCurrent)),
-                    const SizedBox(height: 12),
-                    _passwordField(controller: newController,
-                      label: 'New Password', hidden: hideNew,
-                      onToggle: () => setState(() => hideNew = !hideNew)),
-                    const SizedBox(height: 12),
-                    _passwordField(controller: confirmController,
-                      label: 'Confirm New Password', hidden: hideConfirm,
-                      onToggle: () => setState(() => hideConfirm = !hideConfirm), last: true),
-                    const SizedBox(height: 16),
-                    _checklist(),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: isUpdating ? null : updatePassword,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(50),
-                        backgroundColor: _blue,
-                        foregroundColor: Colors.white,
-                      ),
-                      icon: isUpdating
-                          ? const SizedBox.square(dimension: 17, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.lock_rounded),
-                      label: Text(isUpdating ? 'Updating…' : 'Update Password'),
-                    ),
-                  ],
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
-    ),
-  );
+      );
 }
 
 class _EmployeeDailyTheme {

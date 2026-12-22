@@ -1277,7 +1277,8 @@ class SupabaseService {
     );
     final allowed = ids.toSet();
     return response
-        .where((row) => allowed.contains(row['employee_id']?.toString().trim().toUpperCase()))
+        .where((row) => allowed
+            .contains(row['employee_id']?.toString().trim().toUpperCase()))
         .map((row) => <String, dynamic>{
               'employee_id': row['employee_id'],
               'attendance_date': row['attendance_date'],

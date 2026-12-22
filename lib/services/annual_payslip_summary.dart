@@ -2,7 +2,8 @@ import '../models/payroll.dart';
 
 class AnnualSalaryMonth {
   const AnnualSalaryMonth(
-      this.month, this.salary, this.allowance, this.increment, [this.record]);
+      this.month, this.salary, this.allowance, this.increment,
+      [this.record]);
   final PayrollRecord? record;
 
   List<double?> get reportAmounts => amountsWithEdits(const {});
@@ -10,20 +11,31 @@ class AnnualSalaryMonth {
   List<double?> amountsWithEdits(Map<int, double> edits) {
     final p = record;
     final values = <double?>[
-      p?.salaryBase, p?.elaunKedatangan, p?.otherAllowance,
-      p?.elaunMakanan, p?.overtime, p?.cutiUmum, null,
-      p?.epfEmployer, p?.socsoEmployer, p?.eisEmployer, increment, null,
+      p?.salaryBase,
+      p?.elaunKedatangan,
+      p?.otherAllowance,
+      p?.elaunMakanan,
+      p?.overtime,
+      p?.cutiUmum,
+      null,
+      p?.epfEmployer,
+      p?.socsoEmployer,
+      p?.eisEmployer,
+      increment,
+      null,
     ];
     if (p == null && edits.isEmpty) return values;
     for (final index in AnnualPayslipSummary.editableAmounts) {
       values[index] = edits[index] ?? values[index];
     }
-    final gross = annualMoney(values.take(6).fold<double>(0.0, (total, v) => total + (v ?? 0)));
+    final gross = annualMoney(
+        values.take(6).fold<double>(0.0, (total, v) => total + (v ?? 0)));
     values[6] = gross;
-    values[11] = annualMoney(gross + (values[7] ?? 0) +
-        (values[8] ?? 0) + (values[9] ?? 0));
+    values[11] = annualMoney(
+        gross + (values[7] ?? 0) + (values[8] ?? 0) + (values[9] ?? 0));
     return values;
   }
+
   final int month;
   final double? salary, allowance, increment;
   double? get total =>
@@ -155,9 +167,20 @@ class AnnualPayslipSummary {
   }
 
   static const salaryHeaders = [
-    'S.No', 'Month', 'Basic', 'Elaun\nKedatangan', 'Elaun',
-    'Elaun\nMakanan', 'Overtime', 'Cuti Umum', 'Gross Pay', 'EPF\nEmployer',
-    'SOCSO\nEmployer', 'EIS\nEmployer', 'Increment', 'Net Pay',
+    'S.No',
+    'Month',
+    'Basic',
+    'Elaun\nKedatangan',
+    'Elaun',
+    'Elaun\nMakanan',
+    'Overtime',
+    'Cuti Umum',
+    'Gross Pay',
+    'EPF\nEmployer',
+    'SOCSO\nEmployer',
+    'EIS\nEmployer',
+    'Increment',
+    'Net Pay',
   ];
   static const boldSalaryColumns = {8, 12, 13};
 

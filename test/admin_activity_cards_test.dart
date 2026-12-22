@@ -382,10 +382,10 @@ void main() {
           findsOneWidget);
       expect(find.byKey(const ValueKey('activity-heading-Work Anniversary')),
           findsOneWidget);
-      expect(
-          find.text('No matching records for this month.'), findsOneWidget);
+      expect(find.text('No matching records for this month.'), findsOneWidget);
       expect(find.text('No events in the next 5 days.'), findsNWidgets(2));
-      expect(find.text('No eligible employees for September 2026.'), findsOneWidget);
+      expect(find.text('No eligible employees for September 2026.'),
+          findsOneWidget);
       expect(find.text('Eligibility rules'), findsOneWidget);
       expect(find.text('Eligible List PDF'), findsOneWidget);
       expect(find.text('Payroll Comparison PDF'), findsOneWidget);

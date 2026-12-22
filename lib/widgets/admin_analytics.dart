@@ -186,7 +186,8 @@ class AdminAnalytics extends StatelessWidget {
     }
     final netShare = net / combined;
     final netPercent = '${(netShare * 100).toStringAsFixed(1)}%';
-    final deductionPercent = '${(deductions / combined * 100).toStringAsFixed(1)}%';
+    final deductionPercent =
+        '${(deductions / combined * 100).toStringAsFixed(1)}%';
     const blue = Color(0xFF1856A5);
     const amber = Color(0xFFB57921);
 
@@ -209,8 +210,8 @@ class AdminAnalytics extends StatelessWidget {
             minHeight: 12,
             valueColor: const AlwaysStoppedAnimation<Color>(blue),
             backgroundColor: amber,
-            semanticsLabel: 'Payroll split',
-            semanticsValue: '$netPercent net pay, $deductionPercent deductions',
+            semanticsLabel: 'Payroll split: $deductionPercent deductions',
+            semanticsValue: netPercent,
           ),
         ),
         const SizedBox(height: 8),
@@ -247,8 +248,9 @@ class AdminAnalytics extends StatelessWidget {
         'Eight months ending $selectedPeriod',
         MonthlyGrossPayrollCards(
           months: history,
-          values: savedByMonth.map((saved) =>
-              saved.isEmpty ? null : total(saved, grossOf)).toList(),
+          values: savedByMonth
+              .map((saved) => saved.isEmpty ? null : total(saved, grossOf))
+              .toList(),
           highlightedIndex: latestSaved,
           onMonth: (index) {
             final d = history[index];
@@ -271,9 +273,7 @@ class AdminAnalytics extends StatelessWidget {
         '$period · ${current.length} saved payroll records',
         current.isEmpty
             ? empty('No saved payroll for this month.')
-            : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (showingPriorMonth) ...[
                   Text(
                     'No saved payroll for $selectedPeriod. Showing $period.',
@@ -286,15 +286,22 @@ class AdminAnalytics extends StatelessWidget {
                 LayoutBuilder(
                   builder: (context, constraints) {
                     final netCard = _summaryAmount(
-                      'Net pay', net, background: const Color(0xFFEAF3FC),
+                      'Net pay',
+                      net,
+                      background: const Color(0xFFEAF3FC),
                     );
                     final deductionCard = _summaryAmount(
-                      'Employee deductions', deduction,
+                      'Employee deductions',
+                      deduction,
                       background: const Color(0xFFFAF1DF),
                     );
                     if (constraints.maxWidth < 285) {
                       return Column(
-                        children: [netCard, const SizedBox(height: 10), deductionCard],
+                        children: [
+                          netCard,
+                          const SizedBox(height: 10),
+                          deductionCard
+                        ],
                       );
                     }
                     return Row(
@@ -378,7 +385,8 @@ class MonthlyGrossPayrollCards extends StatefulWidget {
   final int highlightedIndex;
 
   @override
-  State<MonthlyGrossPayrollCards> createState() => _MonthlyGrossPayrollCardsState();
+  State<MonthlyGrossPayrollCards> createState() =>
+      _MonthlyGrossPayrollCardsState();
 }
 
 class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
@@ -396,8 +404,10 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
     final months = widget.months;
     final values = widget.values;
     final selectedMonth = _selectedMonth;
-    final selectedIndex = selectedMonth == null ? -1 : months.indexOf(selectedMonth);
-    final activeIndex = selectedIndex >= 0 ? selectedIndex : widget.highlightedIndex;
+    final selectedIndex =
+        selectedMonth == null ? -1 : months.indexOf(selectedMonth);
+    final activeIndex =
+        selectedIndex >= 0 ? selectedIndex : widget.highlightedIndex;
     final activeValue = activeIndex < 0 ? null : values[activeIndex];
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
@@ -405,7 +415,9 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
       builder: (context, constraints) {
         final columns = constraints.maxWidth >= 620
             ? 4
-            : constraints.maxWidth >= 280 ? 2 : 1;
+            : constraints.maxWidth >= 280
+                ? 2
+                : 1;
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
 
         Widget buildMonth(int index, double width) {
@@ -442,12 +454,14 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.calendar_today_outlined, size: 14, color: accent),
+                          Icon(Icons.calendar_today_outlined,
+                              size: 14, color: accent),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
                               monthLabel.format(months[index]),
-                              style: TextStyle(color: ink, fontWeight: FontWeight.w700),
+                              style: TextStyle(
+                                  color: ink, fontWeight: FontWeight.w700),
                             ),
                           ),
                           if (value != null)
@@ -483,7 +497,8 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
                                 borderRadius: BorderRadius.circular(5),
                               ),
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 5, vertical: 3),
                                 child: Text(
                                   '${change > 0 ? '+' : ''}${change.toStringAsFixed(1)}%',
                                   style: const TextStyle(
@@ -549,7 +564,8 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
                   if (activeValue != null)
                     TextButton(
                       onPressed: () => widget.onMonth(activeIndex),
-                      style: TextButton.styleFrom(foregroundColor: Colors.white),
+                      style:
+                          TextButton.styleFrom(foregroundColor: Colors.white),
                       child: const Text('View saved employee totals'),
                     ),
                 ],

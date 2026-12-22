@@ -130,7 +130,8 @@ class HasaniPayrollApp extends StatelessWidget {
   Widget _homePage() {
     final user = AppService.instance.currentUser;
     if (user?.isSuperAdmin == true) return const SuperAdminDashboard();
-    if (user != null && (user.adminScoped || user.adminDelegations.isNotEmpty)) {
+    if (user != null &&
+        (user.adminScoped || user.adminDelegations.isNotEmpty)) {
       return ScopedAdministration(user: user);
     }
     if (user?.isAdmin == true && user?.staffScope == 'requests') {

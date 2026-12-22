@@ -42,7 +42,10 @@ class PdfService {
         0, (sum, record) => sum + _overtimeHours(record));
     final remarks = p.remarks ?? '';
     final savedOvertimeHours = remarks.contains('Normal OT multiplier:')
-        ? double.tryParse(RegExp(r'Approved OT hours: (\d+(?:\.\d+)?)\.').firstMatch(remarks)?.group(1) ?? '')
+        ? double.tryParse(RegExp(r'Approved OT hours: (\d+(?:\.\d+)?)\.')
+                .firstMatch(remarks)
+                ?.group(1) ??
+            '')
         : null;
     if (savedOvertimeHours != null) overtimeHours = savedOvertimeHours;
     final isForeignEmployee = _isForeignAddress(employee.address);
@@ -90,7 +93,10 @@ class PdfService {
     // Older cached attendance could omit approval minutes. When payroll has
     // a local OT amount, retain a monetary fallback so the payslip never shows
     // zero hours for paid overtime.
-    if (savedOvertimeHours == null && overtimeHours <= 0 && !isForeignEmployee && p.overtime > 0) {
+    if (savedOvertimeHours == null &&
+        overtimeHours <= 0 &&
+        !isForeignEmployee &&
+        p.overtime > 0) {
       final hourlyOtRate = p.basicSalary > 0
           ? (p.basicSalary / 26.0 / (requiredWorkMinutes / 60.0)) * 1.5
           : 0.0;
@@ -120,7 +126,8 @@ class PdfService {
       'ADVANCE': p.advanceDeduction,
       'LOAN': p.loanDeduction,
       'UNPAID LEAVE': unpaidLeaveDeduction + p.lateDeduction,
-      if (recurringDeduction > 0) 'MONTHLY SALARY DEDUCTION': recurringDeduction,
+      if (recurringDeduction > 0)
+        'MONTHLY SALARY DEDUCTION': recurringDeduction,
       'EPF': p.epfEmployee,
       'SOCSO': p.socsoEmployee,
       'EIS': p.eisEmployee,

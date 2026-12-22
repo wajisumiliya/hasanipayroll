@@ -21,7 +21,8 @@ MapEntry<String, String>? branchLoginScene(
   List<MapEntry<String, String>> branches,
 ) {
   if (branches.isEmpty) return null;
-  final hour = malaysiaTime(instant).millisecondsSinceEpoch ~/ Duration.millisecondsPerHour;
+  final hour = malaysiaTime(instant).millisecondsSinceEpoch ~/
+      Duration.millisecondsPerHour;
   return branches[hour % branches.length];
 }
 
@@ -51,7 +52,9 @@ String? branchPortalPhoto(String branchName) {
     'PERAI' || 'PRAI' => 'Perai',
     _ => null,
   };
-  return photo == null ? null : 'assets/login_malaysia_desktop/branch_$photo.webp';
+  return photo == null
+      ? null
+      : 'assets/login_malaysia_desktop/branch_$photo.webp';
 }
 
 class LoginHabitatScene {

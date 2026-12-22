@@ -1,0 +1,71 @@
+V1.9.1 Samsung pilot: after admin login the active directory is searched for HED2073, the assigned branch and employee are selected automatically, and only HED2073 is shown. Built-in biometric registration uses the same V1.9 server and existing device key. The version is visible on the clock screen.
+
+Hasani Smart Attendance V1.9 — HED2073 personal Samsung pilot
+
+Install the signed APK over V1.8 (same package and certificate); do not uninstall.
+1. Keep only HED2073's biometrics enrolled on the Samsung S24 Ultra.
+2. Setup / Management > ADMIN LOGIN. Use existing unrestricted payroll admin credentials.
+3. Select the employee's active branch, then HED2073. Register fingerprint.
+4. Confirm the personal-device notice and verify using Android's biometric prompt.
+5. On success the server returns a limited 30-day device registration credential. The admin session is discarded and the app returns to the clock.
+6. MAIN and BREAK actions require an individual strong biometric signature and a server challenge. Confirm saved time before leaving. No employee login and no offline punch fallback.
+7. Review the saved raw times in existing payroll. MAIN IN 05:00–13:00; MAIN OUT 14:00–midnight; breaks require active MAIN attendance and correct order.
+
+Existing HED2073 Android Keystore key and Render ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY are reused. If the key differs, select HED2073 in admin setup, copy the public key and update that Render setting, then retry. A changed biometric enrollment can invalidate the key; administrator must arrange re-registration and update the pinned key. Admin registration expires after 30 days; register again if needed. Disable pilot or rotate the pinned key on Render to invalidate device access. No fingerprint images/templates or admin/employee passwords stored. Android cannot distinguish multiple enrolled fingerprints; do not use this pilot on a shared terminal.
+
+Backend uses existing payroll attendance rows and existing pilot feature flag. No schema changes. Existing V1.7 employee-authenticated endpoint remains compatible; the V1.9 app uses device-specific endpoints only. The V1.9 device card is restricted to today's record. Local test history from older APKs remains in app storage, not uploaded. The backend records raw times, not payroll approval or salary calculation.
+
+Build: use Android API 35, ECJ 3.38.0 and Android build tools 35. build.sh requires existing signing keystore and password environment variables. Signing private key not included. Automated mocked backend/punch tests are not a live payroll punch or Samsung physical test.
+
+V1.9.2: one-day live acceptance test on 20 December 2026 MYT only, for registered HED2073 device. MAIN IN and OUT time restrictions bypassed for this date; existing active branch, unsubmitted, special-day, duplicate and biometric proof protections remain. Do MAIN IN, MORNING IN/OUT, AFTERNOON IN/OUT, EVENING IN/OUT, MAIN OUT. MAIN OUT requires all six break punches in this test. The real unsubmitted payroll row receives server timestamps; review/correct or remove test entries in payroll before processing salary. Normal time windows return on 21 December 2026. No changes to the employee registration credential. After confirmed saved punch, display actual payroll name and stored Neon employee photo if available, then return to clock after five seconds. Photo is not persisted by this app. If unavailable, only name/ID and message appear.
+
+V2.0 — Smart Hybrid single-button pilot (HED2073):
+- First valid morning scan records MAIN IN automatically; normal 05:00–13:00 window remains. Existing one-day test exception expires as previously specified.
+- Terminal fetches fresh server smart plan, auto-selects exactly one eligible punch, asks for confirmation when multiple actions are possible. A currently open break is recommended; suggested break bands (before noon, noon–16:00, after 16:00) are not configured break schedules. Existing assigned roster shift end, when available, helps suggest MAIN OUT. No invented missing punches.
+- Smart challenge and transactional punch validate a 30-second repeat-scan cooldown. Every actual action remains signed biometrically, timestamped by server, and written once to the existing unsubmitted payroll record.
+- Name/photo and minute-only punch time appear after success. Voice announcement uses installed Android TTS; no external service or biometric image transmission. Returns to clock after 5 seconds.
+- Administrator setup, existing device key, registration and database protections unchanged. Dedicated branch-wide device support, per-employee break schedule configuration and external admin notifications are not yet implemented. Physical Samsung testing still required.
+
+V2.1 — Shift guidance and break timer
+- Reads daily assignment first, then the payroll monthly weekly roster. Shows assigned shift and configured total daily break allowance, if available. No invented defaults.
+- Break usage includes current open break; remaining/exceeded time updates each second on the clock screen using the latest server snapshot and monotonic elapsed time. Status refreshes every minute. Missing, inconsistent or overlapping breaks are shown for review.
+- Late arrival, early departure, missing MAIN punches and potential extra time are advisory only. No automatic pay, OT approval, changes to existing time windows or generated missing punches. Overnight and non-working rosters are flagged for review rather than guessed.
+- Connection loss prevents saving a punch; retry when online. Secure offline queue and remote HQ alerts are not included in this release.
+- Install over V2.0 without uninstalling. Existing package, signer, local history, pilot key and credential remain unchanged. Live Samsung validation is still required.
+
+V2.2 — HQ Attendance Control Centre
+Open https://hasaniworkhub.onrender.com/attendance-hq on a desktop or through Setup / Management > HQ Attendance Control Centre in the Android app. Sign in with an unrestricted active payroll administrator. No passwords or tokens are stored in the browser; sign out after use. Dashboard reads today's Malaysian time, active branches/employees and actual attendance/rosters. No punch does not automatically mean absent, and no unknown shift is guessed. Alerts refresh each minute while the page is open; no remote push notification.
+Device management is limited to the existing HED2073 pinned device. First use: select Device > Initialize isolated audit and device controls. This explicitly creates two isolated app_private tables (no existing payroll table schema changes); requires database owner permissions. Pause/resume requires a reason and audit. A paused device cannot send live punches, including earlier app versions, and registration/key persist. Last seen is an authenticated status request, not proof of physical fingerprint or network online state.
+Corrections fill a missing raw punch on today's existing active-branch unsubmitted ordinary working-day record only. Existing times, submitted records, previously calculated totals, approved OT and special days are protected. Reason, confirmation and audit are mandatory; raw time and audit write are atomic. Review and recalculate via existing payroll editor before submission. Missing rows, previous dates and other cases use current payroll editor. No automatic approval, pay calculation, attendance insertion, offline queue or multi-employee fingerprint support.
+Backend installation script: backend-pilot/install-hq.ps1 (on V2.1 source clone only; review git diff before commit). Production route has no new external dependencies. Existing package/signing key and employee registration preserved when installed over V2.1; no uninstall. Unit tests exercise authorization, status, correction guards, transaction rollback and pause policy; first signed-in production use still requires verification.
+
+V3.0 — Luxury Corporate Edition (frontend only)
+This standalone project was imported from the previously delivered V2.2 source archive.
+The existing payroll Android/Flutter project and all backend sources are unchanged.
+- Navy/gold raised panels, original logo, live MYT clock, responsive two-column
+  landscape and stacked narrow layouts. Existing administrator setup retained.
+- All eight punch controls, chronological actual recorded punch timeline, shift and
+  break allowance, warnings and countdown. A button is enabled only when a fresh
+  authenticated server smart plan includes the action. Tapping explicitly selects
+  that operation, fetches a new smart plan, and then uses the existing biometric
+  signed challenge/punch flow with smart=true. The general smart scan still
+  auto-selects a unique eligible action or prompts to confirm several choices.
+- Payroll status verified is not a physical scanner connection indicator. Name and
+  photo remain visible only briefly after confirmed punch, never persisted. No
+  branch name is fabricated: the existing device status does not return one.
+- This is still the registered HED2073 PERSONAL Android pilot, NOT a shared
+  terminal/multi-employee or external USB fingerprint integration. Chromebook
+  hardware compatibility has not been established.
+- Install over V2.2 using the original signing key. Package name, keystore alias,
+  preference keys and backend API unchanged; versionCode 16, versionName 3.0.
+- Build using build.sh and existing signing configuration; never commit passwords,
+  signing keys, APKs, device tokens or generated build output.
+- Local presentation and PunchRules tests can run using plain javac:
+  mkdir -p build/test
+  javac -d build/test src/com/hasani/attendance/test/{PunchRules,TerminalPresentation}.java test/{PunchRulesTest,TerminalPresentationTest}.java
+  java -cp build/test com.hasani.attendance.test.PunchRulesTest
+  java -cp build/test com.hasani.attendance.test.TerminalPresentationTest
+- Android SDK build and physical Samsung validation are required before release.
+  Do not record live test punches simply to verify appearance.
+The tracked base64 logo decodes to the original V2.2 WebP byte-for-byte during
+build; this allows review and transfer through text-only repository tooling.

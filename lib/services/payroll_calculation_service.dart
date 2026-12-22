@@ -65,7 +65,8 @@ class PayrollCalculationService {
       int monthlyOffDays = 2}) {
     final explicitDays = workedOffDays < 0 ? 0 : workedOffDays;
     if (!completeMonth) return explicitDays;
-    final unused = (monthlyOffDays - offDaysTaken).clamp(0, monthlyOffDays).toInt();
+    final unused =
+        (monthlyOffDays - offDaysTaken).clamp(0, monthlyOffDays).toInt();
     return explicitDays > unused ? explicitDays : unused;
   }
 
@@ -74,10 +75,14 @@ class PayrollCalculationService {
     required bool worked,
     required bool isUnpaid,
     required bool isPublicHoliday,
-  }) => worked || isUnpaid || isPublicHoliday ||
+  }) =>
+      worked ||
+      isUnpaid ||
+      isPublicHoliday ||
       const {'OFF', 'MC', 'MEDICAL LEAVE', 'PL', 'AL', 'EL'}.contains(status);
 
-  static int offDayOvertimeMinutes(int payableDays, {required bool isForeignEmployee}) =>
+  static int offDayOvertimeMinutes(int payableDays,
+          {required bool isForeignEmployee}) =>
       payableDays * (isForeignEmployee ? 630 : 450);
 
   static int offDayOvertimeDivisor(String employeeId) =>
