@@ -19,7 +19,7 @@ function fixture(){
  const elements=Object.fromEntries([...HQ_HTML.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element()]));
  const document={getElementById:id=>{assert.ok(elements[id],id);return elements[id];},createElement:tag=>new Element(tag),querySelectorAll:()=>[]};
  const printed=[];const ctx=vm.createContext({document,Node:Element,setInterval(fn,ms){assert.equal(ms,60000);},window:{print(){printed.push(true);}},console});
- vm.runInContext(HQ_JS+'\n;globalThis.fixture={set(v){data=v;render();},renderDetail,breakInfo,signOut,setAnalytics(v){analytics=v;renderAnalytics();},clearAnalytics,workforceSummary,overbreak,breakAllowance};',ctx);
+ vm.runInContext(HQ_JS+'\n;globalThis.fixture={set(v){data=v;render();},renderDetail,breakInfo,signOut,setAnalytics(v){analytics=v;renderAnalytics();},clearAnalytics,setRecon(v){recon=v;renderRecon(true);},workforceSummary,overbreak,breakAllowance};',ctx);
  return {elements,ui:ctx.fixture,printed};
 }
 const stamp={date:'2026-12-20',time:'17:30:00'};
@@ -99,4 +99,14 @@ test('executive filter cards, branch comparison, break timeline, refresh and log
  e.execReset.onclick();assert.equal(e.execRows.children.length,8);
  e.execBranches.children[0].children[2].children[0].onclick();assert.equal(e.execBranch.value,'B');assert.equal(e.execRows.children.length,1);assert.match(e.execRows.text,/Faris Test/);
  ui.signOut();assert.equal(e.execRows.children.length,0);assert.equal(e.execKpis.children.length,0);assert.equal(e.execExcel.disabled,true);assert.equal(e.execPdf.disabled,true);
+});
+
+test('reconciliation KPI, employee drilldown, filters and logout preserve premium UI',()=>{
+ const {elements:e,ui}=fixture();ui.set(data);
+ const profiles=[{employeeId:'E1',name:'One',branchId:'B',branchName:'HQ',expectedDays:1,submittedDays:1,payrollEligibleDays:1,reviewDays:1,missingDays:0,unsubmittedDays:0,varianceDays:1,lateDays:1,earlyDays:0,overbreakDays:0,payrollStatus:'SAVED',payrollChanged:true,closing:'NEEDS_REVIEW',savedPayroll:{lateDeduction:1},days:[{date:'2026-11-30',status:'Present',submitted:true,punches:{check_in:'08:30'},rawNetMinutes:400,savedNetMinutes:450,varianceMinutes:-50,flags:['NET_VARIANCE']}]},{employeeId:'E2',name:'Two',branchId:'J',branchName:'Jitra',expectedDays:1,submittedDays:0,payrollEligibleDays:0,reviewDays:1,missingDays:1,unsubmittedDays:0,varianceDays:0,payrollStatus:'NOT_CREATED',closing:'NEEDS_REVIEW',days:[]}];
+ ui.setRecon({period:'2026-11',through:'2026-11-30',complete:true,people:profiles,branches:[{id:'B',name:'HQ'},{id:'J',name:'Jitra'}]});
+ assert.equal(e.reconKpis.children.length,8);e.reconKpis.children.find(b=>b.dataset.metric==='variance').onclick();assert.equal(e.reconRows.children.length,1);assert.match(e.reconRows.text,/One/);
+ e.reconRows.children[0].children[0].children[0].onclick();assert.match(e.reconDetailRows.text,/08:30.*NET_VARIANCE/s);
+ e.reconReset.onclick();e.reconBranch.value='J';e.reconBranch.onchange();assert.match(e.reconRows.text,/Two/);assert.equal(e.reconDetail.hidden,true);
+ ui.signOut();assert.equal(e.reconRows.children.length,0);assert.equal(e.reconExcel.disabled,true);
 });
