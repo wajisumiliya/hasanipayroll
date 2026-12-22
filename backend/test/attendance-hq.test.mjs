@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assertHqAdmin,summarize,validateCorrection,enforcePilotDevice,installAttendanceHq} from '../src/attendance-hq.js';
+import {assertHqAdmin,summarize,analyticsDates,summarizeAnalytics,writeAnalyticsWorkbook,validateCorrection,enforcePilotDevice,installAttendanceHq} from '../src/attendance-hq.js';
 import {HQ_JS} from '../src/attendance-hq-ui.js';
 const stamp={date:'2026-12-20',time:'17:30:00'};
 const admin={user:{role:'ADMIN',isActive:true,username:'hq-admin'},auth:{app_metadata:{}}};
@@ -45,3 +45,56 @@ test('correction audit failure rolls back live update; success commits atomicall
  auditFail=false;ops.length=0;assert.equal((await call(req)).body.saved,true);assert.ok(ops.includes('COMMIT'));assert.ok(ops.some(x=>x.includes('INSERT INTO app_private.attendance_hq_audit')));
 });
 test('browser script parses without inline execution dependencies',()=>{assert.doesNotThrow(()=>new Function(HQ_JS));});
+
+
+test('analytics accepts only real completed dates and maximum 31 days',()=>{
+ assert.deepEqual(analyticsDates('2026-11-30','2026-12-02','2026-12-22'),['2026-11-30','2026-12-01','2026-12-02']);
+ assert.equal(analyticsDates('2026-11-21','2026-12-21','2026-12-22').length,31);
+ for(const [a,b] of [['2026-11-20','2026-12-21'],['2026-12-22','2026-12-22'],['2026-02-30','2026-03-01'],['2026-12-20','2026-12-19'],[{},'2026-12-21']])assert.throws(()=>analyticsDates(a,b,'2026-12-22'),{status:400});
+});
+const historicalBranches=[{id:'B',name:'Branch B'},{id:'J',name:'Branch J'}];
+const historicalEmployees=[{employee_id:'A',name:'=NOT_A_FORMULA',branch_id:'B'},{employee_id:'B',name:'Test B',branch_id:'B'},{employee_id:'C',name:'Test C',branch_id:'J'}];
+const day1='2026-12-20',day2='2026-12-21';
+const historicalRoster=historicalEmployees.slice(0,2).map(e=>({...e,roster_year:2026,roster_month:12,week_number:3,shift_start:'08:30',shift_end:'17:00',break_minutes:30}));
+const roster2=historicalRoster.map(r=>({...r,week_number:3})); // both dates are payroll week 3
+const historicalRows=[
+ {...historicalEmployees[0],date:day1,status:'Present',check_in:'08:40',check_out:'17:00',morning_in:'10:00',morning_out:'10:45'},
+ {...historicalEmployees[0],date:day2,status:'Present',check_in:'08:45',afternoon_in:'12:00'},
+ {...historicalEmployees[1],date:day1,status:'Absent'},
+ {...historicalEmployees[2],date:day1,status:'Present',check_in:'08:30',check_out:'17:00'},
+];
+const historicalReport=summarizeAnalytics(historicalBranches,historicalEmployees,historicalRows,[],roster2,[day1,day2]);
+test('historical analytics keep assigned denominators and never extend open breaks to midnight',()=>{
+ const t=historicalReport.totals;
+ assert.equal(t.scheduled,4);assert.equal(t.arrivals,2);assert.equal(t.attendancePct,50);assert.equal(t.punctualityPct,0);
+ assert.equal(t.late,2);assert.equal(t.overbreak,1);assert.equal(t.breakReview,1);assert.equal(t.unconfirmed,1);assert.equal(t.absent,1);assert.equal(t.unknownShift,1);
+ assert.equal(historicalReport.branches[0].rank,1);assert.equal(historicalReport.branches[1].rank,null);
+ const a=historicalReport.employees.find(p=>p.employeeId==='A');assert.equal(a.history[0].overbreakMinutes,15);assert.equal(a.history[1].overbreakMinutes,null);assert.equal(a.history[1].breakReview,true);
+});
+test('analytics authorization and bounded read-only SQL routes',async()=>{
+ const routes={},calls=[];const app={get:(path,...hs)=>routes[path]=hs.at(-1),post(){}};
+ const pool={query:async(sql,params)=>{calls.push({sql,params});return {rows:sql.includes('public.branches')?historicalBranches:sql.includes('public.employees')?historicalEmployees:sql.includes('public.attendance')?historicalRows:sql.includes('monthly_rosters')?roster2:[]};}};
+ installAttendanceHq(app,{authenticate(){},pool,now:()=>new Date('2026-12-22T02:00:00Z')});
+ const call=async(path,req)=>{let code=200,body,cache;await routes[path](req,{set(k,v){if(k==='Cache-Control')cache=v;},status(c){code=c;return this;},json(v){body=v;}});return {code,body,cache};};
+ const req={...admin,query:{from:day1,to:day2}};
+ assert.equal((await call('/api/attendance-hq/analytics',{...req,user:{...admin.user,role:'BRANCH'}})).code,403);
+ assert.equal((await call('/api/attendance-hq/analytics.xlsx',{...req,user:{...admin.user,role:'EMPLOYEE'}})).code,403);
+ assert.equal((await call('/api/attendance-hq/analytics',{...req,query:{from:day1,to:'2026-12-22'}})).code,400);
+ assert.equal(calls.length,0);const r=await call('/api/attendance-hq/analytics',req);assert.equal(r.code,200);assert.equal(r.cache,'no-store');assert.equal(r.body.totals.overbreak,1);assert.equal(calls.length,5);assert.ok(calls.every(x=>x.sql.startsWith('SELECT')));assert.deepEqual(calls.find(x=>x.sql.includes('public.attendance')).params,[day1,day2]);
+});
+test('workbook projection includes notes, branch ranking and literal employee names',()=>{
+ const sheets={};const fake={addWorksheet(name){const rows=[];sheets[name]=rows;return {addRow(r){rows.push(r)},addRows(rs){rows.push(...rs)},getRow(){return {}},getColumn(){return {}}}}};
+ writeAnalyticsWorkbook(fake,historicalReport);
+ assert.equal(Object.keys(sheets).length,6);assert.equal(sheets.Employees[1][1],'=NOT_A_FORMULA');assert.equal(typeof sheets.Employees[1][1],'string');
+ assert.equal(sheets['Employee history'].length,6);assert.match(sheets['Report notes'].map(r=>r.join(' ')).join(' '),/current active/i);
+});
+test('native Excel endpoint writes a valid workbook with literal names',async t=>{
+ let ExcelJS;try{({default:ExcelJS}=await import('exceljs'));}catch(e){if(e.code==='ERR_MODULE_NOT_FOUND'){t.skip('ExcelJS dependency not installed in this local workspace');return;}throw e;}
+ const routes={},app={get:(path,...hs)=>routes[path]=hs.at(-1),post(){}};
+ const pool={query:async sql=>({rows:sql.includes('public.branches')?historicalBranches:sql.includes('public.employees')?historicalEmployees:sql.includes('public.attendance')?historicalRows:sql.includes('monthly_rosters')?roster2:[]})};
+ installAttendanceHq(app,{authenticate(){},pool,now:()=>new Date('2026-12-22T02:00:00Z')});
+ let bytes,code=200,mime;const headers={};
+ await routes['/api/attendance-hq/analytics.xlsx']({...admin,query:{from:day1,to:day2}},{set(k,v){headers[k]=v;},type(v){mime=v;return this;},send(v){bytes=v;},status(c){code=c;return this;},json(v){bytes=v;}});
+ assert.equal(code,200);assert.equal(headers['Cache-Control'],'no-store');assert.match(mime,/spreadsheetml/);assert.ok(Buffer.isBuffer(bytes));
+ const book=new ExcelJS.Workbook();await book.xlsx.load(bytes);const name=book.getWorksheet('Employees').getCell('B2');assert.equal(name.value,'=NOT_A_FORMULA');assert.equal(name.type,ExcelJS.ValueType.String);assert.equal(book.getWorksheet('Employee history').rowCount,6);
+});
