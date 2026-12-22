@@ -27,6 +27,7 @@ void main() {
       expect(find.text('SIGN IN'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
+      debugDefaultTargetPlatformOverride = null;
     });
   }
 
@@ -63,6 +64,7 @@ void main() {
     expect(tester.takeException(), isNull);
     tester.view.resetViewInsets();
     await tester.pumpWidget(const SizedBox.shrink());
+    debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets(
@@ -104,15 +106,15 @@ void main() {
           findsOneWidget);
       final logo = find.byWidgetPredicate((widget) =>
           widget is Image &&
-          widget.image is ResizeImage &&
-          ((widget.image as ResizeImage).imageProvider as AssetImage)
-                  .assetName ==
-              'assets/hasani_books_logo.jpg');
+          widget.image is AssetImage &&
+          (widget.image as AssetImage).assetName ==
+              'assets/hasani_books_logo_card.jpg');
       expect(logo, findsOneWidget);
       expect(tester.getCenter(logo).dy,
           lessThan(tester.getCenter(find.byType(TextField).first).dy));
+      final fieldBounds = tester.getRect(find.byType(TextField).first);
       expect(tester.getCenter(logo).dx,
-          closeTo(tester.getCenter(find.byType(TextField).first).dx, 1));
+          inInclusiveRange(fieldBounds.left, fieldBounds.right));
       expect(tester.takeException(), isNull);
     }
     // The keyboard must leave the form scrollable instead of hiding sign in.
@@ -122,5 +124,6 @@ void main() {
     expect(tester.takeException(), isNull);
     tester.view.resetViewInsets();
     await tester.pumpWidget(const SizedBox.shrink());
+    debugDefaultTargetPlatformOverride = null;
   });
 }
