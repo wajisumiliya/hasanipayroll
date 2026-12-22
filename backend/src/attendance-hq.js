@@ -32,6 +32,48 @@ export async function enforcePilotDevice(db,{lock=false,heartbeat=false}={}){
 function rosterIndex(list,key){const m=new Map();for(const r of list){const k=key(r);m.set(k,m.has(k)?null:r);}return m;}
 const ek=r=>norm(r.employee_id)+'|'+norm(r.branch_id);
 function seconds(v){const m=/^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?$/.exec(String(v??'').trim());return m?+m[1]*3600 + +m[2]*60 + +(m[3]??0):null;}
+// Executive indicators are operational observations, never payroll calculations.
+export function executiveShift(row,stamp,insights,state,duplicate=false,roster=null){
+ const x={plannedSeconds:null,actualSeconds:null,breakSeconds:null,allowanceSeconds:null,remainingSeconds:null,earlySeconds:null,compliance:'NOT_APPLICABLE',review:false,overbreak:false,activeBreak:null,activeBreakSeconds:null,exceptions:[]};
+ if(state==='NON_WORKING')return x;
+ const now=seconds(stamp.time),start=seconds(roster?.shift_start),end=seconds(roster?.shift_end),a=seconds(row?.check_in),z=seconds(row?.check_out);
+ const assigned=insights.shift.state==='ASSIGNED',allowance=insights.allowanceSeconds;
+ const legacy=['evening_in','evening_out'].some(f=>present(row?.[f]));
+ const invalid=fields.some(f=>present(row?.[f])&&seconds(row[f])===null);
+ const mainInvalid=(a!==null&&a>now)||(z!==null&&(a===null||z<a||z>now));
+ const broken=insights.usedSeconds===null||invalid||legacy||mainInvalid||duplicate;
+ if(assigned&&allowance!==null&&allowance<=end-start){x.plannedSeconds=end-start-allowance;x.allowanceSeconds=allowance;}
+ if(!broken&&a!==null){x.breakSeconds=insights.usedSeconds;x.remainingSeconds=x.allowanceSeconds===null?null:x.allowanceSeconds-x.breakSeconds;x.overbreak=x.remainingSeconds!==null&&x.remainingSeconds<0;x.activeBreak=insights.activeBreak;
+ if(x.activeBreak){const f=ACTION_FIELDS[x.activeBreak+' IN'];x.activeBreakSeconds=now-seconds(row[f]);}}
+ if(broken)x.exceptions.push('Invalid, duplicate, legacy or inconsistent punch data');
+ if(!assigned)x.exceptions.push('Shift assignment requires review');
+ if(assigned&&x.plannedSeconds===null)x.exceptions.push('Break allowance requires review');
+ if(assigned&&!broken&&z!==null)x.earlySeconds=Math.max(0,end-z);
+ if(x.overbreak)x.exceptions.push('Break allowance exceeded');
+ if(x.earlySeconds>0)x.exceptions.push('Early departure');
+ if(assigned&&a===null&&now>start)x.exceptions.push('MAIN IN overdue');
+ if(assigned&&a!==null&&z===null&&now>end)x.exceptions.push('MAIN OUT overdue');
+ if(broken||!assigned||x.plannedSeconds===null){x.compliance='REVIEW';x.review=true;}
+ else if(a!==null&&z!==null&&!insights.activeBreak){
+  x.actualSeconds=z-a-x.breakSeconds;
+  // Net duration compliance is distinct from punctuality and break compliance.
+  x.compliance=x.actualSeconds>=x.plannedSeconds?'MET':'SHORT';
+  if(x.compliance==='SHORT')x.exceptions.push('Recorded net duration below assigned net duration');
+ }else{x.compliance='PENDING';}
+ return x;
+}
+export const EXECUTIVE_METRICS=['all','met','short','pending','review','onBreak','overbreak','early','exceptions'];
+export function executiveMatch(p,key){
+ const x=p.executive;
+ switch(key){case 'all':return true;case 'met':return x.compliance==='MET';case 'short':return x.compliance==='SHORT';case 'pending':return x.compliance==='PENDING';case 'review':return x.review;case 'onBreak':return !!x.activeBreak;case 'overbreak':return x.overbreak;case 'early':return x.earlySeconds>0;case 'exceptions':return x.exceptions.length>0||p.alerts.length>0;default:return false;}
+}
+export function executiveReport(snapshot,query={}){
+ const branch=query.branch??'',search=query.search??'',metric=query.metric??'all';
+ if(typeof branch!=='string'||branch.length>100||typeof search!=='string'||search.length>150||!EXECUTIVE_METRICS.includes(metric))throw fail(400,'Invalid executive filter.');
+ const people=snapshot.people.filter(p=>(!branch||String(p.branchId)===branch)&&(!search.trim()||(p.name+' '+p.employeeId).toLowerCase().includes(search.trim().toLowerCase()))&&executiveMatch(p,metric));
+ const counts=list=>Object.fromEntries(EXECUTIVE_METRICS.map(k=>[k,list.filter(p=>executiveMatch(p,k)).length]));
+ return {date:snapshot.date,time:snapshot.time,metric,branch,search,people,totals:counts(people),branches:snapshot.branches.filter(b=>!branch||String(b.id)===branch).map(b=>({id:b.id,name:b.name,...counts(people.filter(p=>String(p.branchId)===String(b.id)))}))};
+}
 export function summarize(branches,employees,attendance,daily,weekly,stamp){
  const rows=rosterIndex(attendance,ek), day=rosterIndex(daily,ek), week=rosterIndex(weekly,ek);
  const result=branches.map(b=>({id:b.id,name:b.name,total:0,present:0,absent:0,late:0,onBreak:0,missing:0,unconfirmed:0,nonWorking:0,alerts:0}));
@@ -52,7 +94,7 @@ export function summarize(branches,employees,attendance,daily,weekly,stamp){
   const missing=!isNonwork&&alerts.some(x=>/not recorded|missing|inconsistent|overlapping/i.test(x));
   b.total++;if(state==='NON_WORKING')b.nonWorking++;else if(actualIn)b.present++;else if(state==='ABSENT')b.absent++;else b.unconfirmed++;
   if(!isNonwork&&i.lateSeconds>0)b.late++;if(state==='ON_BREAK')b.onBreak++;if(missing)b.missing++;if(alerts.length)b.alerts++;
-  people.push({employeeId:e.employee_id,name:e.name,branchId:b.id,branchName:b.name,state,shift:i.shift,alerts,missing,lateSeconds:isNonwork?null:i.lateSeconds,breakRemaining:isNonwork?null:i.remainingBreakSeconds,locked:r?.is_submitted!==false,punches:r?Object.fromEntries(fields.map(f=>[f,r[f]??null])):null});
+  people.push({employeeId:e.employee_id,name:e.name,branchId:b.id,branchName:b.name,state,shift:i.shift,alerts,missing,lateSeconds:isNonwork?null:i.lateSeconds,breakRemaining:isNonwork?null:i.remainingBreakSeconds,executive:executiveShift(r,stamp,i,state,rows.has(k)&&!r,assigned),locked:r?.is_submitted!==false,punches:r?Object.fromEntries(fields.map(f=>[f,r[f]??null])):null});
  }
  const totals=Object.fromEntries(['total','present','absent','late','onBreak','missing','unconfirmed','nonWorking','alerts'].map(k=>[k,result.reduce((sum,b)=>sum+b[k],0)]));
  return {branches:result,people,totals};
@@ -142,11 +184,8 @@ export function validateCorrection(row,field,value,date,stamp){
  return field;
 }
 const reasonFor=x=>{if(typeof x!=='string'||x.trim().length<8||x.trim().length>500)throw fail(400,'Enter an audit reason (8–500 characters).');return x.trim();};
-export function installAttendanceHq(app,{authenticate,pool,env=process.env,now=()=>new Date()}){
- const run=handler=>async(req,res)=>{res.set('Cache-Control','no-store');try{const actor=assertHqAdmin(req);res.json({ok:true,...await handler(req,actor)});}catch(e){res.status(e.status??503).json({ok:false,message:e.status?e.message:'HQ operation unavailable. No success confirmed; refresh before retrying.'});}};
- for(const [path,type,content] of [['/attendance-hq','html',HQ_HTML],['/attendance-hq.css','css',HQ_CSS],['/attendance-hq.js','js',HQ_JS]])app.get(path,(_req,res)=>{res.set('Cache-Control','no-store');res.type(type).send(content);});
- app.get(BASE+'/dashboard',authenticate,run(async()=>{
-  const s=clock(now()), [y,m,d]=s.date.split('-').map(Number);
+async function readDashboard(pool,stamp){
+  const s=stamp, [y,m,d]=s.date.split('-').map(Number);
   const [branches,employees,attendance,daily,weekly]=await Promise.all([
    pool.query('SELECT id,name FROM public.branches WHERE is_active=true ORDER BY name'),
    pool.query('SELECT employee_id,name,branch_id FROM public.employees WHERE is_active=true ORDER BY name'),
@@ -156,7 +195,24 @@ export function installAttendanceHq(app,{authenticate,pool,env=process.env,now=(
   ]);
   const data=summarize(branches.rows,employees.rows,attendance.rows,daily.rows,weekly.rows,s);
   return {date:s.date,time:s.time,...data};
- }));
+ }
+export function writeExecutiveWorkbook(book,report){
+ const add=(name,headers,rows)=>{const ws=book.addWorksheet(name);ws.addRow(headers);ws.addRows(rows);ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173756'}};ws.views=[{state:'frozen',ySplit:1}];headers.forEach((h,i)=>{ws.getColumn(i+1).width=Math.max(16,Math.min(45,h.length+5));});};
+ const mins=v=>Number.isFinite(v)?Math.round(v/60*100)/100:null;
+ const keys=EXECUTIVE_METRICS,values=r=>keys.map(k=>r[k]);
+ add('Report notes',['Field','Value'],[['Snapshot (MYT)',report.date+' '+report.time],['Branch filter',report.branch||'All'],['Search',report.search||'All'],['Metric',report.metric],['Compliance','Completed valid net duration vs assigned shift minus daily break allowance; not payroll.'],['Review','Unknown, overnight, incomplete or inconsistent records are not treated as duration failures.'],['Breaks','Valid elapsed open breaks as of snapshot; no inferred punches.'],['Scope','Current active employees and active branches, fresh snapshot at export.']]);
+ add('HQ summary',keys,[values(report.totals)]);
+ add('Branches',['Branch',...keys],report.branches.map(b=>[String(b.name),...values(b)]));
+ add('Employees',['Employee ID','Name','Branch','Recorded state','Compliance','Assigned start','Assigned end','Planned net min','Actual net min','Break used min','Allowance min','Remaining min','Open break','Open break min','Early min',...Object.keys(ACTION_FIELDS),'Exceptions'],report.people.map(p=>{const x=p.executive;return [String(p.employeeId),String(p.name),String(p.branchName),p.state,x.compliance,p.shift.start,p.shift.end,mins(x.plannedSeconds),mins(x.actualSeconds),mins(x.breakSeconds),mins(x.allowanceSeconds),mins(x.remainingSeconds),x.activeBreak,mins(x.activeBreakSeconds),mins(x.earlySeconds),...fields.map(f=>p.punches?.[f]==null?null:String(p.punches[f])),[...new Set([...x.exceptions,...p.alerts])].join(' | ')];}));
+ return book;
+}
+export function installAttendanceHq(app,{authenticate,pool,env=process.env,now=()=>new Date()}){
+ const run=handler=>async(req,res)=>{res.set('Cache-Control','no-store');try{const actor=assertHqAdmin(req);res.json({ok:true,...await handler(req,actor)});}catch(e){res.status(e.status??503).json({ok:false,message:e.status?e.message:'HQ operation unavailable. No success confirmed; refresh before retrying.'});}};
+ for(const [path,type,content] of [['/attendance-hq','html',HQ_HTML],['/attendance-hq.css','css',HQ_CSS],['/attendance-hq.js','js',HQ_JS]])app.get(path,(_req,res)=>{res.set('Cache-Control','no-store');res.type(type).send(content);});
+ app.get(BASE+'/dashboard',authenticate,run(async()=>readDashboard(pool,clock(now()))));
+ app.get(BASE+'/executive.xlsx',authenticate,async(req,res)=>{
+  res.set('Cache-Control','no-store');try{assertHqAdmin(req);const report=executiveReport(await readDashboard(pool,clock(now())),req.query);const {default:ExcelJS}=await import('exceljs');const book=writeExecutiveWorkbook(new ExcelJS.Workbook(),report);const bytes=await book.xlsx.writeBuffer();res.set('Content-Disposition','attachment; filename="Hasani-Executive-'+report.date+'.xlsx"');res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(bytes));}catch(e){res.status(e.status??503).json({ok:false,message:e.status?e.message:'Executive Excel report unavailable.'});}
+ });
  app.get(BASE+'/analytics',authenticate,run(async(req)=>readAnalytics(pool,req.query,clock(now()))));
  app.get(BASE+'/analytics.xlsx',authenticate,async(req,res)=>{
   res.set('Cache-Control','no-store');try{assertHqAdmin(req);const report=await readAnalytics(pool,req.query,clock(now()));const {default:ExcelJS}=await import('exceljs');const book=writeAnalyticsWorkbook(new ExcelJS.Workbook(),report);const bytes=await book.xlsx.writeBuffer();res.set('Content-Disposition','attachment; filename="Hasani-Attendance-'+report.from+'-to-'+report.to+'.xlsx"');res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(bytes));}catch(e){res.status(e.status??503).json({ok:false,message:e.status?e.message:'Excel report unavailable.'});}
