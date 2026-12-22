@@ -18,9 +18,9 @@ class Element {
 function fixture(){
  const elements=Object.fromEntries([...HQ_HTML.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element()]));
  const document={getElementById:id=>{assert.ok(elements[id],id);return elements[id];},createElement:tag=>new Element(tag),querySelectorAll:()=>[]};
- const ctx=vm.createContext({document,Node:Element,setInterval(){},console});
- vm.runInContext(HQ_JS+'\n;globalThis.fixture={set(v){data=v;render();},renderDetail,breakInfo,signOut};',ctx);
- return {elements,ui:ctx.fixture};
+ const printed=[];const ctx=vm.createContext({document,Node:Element,setInterval(fn,ms){assert.equal(ms,60000);},window:{print(){printed.push(true);}},console});
+ vm.runInContext(HQ_JS+'\n;globalThis.fixture={set(v){data=v;render();},renderDetail,breakInfo,signOut,workforceSummary,overbreak,breakAllowance};',ctx);
+ return {elements,ui:ctx.fixture,printed};
 }
 const stamp={date:'2026-12-20',time:'17:30:00'};
 const branches=[{id:'B',name:'ALOR SETAR'},{id:'J',name:'JITRA'}];
@@ -44,4 +44,33 @@ test('branch number drilldown, live refresh and logout clear',()=>{
  const {elements:e,ui}=fixture();ui.set(data);e.branchRows.children[0].children[5].children[0].onclick();assert.equal(e.detailBranch.value,'B');assert.equal(e.detailCount.textContent,'1 of 1 employees');
  const next={...stamp,time:'17:31:00',...summarize(branches,employees,records,[],roster,{...stamp,time:'17:31:00'})};ui.set(next);assert.equal(e.detailBranch.value,'B');assert.match(e.detailRows.text,/1h 11m/);
  ui.signOut();assert.equal(e.detailDialog.open,false);assert.equal(e.detailRows.children.length,0);assert.equal(e.punchDetail.hidden,true);
+});
+
+
+test('live workforce flash cards count and drill down exactly',()=>{
+ const {elements:e,ui}=fixture();ui.set(data);
+ assert.equal(e.workforceStats.children.length,5);
+ const counts={working:1,completed:1,onBreak:2,unconfirmed:2,overbreak:1};
+ for(const c of e.workforceStats.children){
+  c.onclick();const n=counts[c.dataset.metric];assert.equal(e.detailCount.textContent,n+' of '+n+' employees');e.closeDetail.onclick();
+ }
+ e.workforceStats.children.find(c=>c.dataset.metric==='overbreak').onclick();
+ assert.match(e.detailRows.text,/Amira Test.*10 min over/s);
+ assert.doesNotMatch(e.detailRows.text,/Amin Test/);
+ e.detailRows.children[0].children[0].children[0].onclick();
+ assert.match(e.timeline.text,/MAIN IN.*08:35.*AFTERNOON IN.*16:20/s);
+ assert.doesNotMatch(e.timeline.text,/MAIN OUT/);
+});
+test('branch attendance and punctuality use assigned shifts, with no eligible denominator as dash',()=>{
+ const {elements:e,ui}=fixture();ui.set(data);
+ const all=ui.workforceSummary(data.people);
+ assert.equal(all.attendance,'57%');assert.equal(all.punctuality,'50%');assert.equal(all.overbreak,1);
+ assert.equal(ui.workforceSummary([]).attendance,'—');
+ assert.equal(ui.workforceSummary([{state:'CLOCKED_IN',shift:{state:'UNKNOWN'},breakRemaining:null}]).punctuality,'—');
+ assert.equal(ui.overbreak({state:'CLOCKED_IN',breakRemaining:null}),false);
+ assert.equal(ui.overbreak({state:'NON_WORKING',breakRemaining:-60}),false);
+ assert.equal(e.reportRows.children.length,3);
+ assert.match(e.reportRows.children[2].text,/HQ total/);
+ assert.match(e.reportStamp.textContent,/2026-12-20 17:30:00 MYT/);
+ ui.signOut();assert.equal(e.workforceStats.children.length,0);assert.equal(e.reportRows.children.length,0);assert.equal(e.timeline.children.length,0);assert.equal(e.printReport.disabled,true);
 });
