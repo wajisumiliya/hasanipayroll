@@ -1,3 +1,4 @@
+import { readReconciliation, writeReconciliationWorkbook } from './attendance-reconciliation.js';
 import { clock, shiftInsights, ACTION_FIELDS } from './attendance-pilot.js';
 import { HQ_HTML, HQ_CSS, HQ_JS } from './attendance-hq-ui.js';
 const BASE='/api/attendance-hq';
@@ -216,6 +217,10 @@ export function installAttendanceHq(app,{authenticate,pool,env=process.env,now=(
  app.get(BASE+'/analytics',authenticate,run(async(req)=>readAnalytics(pool,req.query,clock(now()))));
  app.get(BASE+'/analytics.xlsx',authenticate,async(req,res)=>{
   res.set('Cache-Control','no-store');try{assertHqAdmin(req);const report=await readAnalytics(pool,req.query,clock(now()));const {default:ExcelJS}=await import('exceljs');const book=writeAnalyticsWorkbook(new ExcelJS.Workbook(),report);const bytes=await book.xlsx.writeBuffer();res.set('Content-Disposition','attachment; filename="Hasani-Attendance-'+report.from+'-to-'+report.to+'.xlsx"');res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(bytes));}catch(e){res.status(e.status??503).json({ok:false,message:e.status?e.message:'Excel report unavailable.'});}
+ });
+ app.get(BASE+'/reconciliation',authenticate,run(async(req)=>readReconciliation(pool,req.query,clock(now()))));
+ app.get(BASE+'/reconciliation.xlsx',authenticate,async(req,res)=>{
+  res.set('Cache-Control','no-store');try{assertHqAdmin(req);const report=await readReconciliation(pool,req.query,clock(now()));const {default:ExcelJS}=await import('exceljs');const book=writeReconciliationWorkbook(new ExcelJS.Workbook(),report);const bytes=await book.xlsx.writeBuffer();res.set('Content-Disposition','attachment; filename="Hasani-Reconciliation-'+report.period+'.xlsx"');res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(bytes));}catch(e){res.status(e.status??503).json({ok:false,message:e.status?e.message:'Reconciliation Excel report unavailable.'});}
  });
  app.get(BASE+'/device',authenticate,run(async()=>{
   const configured=env.ATTENDANCE_PILOT_ENABLED==='1'&&!!env.ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY;
