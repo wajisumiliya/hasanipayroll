@@ -125,10 +125,15 @@ class _EmployeeBankInformationState extends State<EmployeeBankInformation> {
             action: account.isEmpty
                 ? null
                 : IconButton(
-                    onPressed: () => setState(() => _showAccount = !_showAccount),
-                    tooltip: _showAccount ? 'Hide account number' : 'Show account number',
+                    onPressed: () =>
+                        setState(() => _showAccount = !_showAccount),
+                    tooltip: _showAccount
+                        ? 'Hide account number'
+                        : 'Show account number',
                     icon: Icon(
-                      _showAccount ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                      _showAccount
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
                       color: _blue,
                     ),
                   ),
@@ -146,7 +151,8 @@ class _EmployeeBankInformationState extends State<EmployeeBankInformation> {
               ? 'No account number is recorded for salary payments.'
               : 'This account is on your payroll record.'),
           const SizedBox(height: 12),
-          const Text('Contact Payroll or HR to correct or update your banking details.'),
+          const Text(
+              'Contact Payroll or HR to correct or update your banking details.'),
         ],
       ),
     );

@@ -40,10 +40,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Customize Configuration links to overtime rules', (tester) async {
+  testWidgets('Customize Configuration links to overtime rules',
+      (tester) async {
     final destinations = <int>[];
     await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: SuperAdminConfiguration(onNavigate: destinations.add)),
+      home:
+          Scaffold(body: SuperAdminConfiguration(onNavigate: destinations.add)),
     ));
 
     await tester.tap(find.text('Overtime Rules'));

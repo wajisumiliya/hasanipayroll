@@ -181,17 +181,23 @@ class AttendancePayrollService {
   // ==========================================================================
 
   static Future<Map<String, dynamic>> _loadPayrollRules(
-    DateTime month, List<String> employeeIds,
-  ) => NeonApi.jsonRequest('/api/administration/payroll-rules/effective', body: {
-    'month': _periodText(month).substring(0, 7),
-    'employee_ids': employeeIds,
-  });
+    DateTime month,
+    List<String> employeeIds,
+  ) =>
+      NeonApi.jsonRequest('/api/administration/payroll-rules/effective', body: {
+        'month': _periodText(month).substring(0, 7),
+        'employee_ids': employeeIds,
+      });
 
-  static Map<String, dynamic> _rulesFor(Map<String, dynamic> rules, String employeeId) => {
-    ...((rules['company'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{}),
-    ...((((rules['employees'] as Map?)?[employeeId]) as Map?)?.cast<String, dynamic>() ??
-        const <String, dynamic>{}),
-  };
+  static Map<String, dynamic> _rulesFor(
+          Map<String, dynamic> rules, String employeeId) =>
+      {
+        ...((rules['company'] as Map?)?.cast<String, dynamic>() ??
+            const <String, dynamic>{}),
+        ...((((rules['employees'] as Map?)?[employeeId]) as Map?)
+                ?.cast<String, dynamic>() ??
+            const <String, dynamic>{}),
+      };
 
   static Future<PayrollGenerationResult> generateMonthlyPayroll({
     required DateTime month,
@@ -514,13 +520,18 @@ class AttendancePayrollService {
         foreignMarker.contains('FRN') || foreignMarker.contains('FOREIGN');
 
     final currentUser = AppService.instance.currentUser;
-    final rules = payrollRules ?? (previewOnly &&
-        (currentUser?.isAdmin != true || currentUser?.adminScoped == true ||
-         currentUser?.isAttendanceAdmin == true || currentUser?.isRequestAdmin == true ||
-         currentUser?.isReviewer == true)
-      ? const <String, dynamic>{}
-      : _rulesFor(await _loadPayrollRules(month, [employeeId]), employeeId));
-    double amount(String key, Object? fallback) => _number(rules[key] ?? fallback);
+    final rules = payrollRules ??
+        (previewOnly &&
+                (currentUser?.isAdmin != true ||
+                    currentUser?.adminScoped == true ||
+                    currentUser?.isAttendanceAdmin == true ||
+                    currentUser?.isRequestAdmin == true ||
+                    currentUser?.isReviewer == true)
+            ? const <String, dynamic>{}
+            : _rulesFor(
+                await _loadPayrollRules(month, [employeeId]), employeeId));
+    double amount(String key, Object? fallback) =>
+        _number(rules[key] ?? fallback);
 
     final basicSalary = _number(salaryDefault['basic_salary']);
     final fwSalary = _number(salaryDefault['fw_salary']);
@@ -538,9 +549,12 @@ class AttendancePayrollService {
       configuredAmount: configuredAttendanceAllowance,
       disqualified: disqualifiedForAttendanceAllowance,
     );
-    final elaunPerkhidmatan = amount('elaun_perkhidmatan', salaryDefault['elaun_perkhidmatan']);
-    final elaunKerajinan = amount('elaun_kerajinan', salaryDefault['elaun_kerajinan']);
-    final elaunMakanan = amount('elaun_makanan', salaryDefault['elaun_makanan']);
+    final elaunPerkhidmatan =
+        amount('elaun_perkhidmatan', salaryDefault['elaun_perkhidmatan']);
+    final elaunKerajinan =
+        amount('elaun_kerajinan', salaryDefault['elaun_kerajinan']);
+    final elaunMakanan =
+        amount('elaun_makanan', salaryDefault['elaun_makanan']);
     final normalOtMultiplier = amount('normal_overtime_multiplier', 1.5);
     final overtimeCutoff = amount('overtime_cutoff', 5);
     final shortageWaiver = amount('shortage_waiver', 10);
@@ -640,7 +654,8 @@ class AttendancePayrollService {
     int approvedOtDays = 0;
     int foreignWorkedOffDays = 0;
     final monthlyOffDays = PayrollCalculationService.monthlyOffDaysForOvertime(
-      employeeId: employeeId, isForeignEmployee: isForeignEmployee,
+      employeeId: employeeId,
+      isForeignEmployee: isForeignEmployee,
     );
     final foreignTakenOffDates = <int>{};
     final foreignWorkedOffDates = <int>{};
@@ -661,7 +676,8 @@ class AttendancePayrollService {
           : 0.0;
       final attendanceStatus = _text(row['status']).trim().toUpperCase();
       final isUnpaid = _toBool(row['is_unpaid']) ||
-          PayrollCalculationService.isSalaryDeductibleLeaveStatus(attendanceStatus);
+          PayrollCalculationService.isSalaryDeductibleLeaveStatus(
+              attendanceStatus);
       final isPublicHoliday = _toBool(row['is_public_holiday']) ||
           const {'PH', 'PH-OFF', 'PH-SPL', 'PH-GANTI', 'PH-GUNTI'}
               .contains(attendanceStatus);
@@ -672,8 +688,10 @@ class AttendancePayrollService {
           attendanceDate.year == month.year &&
           attendanceDate.month == month.month) {
         if (PayrollCalculationService.countsForForeignRestDayMonth(
-          status: attendanceStatus, worked: worked,
-          isUnpaid: isUnpaid, isPublicHoliday: isPublicHoliday,
+          status: attendanceStatus,
+          worked: worked,
+          isUnpaid: isUnpaid,
+          isPublicHoliday: isPublicHoliday,
         )) {
           foreignRecordedDates.add(attendanceDate.day);
         }
@@ -735,18 +753,21 @@ class AttendancePayrollService {
       // OT is only paid when Admin authorized it.
       // A non-null approved_ot_minutes value is itself an Admin approval.
       // This also supports legacy rows where ot_authorized was not persisted.
-      if (!isForeignEmployee && overtimeEligible &&
+      if (!isForeignEmployee &&
+          overtimeEligible &&
           (_isOtAuthorized(row['ot_authorized']) ||
               row['approved_ot_minutes'] != null)) {
         final otHours = _attendanceOvertimeHours(row, dailyRequiredMinutes);
         if (otHours > 0) {
           final rateHours =
               dailyRequiredHours > 0 ? dailyRequiredHours : requiredWorkHours;
-          final dailyOtRate =
-              rateHours > 0 ? (basicSalary / 26.0 / rateHours) * normalOtMultiplier : 0.0;
+          final dailyOtRate = rateHours > 0
+              ? (basicSalary / 26.0 / rateHours) * normalOtMultiplier
+              : 0.0;
           final dailyOtAmount = otHours * dailyOtRate;
           if (PayrollCalculationService.isPayableOvertimeAmount(
-            dailyOtAmount, cutoff: overtimeCutoff,
+            dailyOtAmount,
+            cutoff: overtimeCutoff,
           )) {
             approvedOtDays++;
             totalOvertimeHours += otHours;
@@ -758,8 +779,9 @@ class AttendancePayrollService {
 
     // Every local employee's normal-day net-working shortfall is deductible.
     // Foreign employees are deducted for salary-deductible leave days.
-    totalLateDeduction =
-        PayrollCalculationService.payableLateDeduction(totalLateDeduction, waiver: shortageWaiver);
+    totalLateDeduction = PayrollCalculationService.payableLateDeduction(
+        totalLateDeduction,
+        waiver: shortageWaiver);
 
     final recurringSalaryDeduction =
         PayrollCalculationService.recurringMonthlySalaryDeduction(
@@ -777,24 +799,27 @@ class AttendancePayrollService {
         DateTime.utc(malaysiaNow.year, malaysiaNow.month, malaysiaNow.day);
     final foreignRestDayOtDays = monthlyOffDays > 0 && overtimeEligible
         ? PayrollCalculationService.foreignRestDayOtDays(
-            offDaysTaken: foreignTakenOffDates.difference(foreignWorkedOffDates).length,
+            offDaysTaken:
+                foreignTakenOffDates.difference(foreignWorkedOffDates).length,
             monthlyOffDays: monthlyOffDays,
             workedOffDays: foreignWorkedOffDays,
             completeMonth: foreignRecordedDates.length == lastDay.day &&
                 !lastDay.isAfter(malaysiaDay))
         : 0;
     final offDayOtMinutes = PayrollCalculationService.offDayOvertimeMinutes(
-      foreignRestDayOtDays, isForeignEmployee: isForeignEmployee,
+      foreignRestDayOtDays,
+      isForeignEmployee: isForeignEmployee,
     );
-    final foreignRestDayOtAmount = PayrollCalculationService.foreignRestDayOtPay(
+    final foreignRestDayOtAmount =
+        PayrollCalculationService.foreignRestDayOtPay(
       basicSalary: basicSalary,
       payableDays: foreignRestDayOtDays,
       employeeId: employeeId,
     );
     final hourlyOvertimeAmount =
         PayrollCalculationService.roundPayrollAmount(totalOvertimeAmount);
-    final overtimeAmount =
-        PayrollCalculationService.roundPayrollAmount(hourlyOvertimeAmount + foreignRestDayOtAmount);
+    final overtimeAmount = PayrollCalculationService.roundPayrollAmount(
+        hourlyOvertimeAmount + foreignRestDayOtAmount);
 
     cutiUmum = PayrollCalculationService.roundPayrollAmount(cutiUmum);
 

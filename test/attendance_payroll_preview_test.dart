@@ -42,7 +42,8 @@ void main() {
     expect(result.overtimeAmount, 20);
   });
 
-  test('EL deducts one daily salary and keeps the attendance allowance', () async {
+  test('EL deducts one daily salary and keeps the attendance allowance',
+      () async {
     final result = await preview([
       {
         'attendance_date': '2026-10-01',
@@ -57,7 +58,8 @@ void main() {
     expect(result.elaunKedatangan, 100);
   });
 
-  test('HED2018 has one recurring salary day plus any unpaid attendance', () async {
+  test('HED2018 has one recurring salary day plus any unpaid attendance',
+      () async {
     final ordinary = await preview([], id: 'TEST001');
     final recurring = await preview([], id: 'hed2018');
     final withLeave = await preview([

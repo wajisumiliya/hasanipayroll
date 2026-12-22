@@ -2704,7 +2704,8 @@ class _BranchPortalState extends State<BranchPortal>
                     .whereType<Map>()
                     .toList();
                 if (employees.isEmpty) {
-                  return const Center(child: Text('All employee dates are recorded.'));
+                  return const Center(
+                      child: Text('All employee dates are recorded.'));
                 }
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2717,18 +2718,22 @@ class _BranchPortalState extends State<BranchPortal>
                         itemBuilder: (context, index) {
                           final employee = employees[index];
                           final missing = [
-                            if (employee['joining_date'] == null) 'Joining date',
+                            if (employee['joining_date'] == null)
+                              'Joining date',
                             if (employee['birthday'] == null) 'Birthday',
                           ];
                           return ListTile(
-                            title: Text('${employee['employee_id']} · ${employee['name']}'),
+                            title: Text(
+                                '${employee['employee_id']} · ${employee['name']}'),
                             subtitle: Text(missing.join(' and ')),
                             trailing: const Icon(Icons.edit_outlined),
                             onTap: () async {
-                              final saved = await _editMissingEmployeeDates(employee);
+                              final saved =
+                                  await _editMissingEmployeeDates(employee);
                               if (saved && mounted) {
                                 _refreshEmployees();
-                                if (dialogContext.mounted) refresh(() => report = load());
+                                if (dialogContext.mounted)
+                                  refresh(() => report = load());
                               }
                             },
                           );
@@ -2780,25 +2785,33 @@ class _BranchPortalState extends State<BranchPortal>
                     label: Text(dates[field.key] == null
                         ? 'Select ${field.value.toLowerCase()}'
                         : '${field.value} · ${DateFormat('dd MMM yyyy').format(dates[field.key]!)}'),
-                    onPressed: saving ? null : () async {
-                      final malaysiaNow = DateTime.now().toUtc().add(const Duration(hours: 8));
-                      final today = DateTime(malaysiaNow.year, malaysiaNow.month, malaysiaNow.day);
-                      final date = await showDatePicker(
-                        context: dialogContext,
-                        helpText: field.value,
-                        firstDate: DateTime(1900),
-                        lastDate: today,
-                        initialDate: dates[field.key] ?? today,
-                      );
-                      if (date != null && dialogContext.mounted) {
-                        refresh(() => dates[field.key] = date);
-                      }
-                    },
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            final malaysiaNow = DateTime.now()
+                                .toUtc()
+                                .add(const Duration(hours: 8));
+                            final today = DateTime(malaysiaNow.year,
+                                malaysiaNow.month, malaysiaNow.day);
+                            final date = await showDatePicker(
+                              context: dialogContext,
+                              helpText: field.value,
+                              firstDate: DateTime(1900),
+                              lastDate: today,
+                              initialDate: dates[field.key] ?? today,
+                            );
+                            if (date != null && dialogContext.mounted) {
+                              refresh(() => dates[field.key] = date);
+                            }
+                          },
                   ),
               if (suggestedBirthday != null)
-                const Text('Birthday suggested from the IC. Check it before saving.'),
+                const Text(
+                    'Birthday suggested from the IC. Check it before saving.'),
               if (error != null)
-                Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                Text(error!,
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error)),
             ],
           ),
           actions: [
@@ -2807,29 +2820,35 @@ class _BranchPortalState extends State<BranchPortal>
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: saving || dates.isEmpty ? null : () async {
-                refresh(() {
-                  saving = true;
-                  error = null;
-                });
-                try {
-                  final id = Uri.encodeComponent('${employee['employee_id']}');
-                  await NeonApi.jsonRequest(
-                    '/api/branch/employee-dates/$id',
-                    method: 'PATCH',
-                    body: {
-                      for (final date in dates.entries)
-                        date.key: DateFormat('yyyy-MM-dd').format(date.value),
+              onPressed: saving || dates.isEmpty
+                  ? null
+                  : () async {
+                      refresh(() {
+                        saving = true;
+                        error = null;
+                      });
+                      try {
+                        final id =
+                            Uri.encodeComponent('${employee['employee_id']}');
+                        await NeonApi.jsonRequest(
+                          '/api/branch/employee-dates/$id',
+                          method: 'PATCH',
+                          body: {
+                            for (final date in dates.entries)
+                              date.key:
+                                  DateFormat('yyyy-MM-dd').format(date.value),
+                          },
+                        );
+                        if (dialogContext.mounted)
+                          Navigator.pop(dialogContext, true);
+                      } catch (failure) {
+                        if (dialogContext.mounted)
+                          refresh(() {
+                            saving = false;
+                            error = failure.toString();
+                          });
+                      }
                     },
-                  );
-                  if (dialogContext.mounted) Navigator.pop(dialogContext, true);
-                } catch (failure) {
-                  if (dialogContext.mounted) refresh(() {
-                    saving = false;
-                    error = failure.toString();
-                  });
-                }
-              },
               child: Text(saving ? 'Saving…' : 'Save Dates'),
             ),
           ],

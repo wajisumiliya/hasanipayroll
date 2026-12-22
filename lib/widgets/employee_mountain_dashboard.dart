@@ -156,7 +156,8 @@ class EmployeeMountainDashboard extends StatelessWidget {
           final entries = [
             ('Payslips', Icons.description_outlined, 1),
             ('Attendance', Icons.calendar_month_outlined, 2),
-            if (overtimeRequestsEnabled) ('OT Request', Icons.more_time_outlined, 6),
+            if (overtimeRequestsEnabled)
+              ('OT Request', Icons.more_time_outlined, 6),
             if (_showLeave) ('Leave', Icons.flight_takeoff_outlined, 3),
             ('Bank Info', Icons.account_balance_outlined, 4),
             ('Password', Icons.lock_outline, 5)
@@ -276,7 +277,8 @@ class EmployeeMountainDashboard extends StatelessWidget {
                             children: [
                               Expanded(flex: 4, child: workday()),
                               const SizedBox(width: 18),
-                              const Expanded(flex: 3, child: RamadanCountdown()),
+                              const Expanded(
+                                  flex: 3, child: RamadanCountdown()),
                             ]),
                         const SizedBox(height: 16),
                         leave(),

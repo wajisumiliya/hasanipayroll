@@ -130,18 +130,19 @@ class _EmployeeStatusDates {
     }
     if (status == 'vacation') {
       if (start == null || end == null) return 'Enter both vacation dates.';
-      if (start!.isAfter(end!)) return 'Vacation end date must be on or after the start date.';
+      if (start!.isAfter(end!))
+        return 'Vacation end date must be on or after the start date.';
     }
     return null;
   }
 
   Map<String, dynamic> fieldsFor(String status) => {
-    if (status == 'resigned') 'resignation_date': dateValue(resignation),
-    if (status == 'vacation') ...{
-      'vacation_start_date': dateValue(start),
-      'vacation_end_date': dateValue(end),
-    },
-  };
+        if (status == 'resigned') 'resignation_date': dateValue(resignation),
+        if (status == 'vacation') ...{
+          'vacation_start_date': dateValue(start),
+          'vacation_end_date': dateValue(end),
+        },
+      };
 }
 
 class AdminDashboard extends StatefulWidget {
@@ -489,7 +490,10 @@ class _AdminDashboardState extends State<AdminDashboard>
                 _branchNameFromMap(branch, _branchIdFromMap(branch))
         };
         await _exportPayrollAllBranchesExcel(
-          records, names, month: month, onFile: collect,
+          records,
+          names,
+          month: month,
+          onFile: collect,
         );
       }
       for (final type in const ['EPF', 'SOCSO', 'EIS']) {
@@ -509,7 +513,8 @@ class _AdminDashboardState extends State<AdminDashboard>
           (selected.contains('Payroll Summary PDF') ? 1 : 0);
       if (files.length != ordinaryReports) return false;
       if (selected.contains('RHB Layout')) {
-        if (!await _exportRhbLayout(month: month, only: 'rhb', onFile: collect)) {
+        if (!await _exportRhbLayout(
+            month: month, only: 'rhb', onFile: collect)) {
           return false;
         }
       }
@@ -910,7 +915,8 @@ class _AdminDashboardState extends State<AdminDashboard>
   void _navigateOwner(int page) {
     if (selectedPage == 0) {
       if (page == 3) selectedAttendanceMonth = _ownerMonth;
-      if (page == 2 || page == 21 || page == 22) selectedPayrollMonth = _ownerMonth;
+      if (page == 2 || page == 21 || page == 22)
+        selectedPayrollMonth = _ownerMonth;
     }
     if (page == 21) {
       _showEditPayrollDialog();
@@ -929,35 +935,45 @@ class _AdminDashboardState extends State<AdminDashboard>
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Change password'),
-        content: Form(key: form, child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextFormField(
-            obscureText: true,
-            onChanged: (value) => current = value,
-            decoration: const InputDecoration(labelText: 'Current password'),
-            validator: (value) => value?.trim().isNotEmpty == true ? null : 'Enter your current password.',
-          ),
-          const SizedBox(height: 10),
-          TextFormField(
-            obscureText: true,
-            onChanged: (value) => replacement = value,
-            decoration: const InputDecoration(labelText: 'New password'),
-            validator: (value) {
-              final password = value?.trim() ?? '';
-              if (password.length < 16 || utf8.encode(password).length > 72) {
-                return 'Use at least 16 characters and at most 72 bytes.';
-              }
-              return null;
-            },
-          ),
-          const SizedBox(height: 10),
-          TextFormField(
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'Confirm new password'),
-            validator: (value) => value == replacement ? null : 'Passwords do not match.',
-          ),
-        ])),
+        content: Form(
+            key: form,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextFormField(
+                obscureText: true,
+                onChanged: (value) => current = value,
+                decoration:
+                    const InputDecoration(labelText: 'Current password'),
+                validator: (value) => value?.trim().isNotEmpty == true
+                    ? null
+                    : 'Enter your current password.',
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                obscureText: true,
+                onChanged: (value) => replacement = value,
+                decoration: const InputDecoration(labelText: 'New password'),
+                validator: (value) {
+                  final password = value?.trim() ?? '';
+                  if (password.length < 16 ||
+                      utf8.encode(password).length > 72) {
+                    return 'Use at least 16 characters and at most 72 bytes.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                obscureText: true,
+                decoration:
+                    const InputDecoration(labelText: 'Confirm new password'),
+                validator: (value) =>
+                    value == replacement ? null : 'Passwords do not match.',
+              ),
+            ])),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
           FilledButton(
             onPressed: () {
               if (form.currentState!.validate()) Navigator.pop(context, true);
@@ -968,12 +984,14 @@ class _AdminDashboardState extends State<AdminDashboard>
       ),
     );
     if (confirmed != true || !mounted) return;
-    final saved = await service.updatePassword(currentPassword: current, newPassword: replacement);
+    final saved = await service.updatePassword(
+        currentPassword: current, newPassword: replacement);
     if (!mounted) return;
     if (saved) {
       await logout();
     } else {
-      _message('Could not change the password. Check your current password and try again.');
+      _message(
+          'Could not change the password. Check your current password and try again.');
     }
   }
 
@@ -992,28 +1010,44 @@ class _AdminDashboardState extends State<AdminDashboard>
       return SuperAdminConfiguration(onNavigate: _navigateOwner);
     }
     if (selectedPage == 24) return const AdminUserManagement();
-    if (selectedPage == 25) return const DelegatedSettings(group: 'access_settings');
-    if (selectedPage == 26) return const DelegatedSettings(group: 'payroll_controls');
-    if (selectedPage == 27) return const AdministrationRecords(resource: 'branches');
-    if (selectedPage == 28) return const AdministrationRecords(resource: 'attendance-review');
-    if (selectedPage == 29) return const AdministrationRecords(resource: 'payroll-review');
-    if (selectedPage == 30) return const OwnerPayrollRules(key: ValueKey(30), mode: OwnerPayrollRulesMode.inspect);
-    if (selectedPage == 31) return const OwnerPayrollRules(key: ValueKey(31), mode: OwnerPayrollRulesMode.overtime);
-    if (selectedPage == 32) return const OwnerPayrollRules(key: ValueKey(32), mode: OwnerPayrollRulesMode.allowances);
-    if (selectedPage == 33) return const OwnerPayrollRules(key: ValueKey(33), mode: OwnerPayrollRulesMode.policy);
+    if (selectedPage == 25)
+      return const DelegatedSettings(group: 'access_settings');
+    if (selectedPage == 26)
+      return const DelegatedSettings(group: 'payroll_controls');
+    if (selectedPage == 27)
+      return const AdministrationRecords(resource: 'branches');
+    if (selectedPage == 28)
+      return const AdministrationRecords(resource: 'attendance-review');
+    if (selectedPage == 29)
+      return const AdministrationRecords(resource: 'payroll-review');
+    if (selectedPage == 30)
+      return const OwnerPayrollRules(
+          key: ValueKey(30), mode: OwnerPayrollRulesMode.inspect);
+    if (selectedPage == 31)
+      return const OwnerPayrollRules(
+          key: ValueKey(31), mode: OwnerPayrollRulesMode.overtime);
+    if (selectedPage == 32)
+      return const OwnerPayrollRules(
+          key: ValueKey(32), mode: OwnerPayrollRulesMode.allowances);
+    if (selectedPage == 33)
+      return const OwnerPayrollRules(
+          key: ValueKey(33), mode: OwnerPayrollRulesMode.policy);
     if (selectedPage == 23) {
       return ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          Card(child: ListTile(
+          Card(
+              child: ListTile(
             leading: const Icon(Icons.person_outline),
             title: Text(user.displayName ?? user.username),
             subtitle: Text('${user.username} · Super Admin'),
           )),
-          Card(child: ListTile(
+          Card(
+              child: ListTile(
             leading: const Icon(Icons.password_outlined),
             title: const Text('Change password'),
-            subtitle: const Text('You’ll sign in again after updating your password.'),
+            subtitle: const Text(
+                'You’ll sign in again after updating your password.'),
             trailing: const Icon(Icons.chevron_right),
             onTap: _changeOwnerPassword,
           )),
@@ -1024,24 +1058,30 @@ class _AdminDashboardState extends State<AdminDashboard>
       return ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          Card(child: ListTile(
+          Card(
+              child: ListTile(
             leading: const Icon(Icons.groups_outlined),
             title: const Text('Employee salary defaults'),
-            subtitle: const Text('Select an employee to review their pay settings.'),
+            subtitle:
+                const Text('Select an employee to review their pay settings.'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => changePage(1),
           )),
-          Card(child: ListTile(
+          Card(
+              child: ListTile(
             leading: const Icon(Icons.payments_outlined),
             title: const Text('Allowances, bonuses, and payroll adjustments'),
-            subtitle: const Text('Open payroll and choose an action for the selected month.'),
+            subtitle: const Text(
+                'Open payroll and choose an action for the selected month.'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => changePage(2),
           )),
-          Card(child: ListTile(
+          Card(
+              child: ListTile(
             leading: const Icon(Icons.table_chart_outlined),
             title: const Text('Salary report branch assignments'),
-            subtitle: const Text('Review payroll reporting assignments in Salary Report.'),
+            subtitle: const Text(
+                'Review payroll reporting assignments in Salary Report.'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => changePage(20),
           )),
@@ -1066,11 +1106,13 @@ class _AdminDashboardState extends State<AdminDashboard>
           ),
           scaffoldBackgroundColor: const Color(0xFFF4F6F9),
           dividerColor: const Color(0xFFDCE3EB),
-          filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
+          filledButtonTheme: FilledButtonThemeData(
+              style: FilledButton.styleFrom(
             backgroundColor: const Color(0xFF235B44),
             foregroundColor: Colors.white,
             minimumSize: const Size(0, 42),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           )),
           cardTheme: const CardThemeData(
             color: Colors.white,
@@ -1587,7 +1629,8 @@ class _AdminDashboardState extends State<AdminDashboard>
       helpText: label,
       firstDate: first,
       lastDate: last,
-      initialDate: date.isBefore(first) ? first : (date.isAfter(last) ? last : date),
+      initialDate:
+          date.isBefore(first) ? first : (date.isAfter(last) ? last : date),
     );
   }
 
@@ -1600,10 +1643,14 @@ class _AdminDashboardState extends State<AdminDashboard>
   ) {
     Widget field(String label, DateTime? value, ValueChanged<DateTime> assign) {
       return OutlinedButton.icon(
-        onPressed: saving ? null : () async {
-          final selected = await _pickEmployeeStatusDate(context, label, value);
-          if (selected != null && context.mounted) update(() => assign(selected));
-        },
+        onPressed: saving
+            ? null
+            : () async {
+                final selected =
+                    await _pickEmployeeStatusDate(context, label, value);
+                if (selected != null && context.mounted)
+                  update(() => assign(selected));
+              },
         icon: const Icon(Icons.calendar_today_outlined),
         label: Text(value == null
             ? '$label (required)'
@@ -1616,9 +1663,11 @@ class _AdminDashboardState extends State<AdminDashboard>
       runSpacing: 8,
       children: [
         if (status == 'resigned')
-          field('Resignation date', dates.resignation, (value) => dates.resignation = value),
+          field('Resignation date', dates.resignation,
+              (value) => dates.resignation = value),
         if (status == 'vacation') ...[
-          field('Vacation start date', dates.start, (value) => dates.start = value),
+          field('Vacation start date', dates.start,
+              (value) => dates.start = value),
           field('Vacation end date', dates.end, (value) => dates.end = value),
         ],
       ],
@@ -1646,32 +1695,39 @@ class _AdminDashboardState extends State<AdminDashboard>
               bool missing(Map<String, dynamic> row, String field) =>
                   _EmployeeStatusDates.parse(row[field]) == null;
 
-              final rows = snapshot.data!.where((row) =>
-                  missing(row, 'joining_date') || missing(row, 'birthday'))
+              final rows = snapshot.data!
+                  .where((row) =>
+                      missing(row, 'joining_date') || missing(row, 'birthday'))
                   .toList()
-                ..sort((a, b) => '${a['employee_id']}'
-                    .compareTo('${b['employee_id']}'));
-              final joining = rows.where((row) => missing(row, 'joining_date')).length;
-              final birthdays = rows.where((row) => missing(row, 'birthday')).length;
+                ..sort((a, b) =>
+                    '${a['employee_id']}'.compareTo('${b['employee_id']}'));
+              final joining =
+                  rows.where((row) => missing(row, 'joining_date')).length;
+              final birthdays =
+                  rows.where((row) => missing(row, 'birthday')).length;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${rows.length} employees · $joining missing joining dates · '
+                  Text(
+                      '${rows.length} employees · $joining missing joining dates · '
                       '$birthdays missing birthdays'),
                   const Divider(),
                   Expanded(
                     child: rows.isEmpty
-                        ? const Center(child: Text('All employee dates are recorded.'))
+                        ? const Center(
+                            child: Text('All employee dates are recorded.'))
                         : ListView.builder(
                             itemCount: rows.length,
                             itemBuilder: (context, index) {
                               final row = rows[index];
                               final fields = [
-                                if (missing(row, 'joining_date')) 'Joining date',
+                                if (missing(row, 'joining_date'))
+                                  'Joining date',
                                 if (missing(row, 'birthday')) 'Birthday',
                               ].join(' and ');
                               return ListTile(
-                                title: Text('${row['employee_id']} · ${row['name']}'),
+                                title: Text(
+                                    '${row['employee_id']} · ${row['name']}'),
                                 subtitle: Text('Missing: $fields'),
                                 trailing: const Icon(Icons.edit_outlined),
                                 onTap: () => Navigator.pop(dialogContext, row),
@@ -1698,12 +1754,16 @@ class _AdminDashboardState extends State<AdminDashboard>
   }
 
   Future<void> _showVacationReview({bool onOpen = false}) async {
-    if (!mounted || _vacationReviewOpen || _attendanceOnly ||
+    if (!mounted ||
+        _vacationReviewOpen ||
+        _attendanceOnly ||
         service.currentUser?.isReviewer == true) return;
     _vacationReviewOpen = true;
     try {
-      final data = await SupabaseService.database.from('employees')
-          .select('employee_id,name,address,vacation_start_date,vacation_end_date,vacation_follow_up,vacation_arrival_date')
+      final data = await SupabaseService.database
+          .from('employees')
+          .select(
+              'employee_id,name,address,vacation_start_date,vacation_end_date,vacation_follow_up,vacation_arrival_date')
           .eq('employment_status', 'vacation')
           .order('vacation_end_date');
       if (!mounted) return;
@@ -1712,7 +1772,8 @@ class _AdminDashboardState extends State<AdminDashboard>
         (data as List).map((row) => Map<String, dynamic>.from(row as Map)),
       ).where((row) {
         final end = _EmployeeStatusDates.parse(row['vacation_end_date']);
-        return end != null && end.difference(today).inDays <= 3 &&
+        return end != null &&
+            end.difference(today).inDays <= 3 &&
             row['vacation_arrival_date'] == null;
       }).toList();
       if (rows.isEmpty && onOpen) return;
@@ -1729,33 +1790,46 @@ class _AdminDashboardState extends State<AdminDashboard>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (rows.isEmpty) const Text('No vacation returns need attention.'),
+                  if (rows.isEmpty)
+                    const Text('No vacation returns need attention.'),
                   for (final row in rows)
                     Builder(builder: (context) {
-                      final end = _EmployeeStatusDates.parse(row['vacation_end_date'])!;
+                      final end =
+                          _EmployeeStatusDates.parse(row['vacation_end_date'])!;
                       final days = end.difference(today).inDays;
                       final overdue = days < -3;
-                      final status = overdue ? 'Urgent: ${-days} days overdue'
-                          : days < 0 ? 'Follow-up due'
-                          : days == 0 ? 'Vacation ends today'
-                          : 'Vacation ends in $days day(s)';
+                      final status = overdue
+                          ? 'Urgent: ${-days} days overdue'
+                          : days < 0
+                              ? 'Follow-up due'
+                              : days == 0
+                                  ? 'Vacation ends today'
+                                  : 'Vacation ends in $days day(s)';
                       return ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(
-                          overdue ? Icons.warning_amber_rounded : Icons.event_outlined,
-                          color: overdue ? Theme.of(context).colorScheme.error : null,
+                          overdue
+                              ? Icons.warning_amber_rounded
+                              : Icons.event_outlined,
+                          color: overdue
+                              ? Theme.of(context).colorScheme.error
+                              : null,
                         ),
                         title: Text('${row['name']} · ${row['employee_id']}'),
-                        subtitle: Text('${DateFormat('dd MMM yyyy').format(end)} · $status'),
-                        trailing: days < 0 ? TextButton(
-                          onPressed: () async {
-                            final confirmed = await _recordVacationFollowUp(row);
-                            if (confirmed && reviewContext.mounted) {
-                              refreshReview(() => rows.remove(row));
-                            }
-                          },
-                          child: const Text('Follow up'),
-                        ) : null,
+                        subtitle: Text(
+                            '${DateFormat('dd MMM yyyy').format(end)} · $status'),
+                        trailing: days < 0
+                            ? TextButton(
+                                onPressed: () async {
+                                  final confirmed =
+                                      await _recordVacationFollowUp(row);
+                                  if (confirmed && reviewContext.mounted) {
+                                    refreshReview(() => rows.remove(row));
+                                  }
+                                },
+                                child: const Text('Follow up'),
+                              )
+                            : null,
                       );
                     }),
                 ],
@@ -1763,16 +1837,18 @@ class _AdminDashboardState extends State<AdminDashboard>
             ),
             actions: [
               OutlinedButton.icon(
-                onPressed: sendingTest ? null : () async {
-                  refreshReview(() => sendingTest = true);
-                  try {
-                    await _testVacationNotification(reviewContext);
-                  } finally {
-                    if (reviewContext.mounted) {
-                      refreshReview(() => sendingTest = false);
-                    }
-                  }
-                },
+                onPressed: sendingTest
+                    ? null
+                    : () async {
+                        refreshReview(() => sendingTest = true);
+                        try {
+                          await _testVacationNotification(reviewContext);
+                        } finally {
+                          if (reviewContext.mounted) {
+                            refreshReview(() => sendingTest = false);
+                          }
+                        }
+                      },
                 icon: const Icon(Icons.notifications_active_outlined),
                 label: Text(sendingTest ? 'Testing…' : 'Test to HED2073'),
               ),
@@ -1877,73 +1953,93 @@ class _AdminDashboardState extends State<AdminDashboard>
                   minLines: 2,
                   maxLines: 4,
                   maxLength: 1000,
-                  decoration: const InputDecoration(labelText: 'Follow-up note (required)'),
+                  decoration: const InputDecoration(
+                      labelText: 'Follow-up note (required)'),
                   onChanged: (value) => note = value,
                 ),
                 OutlinedButton.icon(
-                  onPressed: saving ? null : () async {
-                    final value = await _pickEmployeeStatusDate(
-                      dialogContext, 'Confirmed arrival date', arrival,
-                      earliest: _EmployeeStatusDates.parse(row['vacation_start_date']),
-                      latest: _malaysiaToday(),
-                    );
-                    if (value != null && dialogContext.mounted) {
-                      update(() => arrival = value);
-                    }
-                  },
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final value = await _pickEmployeeStatusDate(
+                            dialogContext,
+                            'Confirmed arrival date',
+                            arrival,
+                            earliest: _EmployeeStatusDates.parse(
+                                row['vacation_start_date']),
+                            latest: _malaysiaToday(),
+                          );
+                          if (value != null && dialogContext.mounted) {
+                            update(() => arrival = value);
+                          }
+                        },
                   icon: const Icon(Icons.event_available_outlined),
-                  label: Text(arrival == null ? 'Select confirmed arrival date'
+                  label: Text(arrival == null
+                      ? 'Select confirmed arrival date'
                       : DateFormat('dd MMM yyyy').format(arrival!)),
                 ),
-                if (error != null) Text(error!, style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
-                )),
+                if (error != null)
+                  Text(error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      )),
               ],
             ),
           ),
           actions: [
             TextButton(
-              onPressed: saving ? null : () => Navigator.pop(dialogContext, false),
+              onPressed:
+                  saving ? null : () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: saving ? null : () async {
-                if (note.trim().isEmpty) {
-                  update(() => error = 'Enter a follow-up note.');
-                  return;
-                }
-                update(() {
-                  saving = true;
-                  error = null;
-                });
-                try {
-                  await SupabaseService.database.from('employees').update({
-                    'vacation_follow_up': note.trim(),
-                    if (arrival != null) ...{
-                      'vacation_arrival_date': _EmployeeStatusDates.dateValue(arrival),
-                      'employment_status': 'active',
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (note.trim().isEmpty) {
+                        update(() => error = 'Enter a follow-up note.');
+                        return;
+                      }
+                      update(() {
+                        saving = true;
+                        error = null;
+                      });
+                      try {
+                        await SupabaseService.database
+                            .from('employees')
+                            .update({
+                              'vacation_follow_up': note.trim(),
+                              if (arrival != null) ...{
+                                'vacation_arrival_date':
+                                    _EmployeeStatusDates.dateValue(arrival),
+                                'employment_status': 'active',
+                              },
+                            })
+                            .eq('employee_id', row['employee_id'])
+                            .eq('employment_status', 'vacation')
+                            .eq('vacation_end_date', row['vacation_end_date'])
+                            .select('employee_id')
+                            .single();
+                        row['vacation_follow_up'] = note.trim();
+                        if (!dialogContext.mounted) return;
+                        Navigator.pop(dialogContext, arrival != null);
+                        if (mounted) {
+                          _refresh();
+                          _message(arrival == null
+                              ? 'Follow-up saved. Arrival confirmation is still pending.'
+                              : 'Arrival confirmed. Employee marked active.');
+                        }
+                      } catch (_) {
+                        if (dialogContext.mounted)
+                          update(() {
+                            saving = false;
+                            error =
+                                'Unable to save. Reopen the reminder and try again.';
+                          });
+                      }
                     },
-                  }).eq('employee_id', row['employee_id'])
-                      .eq('employment_status', 'vacation')
-                      .eq('vacation_end_date', row['vacation_end_date'])
-                      .select('employee_id').single();
-                  row['vacation_follow_up'] = note.trim();
-                  if (!dialogContext.mounted) return;
-                  Navigator.pop(dialogContext, arrival != null);
-                  if (mounted) {
-                    _refresh();
-                    _message(arrival == null
-                        ? 'Follow-up saved. Arrival confirmation is still pending.'
-                        : 'Arrival confirmed. Employee marked active.');
-                  }
-                } catch (_) {
-                  if (dialogContext.mounted) update(() {
-                    saving = false;
-                    error = 'Unable to save. Reopen the reminder and try again.';
-                  });
-                }
-              },
-              child: Text(arrival == null ? 'Save Follow-up' : 'Confirm Arrival'),
+              child:
+                  Text(arrival == null ? 'Save Follow-up' : 'Confirm Arrival'),
             ),
           ],
         ),
@@ -2492,9 +2588,12 @@ class _AdminDashboardState extends State<AdminDashboard>
                   Icon(icon, color: accent),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(title, style: const TextStyle(
-                      fontSize: 19, color: adminInk, fontWeight: FontWeight.w800,
-                    )),
+                    child: Text(title,
+                        style: const TextStyle(
+                          fontSize: 19,
+                          color: adminInk,
+                          fontWeight: FontWeight.w800,
+                        )),
                   ),
                 ]),
                 const SizedBox(height: 12),
@@ -2515,28 +2614,37 @@ class _AdminDashboardState extends State<AdminDashboard>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('${event['name']}', style: const TextStyle(
-                          color: adminInk, fontWeight: FontWeight.w800,
-                        )),
+                        Text('${event['name']}',
+                            style: const TextStyle(
+                              color: adminInk,
+                              fontWeight: FontWeight.w800,
+                            )),
                         const SizedBox(height: 2),
-                        Text('${event['employee_id']}', style: const TextStyle(color: adminMuted)),
+                        Text('${event['employee_id']}',
+                            style: const TextStyle(color: adminMuted)),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 10,
                           runSpacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Text(DateFormat('d MMM yyyy').format(event['date'] as DateTime)),
+                            Text(DateFormat('d MMM yyyy')
+                                .format(event['date'] as DateTime)),
                             Text(
                               anniversary
                                   ? '${event['years']} ${event['years'] == 1 ? 'year' : 'years'}'
                                   : event['days'] == 0
                                       ? 'Today'
-                                      : event['days'] == 1 ? 'Tomorrow' : 'In ${event['days']} days',
-                              style: TextStyle(color: accent, fontWeight: FontWeight.w700),
+                                      : event['days'] == 1
+                                          ? 'Tomorrow'
+                                          : 'In ${event['days']} days',
+                              style: TextStyle(
+                                  color: accent, fontWeight: FontWeight.w700),
                             ),
                             OutlinedButton.icon(
-                              onPressed: () => _sendCelebrationNotification(event, anniversary: anniversary),
+                              onPressed: () => _sendCelebrationNotification(
+                                  event,
+                                  anniversary: anniversary),
                               icon: const Icon(Icons.send_outlined, size: 16),
                               label: const Text('Send Wishes'),
                             ),
@@ -2551,12 +2659,17 @@ class _AdminDashboardState extends State<AdminDashboard>
         }
 
         final birthdayPanel = panel(
-          'Upcoming Birthdays', birthdays, Icons.cake_outlined,
+          'Upcoming Birthdays',
+          birthdays,
+          Icons.cake_outlined,
           const Color(0xFF95620D),
         );
         final anniversaryPanel = panel(
-          'Work Anniversaries', anniversaries, Icons.workspace_premium_outlined,
-          const Color(0xFF1557AA), anniversary: true,
+          'Work Anniversaries',
+          anniversaries,
+          Icons.workspace_premium_outlined,
+          const Color(0xFF1557AA),
+          anniversary: true,
         );
         return SingleChildScrollView(
           padding: const EdgeInsets.all(18),
@@ -2579,16 +2692,20 @@ class _AdminDashboardState extends State<AdminDashboard>
               const SizedBox(height: 12),
               LayoutBuilder(
                 builder: (context, constraints) => constraints.maxWidth >= 720
-                    ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Expanded(child: birthdayPanel),
-                        const SizedBox(width: 16),
-                        Expanded(child: anniversaryPanel),
-                      ])
-                    : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        birthdayPanel,
-                        const SizedBox(height: 16),
-                        anniversaryPanel,
-                      ]),
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                            Expanded(child: birthdayPanel),
+                            const SizedBox(width: 16),
+                            Expanded(child: anniversaryPanel),
+                          ])
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                            birthdayPanel,
+                            const SizedBox(height: 16),
+                            anniversaryPanel,
+                          ]),
               ),
             ],
           ),
@@ -2599,7 +2716,8 @@ class _AdminDashboardState extends State<AdminDashboard>
 
   Future<void> _showCelebrationDelivery() async {
     final malaysiaNow = DateTime.now().toUtc().add(const Duration(hours: 8));
-    final today = DateTime(malaysiaNow.year, malaysiaNow.month, malaysiaNow.day);
+    final today =
+        DateTime(malaysiaNow.year, malaysiaNow.month, malaysiaNow.day);
     final month = await showDatePicker(
       context: context,
       initialDate: today,
@@ -2616,7 +2734,8 @@ class _AdminDashboardState extends State<AdminDashboard>
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('Delivery report · ${DateFormat('MMMM yyyy').format(month)}'),
+        title:
+            Text('Delivery report · ${DateFormat('MMMM yyyy').format(month)}'),
         content: SizedBox(
           width: 600,
           child: FutureBuilder(
@@ -2630,7 +2749,8 @@ class _AdminDashboardState extends State<AdminDashboard>
               }
               final rows = (snapshot.data!['rows'] as List).cast<Map>();
               if (rows.isEmpty) {
-                return const Text('No automatic wishes recorded for this month.');
+                return const Text(
+                    'No automatic wishes recorded for this month.');
               }
               return ListView(
                 shrinkWrap: true,
@@ -2641,13 +2761,17 @@ class _AdminDashboardState extends State<AdminDashboard>
                   for (final row in rows)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: Text("${row['name'] ?? row['employee_id']} · ${row['employee_id']}"),
+                      title: Text(
+                          "${row['name'] ?? row['employee_id']} · ${row['employee_id']}"),
                       subtitle: Text([
-                        row['occasion'] == 'birthday' ? 'Birthday' : 'Work anniversary',
+                        row['occasion'] == 'birthday'
+                            ? 'Birthday'
+                            : 'Work anniversary',
                         row['celebration_date'],
                         switch (row['status']) {
                           'sent' => 'Push accepted by Firebase',
-                          'partial' => 'Push accepted on ${row['accepted_devices']} of ${row['attempted_devices']} devices',
+                          'partial' =>
+                            'Push accepted on ${row['accepted_devices']} of ${row['attempted_devices']} devices',
                           'no_devices' => 'No registered mobile device',
                           'not_configured' => 'Push service not configured',
                           'unconfirmed' => 'Push result unconfirmed',
@@ -2701,7 +2825,8 @@ class _AdminDashboardState extends State<AdminDashboard>
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
-          title: Text(anniversary ? 'Send Anniversary Wishes' : 'Send Birthday Wishes'),
+          title: Text(
+              anniversary ? 'Send Anniversary Wishes' : 'Send Birthday Wishes'),
           scrollable: true,
           content: SizedBox(
             width: 460,
@@ -2716,7 +2841,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                   enabled: !sending,
                   maxLength: 160,
                   onChanged: (value) => update(() => notificationTitle = value),
-                  decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                      labelText: 'Title', border: OutlineInputBorder()),
                 ),
                 TextFormField(
                   initialValue: body,
@@ -2725,7 +2851,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                   maxLines: 5,
                   maxLength: 2000,
                   onChanged: (value) => update(() => notificationBody = value),
-                  decoration: const InputDecoration(labelText: 'Message', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                      labelText: 'Message', border: OutlineInputBorder()),
                 ),
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -2745,7 +2872,9 @@ class _AdminDashboardState extends State<AdminDashboard>
                   ),
                 ),
                 if (errorText != null)
-                  Text(errorText!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  Text(errorText!,
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error)),
               ],
             ),
           ),
@@ -2755,37 +2884,43 @@ class _AdminDashboardState extends State<AdminDashboard>
               child: const Text('Cancel'),
             ),
             FilledButton.icon(
-              onPressed: sending ? null : () async {
-                final subject = notificationTitle.trim();
-                final message = notificationBody.trim();
-                if (subject.isEmpty || message.isEmpty ||
-                    subject.length > 160 || message.length > 2000) {
-                  update(() => errorText = 'Enter a valid title and message.');
-                  return;
-                }
-                update(() {
-                  sending = true;
-                  errorText = null;
-                });
-                try {
-                  final delivery = await NotificationService.sendWithResult(
-                    title: subject,
-                    body: message,
-                    audience: 'employee',
-                    employeeId: employeeId,
-                    type: anniversary ? 'work_anniversary' : 'birthday',
-                  );
-                  if (dialogContext.mounted) Navigator.pop(dialogContext);
-                  if (mounted) _message(delivery.message);
-                } catch (error) {
-                  if (dialogContext.mounted) {
-                    update(() {
-                      sending = false;
-                      errorText = 'Unable to send notification: $error';
-                    });
-                  }
-                }
-              },
+              onPressed: sending
+                  ? null
+                  : () async {
+                      final subject = notificationTitle.trim();
+                      final message = notificationBody.trim();
+                      if (subject.isEmpty ||
+                          message.isEmpty ||
+                          subject.length > 160 ||
+                          message.length > 2000) {
+                        update(() =>
+                            errorText = 'Enter a valid title and message.');
+                        return;
+                      }
+                      update(() {
+                        sending = true;
+                        errorText = null;
+                      });
+                      try {
+                        final delivery =
+                            await NotificationService.sendWithResult(
+                          title: subject,
+                          body: message,
+                          audience: 'employee',
+                          employeeId: employeeId,
+                          type: anniversary ? 'work_anniversary' : 'birthday',
+                        );
+                        if (dialogContext.mounted) Navigator.pop(dialogContext);
+                        if (mounted) _message(delivery.message);
+                      } catch (error) {
+                        if (dialogContext.mounted) {
+                          update(() {
+                            sending = false;
+                            errorText = 'Unable to send notification: $error';
+                          });
+                        }
+                      }
+                    },
               icon: const Icon(Icons.send_outlined),
               label: Text(sending ? 'Sending…' : 'Send Notification'),
             ),
@@ -3163,17 +3298,29 @@ class _AdminDashboardState extends State<AdminDashboard>
           return branchId == selectedDashboardBranchId;
         }).toList();
 
-        final branchEmployees = employees.where((employee) =>
-            selectedDashboardBranchId == null ||
-            _dashboardBranchKey(_payrollBranchIdFromEmployee(employee)) ==
-                selectedDashboardBranchId).toList();
+        final branchEmployees = employees
+            .where((employee) =>
+                selectedDashboardBranchId == null ||
+                _dashboardBranchKey(_payrollBranchIdFromEmployee(employee)) ==
+                    selectedDashboardBranchId)
+            .toList();
         bool isForeign(Map<String, dynamic> employee) =>
-            (employee['address'] ?? '').toString().toUpperCase().contains('FRN');
+            (employee['address'] ?? '')
+                .toString()
+                .toUpperCase()
+                .contains('FRN');
 
         final workforce = <String, List<Map<String, dynamic>>>{
           for (final category in const [
-            'Resigned', 'Vacation', 'Local', 'Management', 'Support',
-            'Temp', 'Intern', 'Foreigner', 'Total',
+            'Resigned',
+            'Vacation',
+            'Local',
+            'Management',
+            'Support',
+            'Temp',
+            'Intern',
+            'Foreigner',
+            'Total',
           ])
             category: [],
         };
@@ -3186,7 +3333,8 @@ class _AdminDashboardState extends State<AdminDashboard>
           }
           if (!_isActive(employee)) continue;
           final id = (employee['employee_id'] ?? employee['id'] ?? '')
-              .toString().toUpperCase();
+              .toString()
+              .toUpperCase();
           var category = isForeign(employee) ? 'Foreigner' : 'Local';
           if (_attendanceBool(employee['is_management_staff'])) {
             category = 'Management';
@@ -3960,8 +4108,8 @@ class _AdminDashboardState extends State<AdminDashboard>
       children: [
         card('Local', workforce['Local']!, Icons.person_outline,
             const Color(0xFF1B2234)),
-        card('Management', workforce['Management']!, Icons.business_center_outlined,
-            const Color(0xFF8B7740)),
+        card('Management', workforce['Management']!,
+            Icons.business_center_outlined, const Color(0xFF8B7740)),
         card('Support', workforce['Support']!, Icons.support_agent_outlined,
             const Color(0xFF226E79)),
         card('Temp', workforce['Temp']!, Icons.badge_outlined,
@@ -5919,7 +6067,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                         icon: const Icon(Icons.refresh, size: 19),
                         onPressed: () => setState(() {
                               _employeeRowsAt = null;
-                                                      _adminEmployeesFuture = null;
+                              _adminEmployeesFuture = null;
                             })),
                     const SizedBox(width: 6),
                     FilledButton.icon(
@@ -7061,8 +7209,11 @@ class _AdminDashboardState extends State<AdminDashboard>
                         ),
                       ),
                       _employeeStatusDateFields(
-                        dialogContext, employmentStatus, employmentDates,
-                        setDialogState, saving,
+                        dialogContext,
+                        employmentStatus,
+                        employmentDates,
+                        setDialogState,
+                        saving,
                       ),
                       const Divider(height: 28),
                       sectionHeading(
@@ -7208,7 +7359,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                             return;
                           }
 
-                          final dateError = employmentDates.errorFor(employmentStatus);
+                          final dateError =
+                              employmentDates.errorFor(employmentStatus);
                           if (dateError != null) {
                             _message(dateError);
                             return;
@@ -7242,7 +7394,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                             ),
                             branchId: branchId,
                             employmentStatus: employmentStatus,
-                            employmentDates: employmentDates.fieldsFor(employmentStatus),
+                            employmentDates:
+                                employmentDates.fieldsFor(employmentStatus),
                             payrollBranchId: payrollBranchId.isEmpty
                                 ? null
                                 : payrollBranchId,
@@ -7475,7 +7628,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                       TextButton.icon(
                         onPressed: () {
                           Navigator.pop(dialogContext);
-                          _showSupabaseEmployeeEdit({'employee_id': employee.employeeId});
+                          _showSupabaseEmployeeEdit(
+                              {'employee_id': employee.employeeId});
                         },
                         icon: const Icon(Icons.badge_outlined),
                         label: const Text('Change Employment Status'),
@@ -8349,9 +8503,9 @@ class _AdminDashboardState extends State<AdminDashboard>
       leaveBalances = Map<String, dynamic>.from(
         data['leave_balances'] as Map? ?? const {},
       );
-      suggestedBirthday = _EmployeeStatusDates.parse(data['suggested_birthday']);
-      salaryDefault =
-          Map<String, dynamic>.from(data['salary_defaults'] as Map);
+      suggestedBirthday =
+          _EmployeeStatusDates.parse(data['suggested_birthday']);
+      salaryDefault = Map<String, dynamic>.from(data['salary_defaults'] as Map);
       if (loadingContext?.mounted == true) Navigator.pop(loadingContext!);
     } catch (error) {
       if (!cancelled && loadingContext?.mounted == true)
@@ -8429,8 +8583,11 @@ class _AdminDashboardState extends State<AdminDashboard>
     );
     String remaining(String key) {
       final amount = num.tryParse('${leaveBalances[key] ?? ''}');
-      return amount == null ? '—' : '${NumberFormat('0.##').format(amount)} days';
+      return amount == null
+          ? '—'
+          : '${NumberFormat('0.##').format(amount)} days';
     }
+
     final throughMonth = DateTime.tryParse(
       '${leaveBalances['through_month'] ?? lastClosedMonth}-01',
     );
@@ -8459,8 +8616,8 @@ class _AdminDashboardState extends State<AdminDashboard>
     DateTime? joiningDate =
         DateTime.tryParse(employee['joining_date']?.toString() ?? '');
     DateTime? birthday = _EmployeeStatusDates.parse(employee['birthday']);
-    var usingIcBirthday = birthday == null &&
-        !isForeignEmployee && suggestedBirthday != null;
+    var usingIcBirthday =
+        birthday == null && !isForeignEmployee && suggestedBirthday != null;
     if (usingIcBirthday) birthday = suggestedBirthday;
     var employmentStatus = initialStatus ?? _employmentStatus(employee);
     var managementStaff = employee['is_management_staff'] == true ||
@@ -8582,7 +8739,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                         maxLines: 1,
                         onChanged: (value) {
                           if (usingIcBirthday &&
-                              (field.key == 'IC No.' || field.key == 'Address')) {
+                              (field.key == 'IC No.' ||
+                                  field.key == 'Address')) {
                             setDialogState(() {
                               birthday = null;
                               usingIcBirthday = false;
@@ -8639,7 +8797,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                         enabled: !saving,
                         decoration: InputDecoration(
                           labelText: entry.key,
-                          helperText: 'Attendance deductions start the following month.',
+                          helperText:
+                              'Attendance deductions start the following month.',
                           border: const OutlineInputBorder(),
                         ),
                       ),
@@ -8917,8 +9076,11 @@ class _AdminDashboardState extends State<AdminDashboard>
                     ),
                   ),
                   _employeeStatusDateFields(
-                    dialogContext, employmentStatus, employmentDates,
-                    setDialogState, saving,
+                    dialogContext,
+                    employmentStatus,
+                    employmentDates,
+                    setDialogState,
+                    saving,
                   ),
                   const Divider(height: 28),
                   sectionHeading(
@@ -9042,8 +9204,10 @@ class _AdminDashboardState extends State<AdminDashboard>
                         final alMonthText = alBalanceMonth.text.trim();
                         final mcMonthText = mcOpeningMonth.text.trim();
                         bool validMonth(String value) =>
-                            RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(value) &&
-                            (int.tryParse(value.substring(0, 4)) ?? 0) >= 2000 &&
+                            RegExp(r'^\d{4}-(0[1-9]|1[0-2])$')
+                                .hasMatch(value) &&
+                            (int.tryParse(value.substring(0, 4)) ?? 0) >=
+                                2000 &&
                             value.compareTo(lastClosedMonth) <= 0;
                         if ((leaveValues['annual_leave_balance'] != null &&
                                 !validMonth(alMonthText)) ||
@@ -9070,15 +9234,18 @@ class _AdminDashboardState extends State<AdminDashboard>
                           }
                           salaryValues[field.key] = value;
                         }
-                        final dateError = employmentDates.errorFor(employmentStatus);
+                        final dateError =
+                            employmentDates.errorFor(employmentStatus);
                         if (dateError != null) {
                           _message(dateError);
                           return;
                         }
                         if (_employmentStatus(employee) == 'vacation' &&
                             employmentStatus == 'active' &&
-                            (employmentDates.end?.isBefore(_malaysiaToday()) ?? false)) {
-                          _message('Use Vacation Follow-up to record the note and arrival date.');
+                            (employmentDates.end?.isBefore(_malaysiaToday()) ??
+                                false)) {
+                          _message(
+                              'Use Vacation Follow-up to record the note and arrival date.');
                           return;
                         }
                         if (employmentStatus == 'resigned' &&
@@ -9225,7 +9392,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                           employee.addAll(employeePayload);
                           employee['_salary_defaults'] =
                               Map<String, dynamic>.from(salaryDefaultsPayload);
-                                            for (final row in _employeeRowsSnapshot ??
+                          for (final row in _employeeRowsSnapshot ??
                               <Map<String, dynamic>>[]) {
                             if (_dashboardBranchKey(row['employee_id']) == id)
                               row.addAll(employee);
@@ -13491,14 +13658,23 @@ class _AdminDashboardState extends State<AdminDashboard>
                                 final missing =
                                     missingDaysByEmployee[employeeId] ??
                                         requiredDays.toList();
-                                final savedDays = savedDaysByEmployee[employeeId] ?? const <int>{};
-                                final draftDates = missing.where(savedDays.contains).toList();
-                                final missingRecords = missing.where((day) => !savedDays.contains(day)).toList();
-                                String formatDays(List<int> days) =>
-                                    days.map((day) => day.toString().padLeft(2, '0')).join(', ');
+                                final savedDays =
+                                    savedDaysByEmployee[employeeId] ??
+                                        const <int>{};
+                                final draftDates =
+                                    missing.where(savedDays.contains).toList();
+                                final missingRecords = missing
+                                    .where((day) => !savedDays.contains(day))
+                                    .toList();
+                                String formatDays(List<int> days) => days
+                                    .map(
+                                        (day) => day.toString().padLeft(2, '0'))
+                                    .join(', ');
                                 final pendingDetails = [
-                                  if (draftDates.isNotEmpty) 'Saved as draft: ${formatDays(draftDates)}',
-                                  if (missingRecords.isNotEmpty) 'No saved attendance: ${formatDays(missingRecords)}',
+                                  if (draftDates.isNotEmpty)
+                                    'Saved as draft: ${formatDays(draftDates)}',
+                                  if (missingRecords.isNotEmpty)
+                                    'No saved attendance: ${formatDays(missingRecords)}',
                                 ].join('\n');
                                 final attendanceReady = missing.isEmpty;
                                 final attendanceExempt =
@@ -13827,7 +14003,8 @@ class _AdminDashboardState extends State<AdminDashboard>
         .toList()
       ..sort((a, b) => a.employeeName.compareTo(b.employeeName));
     String overtimeLabel(PayrollGenerationItem item) {
-      final hourly = 'Approved hourly OT ${item.overtimeDuration.toStringAsFixed(2)} hours / '
+      final hourly =
+          'Approved hourly OT ${item.overtimeDuration.toStringAsFixed(2)} hours / '
           'RM ${item.hourlyOvertimeAmount.toStringAsFixed(2)}';
       if (item.foreignRestDayOtDays == 0) return hourly;
       return '$hourly • Off-day OT ${item.foreignRestDayOtDays} day(s) / '
@@ -16568,7 +16745,8 @@ class _AdminDashboardState extends State<AdminDashboard>
     var saving = false;
     const defaultTitle = 'New Payslip Available';
     final monthLabel = DateFormat('MMMM yyyy').format(month);
-    final defaultBody = 'Your $monthLabel payslip is ready to view in Hb Payroll.';
+    final defaultBody =
+        'Your $monthLabel payslip is ready to view in Hb Payroll.';
     var notificationTitle = defaultTitle;
     var notificationBody = defaultBody;
 
@@ -16607,10 +16785,11 @@ class _AdminDashboardState extends State<AdminDashboard>
           final selectedEmployees = selectedRecords
               .map((row) => _normalizeBranchValue(row['employee_id']))
               .toSet();
-          final selectedIncrements = increments.where((row) =>
-              selectedEmployees.contains(
-                _normalizeBranchValue(row['employee_id']),
-              )).toList();
+          final selectedIncrements = increments
+              .where((row) => selectedEmployees.contains(
+                    _normalizeBranchValue(row['employee_id']),
+                  ))
+              .toList();
           Future<void> chooseDate() async {
             final selected = await showDatePicker(
               context: dialogContext,
@@ -16681,8 +16860,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                 if (!previewContext.mounted) return;
                 final sent = (result['sent'] as num?)?.toInt() ?? 0;
                 final status = result['pushStatus'];
-                final errors = (result['pushErrors'] as List? ?? const [])
-                    .join(', ');
+                final errors =
+                    (result['pushErrors'] as List? ?? const []).join(', ');
                 setPreviewState(() {
                   sendingTest = false;
                   testResult = sent > 0
@@ -16884,8 +17063,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                       .format(DateTime(month.year, month.month)),
                   'p_release_at': releaseUtc.toIso8601String(),
                   'p_increment_employees': incrementEmployees,
-                  if (!allBranches)
-                    'p_branch_ids': selectedBranchIds.toList(),
+                  if (!allBranches) 'p_branch_ids': selectedBranchIds.toList(),
                   'p_notification_title': notificationTitle.trim().isEmpty
                       ? defaultTitle
                       : notificationTitle.trim(),
@@ -16941,7 +17119,9 @@ class _AdminDashboardState extends State<AdminDashboard>
                     tristate: true,
                     value: allBranches
                         ? true
-                        : selectedBranchIds.isEmpty ? false : null,
+                        : selectedBranchIds.isEmpty
+                            ? false
+                            : null,
                     onChanged: saving
                         ? null
                         : (_) => setModalState(() {
@@ -17040,7 +17220,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                 child: const Text('Cancel'),
               ),
               FilledButton.icon(
-                onPressed: saving || selectedRecords.isEmpty ? null : scheduleRelease,
+                onPressed:
+                    saving || selectedRecords.isEmpty ? null : scheduleRelease,
                 icon: saving
                     ? const SizedBox(
                         width: 18,
@@ -17110,14 +17291,17 @@ class _AdminDashboardState extends State<AdminDashboard>
                             itemBuilder: (context, index) {
                               final row = rows[index];
                               const statusLabels = {
-                                'no_mobile_device': 'No registered mobile device',
+                                'no_mobile_device':
+                                    'No registered mobile device',
                                 'no_devices': 'No registered mobile device',
                                 'not_queued': 'No push record',
                                 'queued': 'Waiting to send',
                                 'partial': 'Some devices were rejected',
                                 'not_configured': 'Firebase setup missing',
-                                'invalid_configuration': 'Firebase setup invalid',
-                                'authentication_failed': 'Firebase sign-in failed',
+                                'invalid_configuration':
+                                    'Firebase setup invalid',
+                                'authentication_failed':
+                                    'Firebase sign-in failed',
                               };
                               final status =
                                   statusLabels[row['status']] ?? 'Push failed';
@@ -17269,29 +17453,30 @@ class _AdminDashboardState extends State<AdminDashboard>
   }
 
   Future<void> _openAllowanceComparison() => showDialog<void>(
-    context: context,
-    builder: (_) => AllowanceComparisonDialog(initialMonth: selectedPayrollMonth),
-  );
+        context: context,
+        builder: (_) =>
+            AllowanceComparisonDialog(initialMonth: selectedPayrollMonth),
+      );
 
   Widget _payrollPage() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (service.currentUser?.isReviewer != true)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
-              key: const ValueKey('payroll-allowance-comparison'),
-              onPressed: _openAllowanceComparison,
-              icon: const Icon(Icons.compare_arrows_outlined),
-              label: const Text('Allowance Comparison'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (service.currentUser?.isReviewer != true)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.tonalIcon(
+                  key: const ValueKey('payroll-allowance-comparison'),
+                  onPressed: _openAllowanceComparison,
+                  icon: const Icon(Icons.compare_arrows_outlined),
+                  label: const Text('Allowance Comparison'),
+                ),
+              ),
             ),
-          ),
-        ),
-      Expanded(child: _payrollContent()),
-    ],
-  );
+          Expanded(child: _payrollContent()),
+        ],
+      );
 
   Widget _payrollContent() {
     return FutureBuilder<List<dynamic>>(
@@ -17669,7 +17854,8 @@ class _AdminDashboardState extends State<AdminDashboard>
                       if (service.currentUser?.isReviewer != true)
                         MenuItemButton(
                           onPressed: _openAllowanceComparison,
-                          leadingIcon: const Icon(Icons.compare_arrows_outlined),
+                          leadingIcon:
+                              const Icon(Icons.compare_arrows_outlined),
                           child: const Text('Allowance Comparison'),
                         ),
                       MenuItemButton(
@@ -19793,10 +19979,19 @@ class _AdminDashboardState extends State<AdminDashboard>
       String workbookDate(DateTime date) =>
           '${twoDigits(date.day)}/${twoDigits(date.month)}/${date.year.toString().padLeft(4, '0')}';
       const monthNames = [
-        'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
-        'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER',
+        'JANUARY',
+        'FEBRUARY',
+        'MARCH',
+        'APRIL',
+        'MAY',
+        'JUNE',
+        'JULY',
+        'AUGUST',
+        'SEPTEMBER',
+        'OCTOBER',
+        'NOVEMBER',
+        'DECEMBER',
       ];
-
 
       final employeeIds = records
           .map((row) => _normalizeBranchValue(row['employee_id']))
@@ -19817,11 +20012,15 @@ class _AdminDashboardState extends State<AdminDashboard>
       final payrollHistory = <Map<String, dynamic>>[];
       const historyPageSize = 500;
       for (var offset = 0;; offset += historyPageSize) {
-        final page = await SupabaseService.database.from('payroll').select()
+        final page = await SupabaseService.database
+            .from('payroll')
+            .select()
             .inFilter('employee_id', employeeIds)
             .gte('period', isoDate(historyStart))
             .lt('period', isoDate(historyEnd))
-            .order('period').order('employee_id').order('id')
+            .order('period')
+            .order('employee_id')
+            .order('id')
             .range(offset, offset + historyPageSize - 1);
         payrollHistory.addAll(List<Map<String, dynamic>>.from(page));
         if (page.length < historyPageSize) break;
@@ -19850,7 +20049,8 @@ class _AdminDashboardState extends State<AdminDashboard>
       final payrollHistoryByEmployee = <String, List<Map<String, dynamic>>>{};
       for (final row in payrollHistory) {
         final id = _normalizeBranchValue(row['employee_id']);
-        if (id.isNotEmpty) payrollHistoryByEmployee.putIfAbsent(id, () => []).add(row);
+        if (id.isNotEmpty)
+          payrollHistoryByEmployee.putIfAbsent(id, () => []).add(row);
       }
 
       final grouped = <String, List<Map<String, dynamic>>>{};
@@ -20389,43 +20589,67 @@ class _AdminDashboardState extends State<AdminDashboard>
           final net = SavedPayrollAmounts.finalNetPay(payroll);
 
           String lastIncrementText() {
-            final history = payrollHistoryByEmployee[employeeId] ?? const <Map<String, dynamic>>[];
+            final history = payrollHistoryByEmployee[employeeId] ??
+                const <Map<String, dynamic>>[];
             final historyHasAllowance = history.any((row) {
               final period = DateTime.tryParse('${row['period']}');
-              return period != null && period.isBefore(DateTime(
-                exportMonth.year, exportMonth.month,
-              )) && (row['attendance_allowance_default'] != null || money(row['elaun_kedatangan']) > 0);
+              return period != null &&
+                  period.isBefore(DateTime(
+                    exportMonth.year,
+                    exportMonth.month,
+                  )) &&
+                  (row['attendance_allowance_default'] != null ||
+                      money(row['elaun_kedatangan']) > 0);
             });
-            final configuredAttendance = money(payroll['attendance_allowance_default'] ??
-                salaryMap[employeeId]?['elaun_kedatangan']);
+            final configuredAttendance = money(
+                payroll['attendance_allowance_default'] ??
+                    salaryMap[employeeId]?['elaun_kedatangan']);
             final comparison = [
               for (final row in history)
-                if (DateTime.tryParse('${row['period']}') case final DateTime period)
+                if (DateTime.tryParse('${row['period']}')
+                    case final DateTime period)
                   (
                     period: period,
                     basicSalary: money(row['fw_salary']) != 0
-                        ? money(row['fw_salary']) : money(row['basic_salary']),
-                    attendanceAllowance: row['attendance_allowance_default'] != null
-                        ? money(row['attendance_allowance_default'])
-                        : !historyHasAllowance && money(row['elaun_kedatangan']) == 0
-                            ? configuredAttendance : money(row['elaun_kedatangan']),
+                        ? money(row['fw_salary'])
+                        : money(row['basic_salary']),
+                    attendanceAllowance:
+                        row['attendance_allowance_default'] != null
+                            ? money(row['attendance_allowance_default'])
+                            : !historyHasAllowance &&
+                                    money(row['elaun_kedatangan']) == 0
+                                ? configuredAttendance
+                                : money(row['elaun_kedatangan']),
                     serviceAllowance: money(row['elaun_perkhidmatan']),
                     diligenceAllowance: money(row['elaun_kerajinan']),
                   ),
             ];
-            final increment = PayrollCalculationService.payrollIncrementForMonth(
-              comparison, exportMonth,
+            final increment =
+                PayrollCalculationService.payrollIncrementForMonth(
+              comparison,
+              exportMonth,
             );
             if (increment != null) {
               const monthLabels = [
-                'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
-                'JUL', 'AUG', 'SEPT', 'OCT', 'NOV', 'DEC',
+                'JAN',
+                'FEB',
+                'MAR',
+                'APR',
+                'MAY',
+                'JUN',
+                'JUL',
+                'AUG',
+                'SEPT',
+                'OCT',
+                'NOV',
+                'DEC',
               ];
               final month = monthLabels[exportMonth.month - 1];
               final year = (exportMonth.year % 100).toString().padLeft(2, '0');
               return '$month-$year/${increment.toStringAsFixed(0)}';
             }
-            return salaryMap[employeeId]?['inc_details']?.toString().trim() ?? '';
+            return salaryMap[employeeId]?['inc_details']?.toString().trim() ??
+                '';
           }
 
           final employeeName = textValue(
@@ -23690,8 +23914,7 @@ class _AdminDashboardState extends State<AdminDashboard>
             : 'Preparing RHB, EPF, EIS and SOCSO layouts...',
       );
 
-      final selectedMonth =
-          DateFormat('MMMM yyyy').format(exportMonth);
+      final selectedMonth = DateFormat('MMMM yyyy').format(exportMonth);
 
       final monthFile = DateFormat('yyyy_MM').format(exportMonth);
       final exportStamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
@@ -23744,7 +23967,9 @@ class _AdminDashboardState extends State<AdminDashboard>
         }
       }
       payrollRows = _visibleMonthPayroll(
-        payrollRows, employeeMap.values, exportMonth,
+        payrollRows,
+        employeeMap.values,
+        exportMonth,
       );
       if (payrollRows.isEmpty) {
         _message('No eligible employee payroll for $selectedMonth.');
@@ -24248,7 +24473,10 @@ class _AdminDashboardState extends State<AdminDashboard>
             'Salary $selectedMonth',
           ];
           final group = _branchPayrollGroup(
-            payroll, employee, salaryDefault, branchNameById,
+            payroll,
+            employee,
+            salaryDefault,
+            branchNameById,
           );
           rhbByBranch
               .putIfAbsent(group.isEmpty ? 'other_UNASSIGNED' : group, () => [])
@@ -24328,7 +24556,8 @@ class _AdminDashboardState extends State<AdminDashboard>
       if (only == null || only == 'rhb') {
         final orderedGroups = [
           ..._branchPayrollSheetOrder.where(rhbByBranch.containsKey),
-          ...rhbByBranch.keys.where((key) => !_branchPayrollSheetOrder.contains(key)),
+          ...rhbByBranch.keys
+              .where((key) => !_branchPayrollSheetOrder.contains(key)),
         ];
         final rhbExports = only == null
             ? <String, List<List<dynamic>>>{

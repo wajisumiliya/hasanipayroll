@@ -40,8 +40,10 @@ class _LoginScreenState extends State<LoginScreen>
 
   final TextEditingController passwordController = TextEditingController();
 
-  static const _biometrics = MethodChannel('com.hasani.payroll/employee_biometrics');
-  bool get _usesAndroidLayout => defaultTargetPlatform == TargetPlatform.android;
+  static const _biometrics =
+      MethodChannel('com.hasani.payroll/employee_biometrics');
+  bool get _usesAndroidLayout =>
+      defaultTargetPlatform == TargetPlatform.android;
   bool get _isAndroid => !kIsWeb && _usesAndroidLayout;
   bool _fingerprintEnabled = false;
   VoidCallback? _unregisterAutoReload;
@@ -140,7 +142,8 @@ class _LoginScreenState extends State<LoginScreen>
     setState(() => _branchPhotos = branchLoginPhotos(manifest.listAssets()));
   }
 
-  MapEntry<String, String>? get _webBranch => branchLoginScene(_now, _branchPhotos);
+  MapEntry<String, String>? get _webBranch =>
+      branchLoginScene(_now, _branchPhotos);
 
   void _startDateTimeAndWeather() {
     if (kIsWeb) {
@@ -453,9 +456,11 @@ class _LoginScreenState extends State<LoginScreen>
 
   Future<Map<String, bool>> _refreshFingerprintStatus() async {
     try {
-      final status = await _biometrics.invokeMapMethod<String, bool>('status') ??
-          const <String, bool>{};
-      if (mounted) setState(() => _fingerprintEnabled = status['enabled'] == true);
+      final status =
+          await _biometrics.invokeMapMethod<String, bool>('status') ??
+              const <String, bool>{};
+      if (mounted)
+        setState(() => _fingerprintEnabled = status['enabled'] == true);
       return status;
     } on PlatformException {
       return const {};
@@ -469,10 +474,15 @@ class _LoginScreenState extends State<LoginScreen>
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Remove fingerprint login?'),
-        content: const Text('You can sign in with your password and set it up again.'),
+        content: const Text(
+            'You can sign in with your password and set it up again.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Remove')),
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Remove')),
         ],
       ),
     );
@@ -481,15 +491,19 @@ class _LoginScreenState extends State<LoginScreen>
       await _biometrics.invokeMethod<void>('remove');
       await _refreshFingerprintStatus();
     } on PlatformException {
-      if (mounted) _showError('Unable to remove fingerprint login. Please try again.');
+      if (mounted)
+        _showError('Unable to remove fingerprint login. Please try again.');
     }
   }
 
   Future<void> _offerFingerprint(
-    String username, String password, String employeeId,
+    String username,
+    String password,
+    String employeeId,
   ) async {
     final status = await _refreshFingerprintStatus();
-    if (!mounted || status['available'] != true || status['enabled'] == true) return;
+    if (!mounted || status['available'] != true || status['enabled'] == true)
+      return;
     final enable = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -499,8 +513,12 @@ class _LoginScreenState extends State<LoginScreen>
           'Anyone whose supported biometrics are enrolled on this phone can use it.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Not now')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Enable')),
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Not now')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Enable')),
         ],
       ),
     );
@@ -514,7 +532,9 @@ class _LoginScreenState extends State<LoginScreen>
     } on PlatformException {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Fingerprint setup did not finish. You can try again after signing in.')),
+          const SnackBar(
+              content: Text(
+                  'Fingerprint setup did not finish. You can try again after signing in.')),
         );
       }
     }
@@ -532,11 +552,13 @@ class _LoginScreenState extends State<LoginScreen>
       final status = await _refreshFingerprintStatus();
       if (!mounted) return;
       if (status['available'] != true) {
-        _showError('Set up a supported fingerprint in Android Settings, or sign in with your password.');
+        _showError(
+            'Set up a supported fingerprint in Android Settings, or sign in with your password.');
         return;
       }
       if (status['enabled'] != true) {
-        _showError('Sign in with your password first to enable fingerprint login.');
+        _showError(
+            'Sign in with your password first to enable fingerprint login.');
         return;
       }
       credential = await _biometrics.invokeMapMethod<String, String>('read');
@@ -545,9 +567,11 @@ class _LoginScreenState extends State<LoginScreen>
       if (error.code == 'ENROLLMENT_CHANGED') {
         await _refreshFingerprintStatus();
         if (!mounted) return;
-        _showError('Your Android biometrics changed. Sign in with your password to set up fingerprint login again.');
+        _showError(
+            'Your Android biometrics changed. Sign in with your password to set up fingerprint login again.');
       } else {
-        _showError('Fingerprint verification was unavailable. Please use your password.');
+        _showError(
+            'Fingerprint verification was unavailable. Please use your password.');
       }
     } finally {
       if (mounted) setState(() => loading = false);
@@ -937,7 +961,8 @@ class _LoginScreenState extends State<LoginScreen>
 
     Navigator.of(context).pushReplacement(PageRouteBuilder<void>(
       transitionDuration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero : const Duration(milliseconds: 220),
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
       pageBuilder: (context, animation, secondaryAnimation) => portal,
       transitionsBuilder: (context, animation, secondaryAnimation, child) =>
           FadeTransition(opacity: animation, child: child),
@@ -976,7 +1001,8 @@ class _LoginScreenState extends State<LoginScreen>
         obscurePassword: obscurePassword,
         loading: loading,
         fingerprintEnabled: _fingerprintEnabled,
-        onTogglePassword: () => setState(() => obscurePassword = !obscurePassword),
+        onTogglePassword: () =>
+            setState(() => obscurePassword = !obscurePassword),
         onSignIn: _login,
         onForgotPassword: _showForgotPasswordDialog,
         onFingerprint: _isAndroid ? _loginWithFingerprint : null,
@@ -1042,8 +1068,8 @@ class _LoginScreenState extends State<LoginScreen>
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
                     colors: [
-                      Colors.black
-                          .withValues(alpha: scene.period == 'night' ? .12 : .24),
+                      Colors.black.withValues(
+                          alpha: scene.period == 'night' ? .12 : .24),
                       (scene.period == 'night'
                               ? const Color(0xFF081728)
                               : theme.pageBackground)
@@ -1136,22 +1162,22 @@ class _LoginScreenState extends State<LoginScreen>
                         decoration: kIsWeb
                             ? null
                             : BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.centerLeft,
-                                end: Alignment.centerRight,
-                                colors: [
-                                  Colors.transparent,
-                                  theme.pageBackground.withValues(
-                                    alpha: theme.isLight ? .16 : .24,
+                                gradient: LinearGradient(
+                                  begin: Alignment.centerLeft,
+                                  end: Alignment.centerRight,
+                                  colors: [
+                                    Colors.transparent,
+                                    theme.pageBackground.withValues(
+                                      alpha: theme.isLight ? .16 : .24,
+                                    ),
+                                  ],
+                                ),
+                                border: Border(
+                                  left: BorderSide(
+                                    color: Colors.white.withValues(alpha: .18),
                                   ),
-                                ],
-                              ),
-                              border: Border(
-                                left: BorderSide(
-                                  color: Colors.white.withValues(alpha: .18),
                                 ),
                               ),
-                            ),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 42,
                           vertical: 26,
@@ -1264,7 +1290,8 @@ class _LoginScreenState extends State<LoginScreen>
   Widget _malaysianWebBackground(BuildContext context) {
     final scene = malaysianLoginScene(_habitatScene.weekday);
     final branch = _webBranch;
-    final asset = branch?.key ?? 'assets/login_malaysia_desktop/${scene.key}.webp';
+    final asset =
+        branch?.key ?? 'assets/login_malaysia_desktop/${scene.key}.webp';
     return AnimatedSwitcher(
       duration: branch != null && !MediaQuery.disableAnimationsOf(context)
           ? const Duration(seconds: 2)
@@ -1509,12 +1536,16 @@ class _LoginScreenState extends State<LoginScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(primary, style: const TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.w700,
-                )),
-                Text(secondary, style: const TextStyle(
-                  color: Color(0xFFD2E3FC), fontSize: 11,
-                )),
+                Text(primary,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    )),
+                Text(secondary,
+                    style: const TextStyle(
+                      color: Color(0xFFD2E3FC),
+                      fontSize: 11,
+                    )),
               ],
             ),
           ),
@@ -1598,23 +1629,23 @@ class _LoginScreenState extends State<LoginScreen>
             gradient: kIsWeb
                 ? null
                 : LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: compact
-                      ? [
-                          Colors.white.withValues(alpha: .90),
-                          Colors.white.withValues(alpha: .78)
-                        ]
-                      : theme.isLight
-                          ? [
-                              Colors.white.withValues(alpha: .86),
-                              Colors.white.withValues(alpha: .66),
-                            ]
-                          : [
-                              const Color(0xFF24384D).withValues(alpha: .82),
-                              const Color(0xFF152536).withValues(alpha: .90),
-                            ],
-                ),
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: compact
+                        ? [
+                            Colors.white.withValues(alpha: .90),
+                            Colors.white.withValues(alpha: .78)
+                          ]
+                        : theme.isLight
+                            ? [
+                                Colors.white.withValues(alpha: .86),
+                                Colors.white.withValues(alpha: .66),
+                              ]
+                            : [
+                                const Color(0xFF24384D).withValues(alpha: .82),
+                                const Color(0xFF152536).withValues(alpha: .90),
+                              ],
+                  ),
             borderRadius: BorderRadius.circular(kIsWeb ? 0 : 26),
             border: Border.all(
               color: Colors.white.withValues(alpha: theme.isLight ? .68 : .22),
@@ -1767,16 +1798,20 @@ class _LoginScreenState extends State<LoginScreen>
                     ),
                     child: AnimatedSwitcher(
                       duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero : const Duration(milliseconds: 160),
+                          ? Duration.zero
+                          : const Duration(milliseconds: 160),
                       child: loading
                           ? Row(
                               key: const ValueKey('sign-in-progress'),
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                if (!MediaQuery.disableAnimationsOf(context)) ...[
+                                if (!MediaQuery.disableAnimationsOf(
+                                    context)) ...[
                                   const SizedBox(
-                                    width: 18, height: 18,
-                                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                        color: Colors.white, strokeWidth: 2),
                                   ),
                                   const SizedBox(width: 10),
                                 ],
@@ -1787,8 +1822,10 @@ class _LoginScreenState extends State<LoginScreen>
                               key: ValueKey('sign-in-ready'),
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text('SIGN IN', style: TextStyle(
-                                  fontWeight: FontWeight.w900, letterSpacing: .7)),
+                                Text('SIGN IN',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: .7)),
                                 SizedBox(width: 12),
                                 Icon(Icons.arrow_forward_rounded, size: 20),
                               ],
@@ -3161,7 +3198,8 @@ class _BranchCelebrationPainter extends CustomPainter {
       canvas.rotate(index + progress * (index.isEven ? 2 : -2));
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset.zero, width: width, height: width * 1.7),
+          Rect.fromCenter(
+              center: Offset.zero, width: width, height: width * 1.7),
           const Radius.circular(1),
         ),
         paint,

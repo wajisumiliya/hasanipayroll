@@ -106,7 +106,9 @@ void main() {
     expect(text, contains('no matching approved OT'));
   });
 
-  test('completed FRN month prints untaken off-day pay while ignoring legacy hourly OT', () async {
+  test(
+      'completed FRN month prints untaken off-day pay while ignoring legacy hourly OT',
+      () async {
     final text = pdfContents(await AttendancePdfService.build(
       employeeId: 'FRN001',
       employeeName: 'Test employee',
@@ -120,15 +122,21 @@ void main() {
       days: [
         for (var i = 1; i <= 30; i++)
           AttendancePrintDay(
-            day: i, status: i == 15 ? 'OFF' : 'Present',
+            day: i,
+            status: i == 15 ? 'OFF' : 'Present',
             workingIn: i == 15 ? '' : '09:00',
             workingOut: i == 15 ? '' : '21:00',
-            morningIn: '', morningOut: '', afternoonIn: '', afternoonOut: '',
-            eveningIn: '', eveningOut: '',
+            morningIn: '',
+            morningOut: '',
+            afternoonIn: '',
+            afternoonOut: '',
+            eveningIn: '',
+            eveningOut: '',
             workMinutes: i == 15 ? 0 : 720,
             breakMinutes: i == 15 ? 0 : 90,
             netMinutes: i == 15 ? 0 : 630,
-            overtimeMinutes: i == 1 ? 90 : 0, lateMinutes: 0,
+            overtimeMinutes: i == 1 ? 90 : 0,
+            lateMinutes: 0,
           ),
       ],
     ));
@@ -155,12 +163,21 @@ void main() {
       days: [
         for (var i = 1; i <= 30; i++)
           AttendancePrintDay(
-            day: i, status: 'Present',
-            workingIn: '09:00', workingOut: '18:00',
-            morningIn: '', morningOut: '', afternoonIn: '', afternoonOut: '',
-            eveningIn: '', eveningOut: '',
-            workMinutes: 540, breakMinutes: 90, netMinutes: 450,
-            overtimeMinutes: i == 1 ? 90 : 0, lateMinutes: 0,
+            day: i,
+            status: 'Present',
+            workingIn: '09:00',
+            workingOut: '18:00',
+            morningIn: '',
+            morningOut: '',
+            afternoonIn: '',
+            afternoonOut: '',
+            eveningIn: '',
+            eveningOut: '',
+            workMinutes: 540,
+            breakMinutes: 90,
+            netMinutes: 450,
+            overtimeMinutes: i == 1 ? 90 : 0,
+            lateMinutes: 0,
           ),
       ],
     ));

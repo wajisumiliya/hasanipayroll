@@ -50,7 +50,8 @@ class AttendancePrintDay {
   final int? assignedNetMinutes;
   final bool isUnpaid;
   bool get countsAsUnpaid =>
-      isUnpaid || PayrollCalculationService.isSalaryDeductibleLeaveStatus(status);
+      isUnpaid ||
+      PayrollCalculationService.isSalaryDeductibleLeaveStatus(status);
 }
 
 class AttendancePrintSheet {
@@ -78,7 +79,10 @@ class AttendancePrintSheet {
   final double basicSalary;
   final double? payrollBasicSalary;
   final int? deductionMinutes;
-  final double? approvedOtAmount, estimatedHourlyOtAmount, lateDeductionAmount, unpaidDeductionAmount;
+  final double? approvedOtAmount,
+      estimatedHourlyOtAmount,
+      lateDeductionAmount,
+      unpaidDeductionAmount;
 }
 
 class AttendancePdfService {
@@ -180,9 +184,10 @@ class AttendancePdfService {
           assignedMinutes:
               day.assignedNetMinutes ?? (isForeignEmployee ? 630 : 450),
         ),
-        overtimeMinutes: isForeignEmployee || AttendanceNetHours.isPaidAbsence(day.status)
-            ? 0
-            : day.overtimeMinutes,
+        overtimeMinutes:
+            isForeignEmployee || AttendanceNetHours.isPaidAbsence(day.status)
+                ? 0
+                : day.overtimeMinutes,
         lateMinutes: day.lateMinutes,
         assignedNetMinutes: day.assignedNetMinutes,
         isUnpaid: day.isUnpaid,
@@ -209,9 +214,12 @@ class AttendancePdfService {
     final lastDay = DateTime.utc(sheet.month.year, sheet.month.month + 1, 0);
     final malaysiaNow = DateTime.now().toUtc().add(const Duration(hours: 8));
     final monthlyOffDays = PayrollCalculationService.monthlyOffDaysForOvertime(
-      employeeId: sheet.employeeId, isForeignEmployee: isForeignEmployee,
+      employeeId: sheet.employeeId,
+      isForeignEmployee: isForeignEmployee,
     );
-    if (monthlyOffDays > 0 && PayrollCalculationService.isEmployeeOvertimeEligible(sheet.employeeId)) {
+    if (monthlyOffDays > 0 &&
+        PayrollCalculationService.isEmployeeOvertimeEligible(
+            sheet.employeeId)) {
       for (final day in days) {
         if (day.day < 1 || day.day > lastDay.day) continue;
         final status = day.status.trim().toUpperCase();
@@ -220,7 +228,13 @@ class AttendancePdfService {
           status: status,
           worked: worked,
           isUnpaid: day.countsAsUnpaid,
-          isPublicHoliday: const {'PH', 'PH-OFF', 'PH-SPL', 'PH-GANTI', 'PH-GUNTI'}.contains(status),
+          isPublicHoliday: const {
+            'PH',
+            'PH-OFF',
+            'PH-SPL',
+            'PH-GANTI',
+            'PH-GUNTI'
+          }.contains(status),
         )) recorded.add(day.day);
         if (status == 'OFF') (worked ? workedOff : offTaken).add(day.day);
       }
@@ -230,7 +244,8 @@ class AttendancePdfService {
       workedOffDays: workedOff.length,
       monthlyOffDays: monthlyOffDays,
       completeMonth: recorded.length == lastDay.day &&
-          !lastDay.isAfter(DateTime.utc(malaysiaNow.year, malaysiaNow.month, malaysiaNow.day)),
+          !lastDay.isAfter(DateTime.utc(
+              malaysiaNow.year, malaysiaNow.month, malaysiaNow.day)),
     );
     final restDayAmount = PayrollCalculationService.foreignRestDayOtPay(
       basicSalary: sheet.payrollBasicSalary ?? sheet.basicSalary,
@@ -238,20 +253,25 @@ class AttendancePdfService {
       employeeId: sheet.employeeId,
     );
     final offDayOtMinutes = PayrollCalculationService.offDayOvertimeMinutes(
-      restDays, isForeignEmployee: isForeignEmployee,
+      restDays,
+      isForeignEmployee: isForeignEmployee,
     );
     final approvedOtMinutes = otTotal + offDayOtMinutes;
     // Print paths supply a current hourly estimate for mixed OT where possible.
     // Older saved payroll has one combined amount that must not be counted twice.
     final savedCombinedOt = !estimatedAmounts && restDays > 0 && otTotal > 0
-        ? sheet.approvedOtAmount : null;
-    final hourlyOtAmount = otTotal == 0 ? 0.0
+        ? sheet.approvedOtAmount
+        : null;
+    final hourlyOtAmount = otTotal == 0
+        ? 0.0
         : sheet.estimatedHourlyOtAmount ??
-          (savedCombinedOt == null ? sheet.approvedOtAmount : null);
+            (savedCombinedOt == null ? sheet.approvedOtAmount : null);
     final approvedOtAmount = hourlyOtAmount == null
         ? savedCombinedOt
-        : restDays == 0 ? hourlyOtAmount
-          : PayrollCalculationService.roundPayrollAmount(hourlyOtAmount + restDayAmount);
+        : restDays == 0
+            ? hourlyOtAmount
+            : PayrollCalculationService.roundPayrollAmount(
+                hourlyOtAmount + restDayAmount);
     final lateTotal = days.fold<int>(0, (sum, day) => sum + day.lateMinutes);
     // Arrival lateness and net-work shortfall are different measurements.
     // Never infer a deductible shortage from arrival minutes alone.
@@ -265,13 +285,14 @@ class AttendancePdfService {
     // only a fallback; saved payroll amounts are never rewritten by printing.
     final unpaidSalary = sheet.payrollBasicSalary ??
         (sheet.basicSalary > 0 ? sheet.basicSalary : null);
-    final dailyRate = unpaidSalary != null && unpaidSalary.isFinite && unpaidSalary >= 0
-        ? PayrollCalculationService.unpaidDailyRate(
-            basicSalary: unpaidSalary,
-            month: month,
-            isForeignEmployee: isForeignEmployee,
-          )
-        : null;
+    final dailyRate =
+        unpaidSalary != null && unpaidSalary.isFinite && unpaidSalary >= 0
+            ? PayrollCalculationService.unpaidDailyRate(
+                basicSalary: unpaidSalary,
+                month: month,
+                isForeignEmployee: isForeignEmployee,
+              )
+            : null;
     final recurringSalaryDeduction =
         PayrollCalculationService.recurringMonthlySalaryDeduction(
       employeeId: sheet.employeeId,
@@ -351,15 +372,20 @@ class AttendancePdfService {
                   pw.SizedBox(width: 5),
                   _summary(
                     'APPROVED OT',
-                    isForeignEmployee ? 'Payable off days'
-                        : restDays > 0 ? 'Hourly + payable off days' : 'Authorized overtime only',
+                    isForeignEmployee
+                        ? 'Payable off days'
+                        : restDays > 0
+                            ? 'Hourly + payable off days'
+                            : 'Authorized overtime only',
                     approvedOtMinutes,
                     PdfColors.black,
                     approvedOtAmount,
                   ),
                 ],
               ),
-              if (unpaidDays.isNotEmpty || recurringSalaryDeduction > 0 || unpaidMismatch)
+              if (unpaidDays.isNotEmpty ||
+                  recurringSalaryDeduction > 0 ||
+                  unpaidMismatch)
                 pw.Padding(
                   padding: const pw.EdgeInsets.only(top: 5),
                   child: pw.Text(
@@ -392,7 +418,8 @@ class AttendancePdfService {
                     '${isForeignEmployee ? "" : "Hourly OT: ${_duration(otTotal)}. "}'
                     '${hourlyOtAmount == null && savedCombinedOt != null ? "RM total from saved payroll. " : "Attendance estimate. "}'
                     'Printing does not change payroll.',
-                    style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold),
+                    style: pw.TextStyle(
+                        fontSize: 7, fontWeight: pw.FontWeight.bold),
                   ),
                 ),
               if (shortfallTotal == 0 && (lateDeductionAmount ?? 0) > 0)
@@ -401,7 +428,9 @@ class AttendancePdfService {
                     child: pw.Text(
                         'Review saved payroll: the late deduction has no matching deductible shortfall in current attendance.',
                         style: const pw.TextStyle(fontSize: 6))),
-              if (!estimatedAmounts && otTotal == 0 && (sheet.approvedOtAmount ?? 0) > restDayAmount + .049)
+              if (!estimatedAmounts &&
+                  otTotal == 0 &&
+                  (sheet.approvedOtAmount ?? 0) > restDayAmount + .049)
                 pw.Padding(
                     padding: const pw.EdgeInsets.only(top: 5),
                     child: pw.Text(

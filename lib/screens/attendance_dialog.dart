@@ -1128,14 +1128,19 @@ class _AttendanceDialogState extends State<AttendanceDialog> {
             ],
       );
       final needsEstimate = approvedOtAmount == null;
-      final estimateMixedOvertime = !_isForeignEmployee && !needsEstimate &&
+      final estimateMixedOvertime = !_isForeignEmployee &&
+          !needsEstimate &&
           printSalary != null &&
           PayrollCalculationService.monthlyOffDaysForOvertime(
-            employeeId: _employeeId(), isForeignEmployee: _isForeignEmployee,
-          ) > 0 && days.any((day) => day.overtimeMinutes > 0);
+                employeeId: _employeeId(),
+                isForeignEmployee: _isForeignEmployee,
+              ) >
+              0 &&
+          days.any((day) => day.overtimeMinutes > 0);
       if (needsEstimate || estimateMixedOvertime) {
         try {
-          final estimate = await AttendancePayrollService.previewEmployeePayroll(
+          final estimate =
+              await AttendancePayrollService.previewEmployeePayroll(
             employee: {
               ...widget.employee,
               'employee_id': _employeeId(),

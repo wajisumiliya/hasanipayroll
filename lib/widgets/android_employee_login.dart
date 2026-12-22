@@ -111,7 +111,8 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin>
       if (_remember) {
         final preferences = await SharedPreferences.getInstance();
         if (mounted && _remember) {
-          await preferences.setString(_identifierKey, widget.username.text.trim());
+          await preferences.setString(
+              _identifierKey, widget.username.text.trim());
         }
       }
     } catch (_) {
@@ -149,7 +150,8 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin>
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
               child: SingleChildScrollView(
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Column(
                   children: [
@@ -222,7 +224,8 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin>
                                   keyboardType: TextInputType.emailAddress,
                                   textInputAction: TextInputAction.next,
                                   autofillHints: const [AutofillHints.username],
-                                  decoration: _input('Employee ID / Email', Icons.person_outline_rounded),
+                                  decoration: _input('Employee ID / Email',
+                                      Icons.person_outline_rounded),
                                 ),
                                 const SizedBox(height: 12),
                                 TextField(
@@ -235,19 +238,32 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin>
                                   textInputAction: TextInputAction.done,
                                   autofillHints: const [AutofillHints.password],
                                   onSubmitted: (_) => _submit(),
-                                  decoration: _input('Password', Icons.lock_outline_rounded,
+                                  decoration: _input(
+                                    'Password',
+                                    Icons.lock_outline_rounded,
                                     suffix: IconButton(
-                                      tooltip: widget.obscurePassword ? 'Show password' : 'Hide password',
-                                      onPressed: widget.loading ? null : widget.onTogglePassword,
-                                      icon: Icon(widget.obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                                      tooltip: widget.obscurePassword
+                                          ? 'Show password'
+                                          : 'Hide password',
+                                      onPressed: widget.loading
+                                          ? null
+                                          : widget.onTogglePassword,
+                                      icon: Icon(widget.obscurePassword
+                                          ? Icons.visibility_off_outlined
+                                          : Icons.visibility_outlined),
                                     ),
                                   ),
                                 ),
                                 if (widget.error != null)
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 10),
-                                    child: Semantics(liveRegion: true, child: Text(widget.error!,
-                                      style: TextStyle(color: Theme.of(context).colorScheme.error))),
+                                    child: Semantics(
+                                        liveRegion: true,
+                                        child: Text(widget.error!,
+                                            style: TextStyle(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .error))),
                                   ),
                                 FilledButton.icon(
                                   onPressed: widget.loading ? null : _submit,
@@ -255,13 +271,24 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin>
                                     minimumSize: const Size.fromHeight(50),
                                     backgroundColor: _navy,
                                     foregroundColor: Colors.white,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(20)),
                                   ),
                                   icon: widget.loading
-                                      ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                                      ? const SizedBox.square(
+                                          dimension: 18,
+                                          child: CircularProgressIndicator(
+                                              color: Colors.white,
+                                              strokeWidth: 2))
                                       : const Icon(Icons.lock_rounded),
-                                  label: Text(widget.loading ? 'Please wait…' : 'Secure Login',
-                                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                                  label: Text(
+                                      widget.loading
+                                          ? 'Please wait…'
+                                          : 'Secure Login',
+                                      style: const TextStyle(
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w700)),
                                 ),
                                 Wrap(
                                   alignment: WrapAlignment.spaceBetween,
@@ -275,15 +302,21 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin>
                                             value: _remember,
                                             onChanged: widget.loading
                                                 ? null
-                                                : (value) => _setRemember(value ?? false),
+                                                : (value) => _setRemember(
+                                                    value ?? false),
                                           ),
                                           const Text('Remember Me'),
                                         ],
                                       ),
                                     ),
                                     TextButton(
-                                      onPressed: widget.loading ? null : widget.onForgotPassword,
-                                      child: const Text('Forgot Password?', style: TextStyle(decoration: TextDecoration.underline)),
+                                      onPressed: widget.loading
+                                          ? null
+                                          : widget.onForgotPassword,
+                                      child: const Text('Forgot Password?',
+                                          style: TextStyle(
+                                              decoration:
+                                                  TextDecoration.underline)),
                                     ),
                                   ],
                                 ),
@@ -294,13 +327,18 @@ class _AndroidEmployeeLoginState extends State<AndroidEmployeeLogin>
                                           ? null
                                           : widget.onFingerprint,
                                       icon: const Icon(Icons.fingerprint),
-                                      label: const Text('Login with Fingerprint'),
+                                      label:
+                                          const Text('Login with Fingerprint'),
                                     ),
                                   ),
                                 if (widget.fingerprintEnabled)
-                                  Center(child: TextButton(
-                                    onPressed: widget.loading ? null : widget.onRemoveFingerprint,
-                                    child: const Text('Remove fingerprint login'),
+                                  Center(
+                                      child: TextButton(
+                                    onPressed: widget.loading
+                                        ? null
+                                        : widget.onRemoveFingerprint,
+                                    child:
+                                        const Text('Remove fingerprint login'),
                                   )),
                               ],
                             ),

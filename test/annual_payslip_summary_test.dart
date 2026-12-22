@@ -34,8 +34,8 @@ void main() {
       'bonus': 500,
       'epfEmployee': 220,
     });
-    final summary = AnnualPayslipSummary(
-        employeeId: 'E1', year: 2026, records: [record]);
+    final summary =
+        AnnualPayslipSummary(employeeId: 'E1', year: 2026, records: [record]);
     final month = AnnualPayslipExport.salaryRows(summary)[10];
     expect(month[4], '75.00');
     expect(month[8], '2,355.00');
@@ -74,15 +74,19 @@ void main() {
       year: 2026,
       records: [saved('E2', '2026-11-01', 2400)],
     );
-    final december = AnnualPayslipExport.salaryRows(first, missingAmount: '')[11];
+    final december =
+        AnnualPayslipExport.salaryRows(first, missingAmount: '')[11];
     expect(december.take(2), ['12', 'DECEMBER']);
     expect(december.skip(2), everyElement(isEmpty));
     final pdf = await AnnualPayslipExport.bulkPdf(
-      [(summary: first, name: 'First Employee'),
-       (summary: second, name: 'Second Employee')],
+      [
+        (summary: first, name: 'First Employee'),
+        (summary: second, name: 'Second Employee')
+      ],
       branch: 'Sungai Petani',
     );
-    expect(RegExp(r'/Type\s*/Page\b').allMatches(latin1.decode(pdf)), hasLength(2));
+    expect(RegExp(r'/Type\s*/Page\b').allMatches(latin1.decode(pdf)),
+        hasLength(2));
     final contents = pdfContents(pdf);
     expect(contents, contains('First Employee'));
     expect(contents, contains('Second Employee'));

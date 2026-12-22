@@ -163,29 +163,36 @@ class AttendanceBatchPrintService {
       double overtime, lateAmount, unpaid;
       double? estimatedHourlyOtAmount;
       Future<PayrollGenerationItem> estimate(Map<String, dynamic> salary) =>
-        AttendancePayrollService.previewEmployeePayroll(
-          employee: employee, month: month, attendance: records,
-          salaryDefault: {
-            ...salary,
-            'epf_enabled': false,
-            'socso_enabled': false,
-            'eis_enabled': false,
-          },
-          rosterRows: rosterRows,
-        );
+          AttendancePayrollService.previewEmployeePayroll(
+            employee: employee,
+            month: month,
+            attendance: records,
+            salaryDefault: {
+              ...salary,
+              'epf_enabled': false,
+              'socso_enabled': false,
+              'eis_enabled': false,
+            },
+            rosterRows: rosterRows,
+          );
       if (saved.isNotEmpty) {
         double amount(String key) =>
             double.tryParse('${saved.first[key]}') ?? 0;
         overtime = amount('overtime');
         lateAmount = amount('late_deduction');
         unpaid = amount('unpaid_deduction');
-        if (!foreign && salary != null && days.any((day) => day.overtimeMinutes > 0) &&
+        if (!foreign &&
+            salary != null &&
+            days.any((day) => day.overtimeMinutes > 0) &&
             PayrollCalculationService.monthlyOffDaysForOvertime(
-              employeeId: id, isForeignEmployee: foreign,
-            ) > 0) {
+                  employeeId: id,
+                  isForeignEmployee: foreign,
+                ) >
+                0) {
           try {
             final preview = await estimate(salary);
-            if (preview.calculated) estimatedHourlyOtAmount = preview.hourlyOvertimeAmount;
+            if (preview.calculated)
+              estimatedHourlyOtAmount = preview.hourlyOvertimeAmount;
           } catch (_) {
             // A saved combined amount is still printable when a preview is unavailable.
           }

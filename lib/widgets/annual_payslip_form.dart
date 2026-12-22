@@ -14,7 +14,8 @@ class AnnualPayslipForm extends StatelessWidget {
   Widget table(
       List<String> headers, List<List<String>> rows, List<double> widths) {
     final salary = headers.length == AnnualPayslipSummary.salaryHeaders.length;
-    Widget cell(String text, {bool header = false, bool total = false, int column = 0}) =>
+    Widget cell(String text,
+            {bool header = false, bool total = false, int column = 0}) =>
         Container(
           constraints: BoxConstraints(minHeight: header ? 44 : 33),
           alignment: header
@@ -28,30 +29,41 @@ class AnnualPayslipForm extends StatelessWidget {
               style: TextStyle(
                   color: header ? Colors.white : const Color(0xFF102D50),
                   fontSize: 14,
-                  fontWeight: header || total || (salary && AnnualPayslipSummary.boldSalaryColumns.contains(column))
-                      ? FontWeight.bold : FontWeight.normal)),
+                  fontWeight: header ||
+                          total ||
+                          (salary &&
+                              AnnualPayslipSummary.boldSalaryColumns
+                                  .contains(column))
+                      ? FontWeight.bold
+                      : FontWeight.normal)),
         );
     return Table(
-      border: const TableBorder(horizontalInside: BorderSide(color: Color(0xFFD7E1EC))),
+      border: const TableBorder(
+          horizontalInside: BorderSide(color: Color(0xFFD7E1EC))),
       defaultVerticalAlignment: TableCellVerticalAlignment.middle,
       columnWidths: {
         for (var i = 0; i < widths.length; i++) i: FlexColumnWidth(widths[i])
       },
       children: [
-        TableRow(decoration: const BoxDecoration(color: Color(0xFF102D50)), children: [
-          for (var i = 0; i < headers.length; i++)
-            cell(headers[i], header: true, column: i)
-        ]),
+        TableRow(
+            decoration: const BoxDecoration(color: Color(0xFF102D50)),
+            children: [
+              for (var i = 0; i < headers.length; i++)
+                cell(headers[i], header: true, column: i)
+            ]),
         for (var r = 0; r < rows.length; r++)
           TableRow(
             decoration: BoxDecoration(
               color: salary && r == rows.length - 1
                   ? const Color(0xFFDCEAFA)
-                  : r.isOdd ? const Color(0xFFF2F6FB) : Colors.white,
+                  : r.isOdd
+                      ? const Color(0xFFF2F6FB)
+                      : Colors.white,
             ),
             children: [
               for (var i = 0; i < rows[r].length; i++)
-                cell(rows[r][i], column: i, total: salary && r == rows.length - 1),
+                cell(rows[r][i],
+                    column: i, total: salary && r == rows.length - 1),
             ],
           ),
       ],
@@ -78,7 +90,8 @@ class AnnualPayslipForm extends StatelessWidget {
                             child: Image.asset('assets/hasani_books_logo.jpg',
                                 width: 320, height: 65, fit: BoxFit.contain)),
                         Center(
-                            child: Text('Annual Salary Report · ${summary.year}',
+                            child: Text(
+                                'Annual Salary Report · ${summary.year}',
                                 style: const TextStyle(
                                     fontSize: 24,
                                     fontWeight: FontWeight.bold,
@@ -90,21 +103,38 @@ class AnnualPayslipForm extends StatelessWidget {
                           child: Text.rich(
                             TextSpan(children: [
                               TextSpan(
-                                text: 'Employee  $name   |   ID  ${summary.employeeId}',
-                                style: const TextStyle(fontWeight: FontWeight.bold),
+                                text:
+                                    'Employee  $name   |   ID  ${summary.employeeId}',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold),
                               ),
                               TextSpan(
-                                text: '${branch.isEmpty ? '' : '   |   Branch  $branch'}   |   All amounts in RM',
+                                text:
+                                    '${branch.isEmpty ? '' : '   |   Branch  $branch'}   |   All amounts in RM',
                               ),
                             ]),
-                            style: const TextStyle(fontSize: 16, color: Color(0xFF102D50)),
+                            style: const TextStyle(
+                                fontSize: 16, color: Color(0xFF102D50)),
                           ),
                         ),
                         const SizedBox(height: 14),
-                        table(
-                            AnnualPayslipSummary.salaryHeaders,
-                            AnnualPayslipExport.salaryRows(summary),
-                            [.85, 1.35, .95, 1.18, .9, 1.02, 1, 1.05, 1.12, 1, 1, 1, 1.04, 1.15]),
+                        table(AnnualPayslipSummary.salaryHeaders,
+                            AnnualPayslipExport.salaryRows(summary), [
+                          .85,
+                          1.35,
+                          .95,
+                          1.18,
+                          .9,
+                          1.02,
+                          1,
+                          1.05,
+                          1.12,
+                          1,
+                          1,
+                          1,
+                          1.04,
+                          1.15
+                        ]),
                         const SizedBox(height: 30),
                         Center(
                             child: Text(

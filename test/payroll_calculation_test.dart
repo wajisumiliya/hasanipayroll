@@ -12,12 +12,18 @@ void main() {
             workedOffDays: worked,
             completeMonth: complete);
     expect(days(1, 0), 1);
-    expect(PayrollCalculationService.foreignRestDayOtPay(
-      basicSalary: 2000, payableDays: days(1, 0),
-    ), 71.40);
-    expect(PayrollCalculationService.foreignRestDayOtPay(
-      basicSalary: 2000, payableDays: days(2, 0),
-    ), 0);
+    expect(
+        PayrollCalculationService.foreignRestDayOtPay(
+          basicSalary: 2000,
+          payableDays: days(1, 0),
+        ),
+        71.40);
+    expect(
+        PayrollCalculationService.foreignRestDayOtPay(
+          basicSalary: 2000,
+          payableDays: days(2, 0),
+        ),
+        0);
     expect(days(0, 0), 2);
     expect(days(2, 0), 0);
     expect(days(3, 0), 0);
@@ -28,20 +34,32 @@ void main() {
 
   test('BPR010 receives local off-day OT using salary divided by 26', () {
     final entitlement = PayrollCalculationService.monthlyOffDaysForOvertime(
-      employeeId: 'bpr010', isForeignEmployee: false,
+      employeeId: 'bpr010',
+      isForeignEmployee: false,
     );
-    int payableDays(int taken) => PayrollCalculationService.foreignRestDayOtDays(
-      offDaysTaken: taken, workedOffDays: 0, completeMonth: true,
-      monthlyOffDays: entitlement,
-    );
+    int payableDays(int taken) =>
+        PayrollCalculationService.foreignRestDayOtDays(
+          offDaysTaken: taken,
+          workedOffDays: 0,
+          completeMonth: true,
+          monthlyOffDays: entitlement,
+        );
     expect(entitlement, 4);
     expect(payableDays(3), 1);
-    expect(PayrollCalculationService.foreignRestDayOtPay(
-      basicSalary: 2000, payableDays: payableDays(3), employeeId: 'BPR010',
-    ), 76.90);
-    expect(PayrollCalculationService.foreignRestDayOtPay(
-      basicSalary: 2500, payableDays: payableDays(0), employeeId: 'bpr010',
-    ), 384.60);
+    expect(
+        PayrollCalculationService.foreignRestDayOtPay(
+          basicSalary: 2000,
+          payableDays: payableDays(3),
+          employeeId: 'BPR010',
+        ),
+        76.90);
+    expect(
+        PayrollCalculationService.foreignRestDayOtPay(
+          basicSalary: 2500,
+          payableDays: payableDays(0),
+          employeeId: 'bpr010',
+        ),
+        384.60);
   });
 
   test('attendance report disqualification removes the full allowance', () {
