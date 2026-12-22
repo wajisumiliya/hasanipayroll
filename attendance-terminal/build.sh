@@ -23,5 +23,5 @@ java -jar "$ECJ_JAR" -source 8 -target 8 -classpath "$ANDROID_JAR" -d build/clas
 : "${SIGNING_KEYSTORE:?Set path to the existing pilot signing keystore}"
 : "${SIGNING_STORE_PASSWORD:?Set keystore password}"
 : "${SIGNING_KEY_PASSWORD:?Set key password}"
-"$BUILD_TOOLS/apksigner" sign --ks "$SIGNING_KEYSTORE" --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD --out Hasani-Smart-Attendance-V3.2-HED2073.apk build/aligned.apk
-"$BUILD_TOOLS/apksigner" verify --verbose --print-certs Hasani-Smart-Attendance-V3.2-HED2073.apk
+"$BUILD_TOOLS/apksigner" sign --ks "$SIGNING_KEYSTORE" --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD --out Hasani-Smart-Attendance-V3.3-HED2073.apk build/aligned.apk
+"$BUILD_TOOLS/apksigner" verify --verbose --print-certs Hasani-Smart-Attendance-V3.3-HED2073.apk

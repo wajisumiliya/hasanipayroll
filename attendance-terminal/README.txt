@@ -115,3 +115,32 @@ V3.2 — Dual-phase enrollment readiness
   templates, device tokens or private signing keys in the repository.
 - VersionCode 18; versionName 3.2. Same existing app package, persistent
   preferences, signing key, pilot device key and unchanged backend.
+
+V3.3 — Flexible Attendance (unassigned shifts)
+- Backend must deploy first. V3.2 clients can also use this server behavior.
+- Approved pilot-only fallback when neither daily nor weekly shift is assigned:
+  720 minutes elapsed from actual MAIN IN, 90 minutes provisional total break
+  allowance (630 minutes nominal net). Any existing assigned shift wins.
+  HED2073's server-authenticated current active branch is the only default scope;
+  this follows that employee's branch only after authorized re-registration.
+  No other employees or shared terminals are enabled.
+- Until departure threshold, a break begins in the existing MYT morning
+  (before 12), afternoon (12–16) or evening (16 onward) field. An open break
+  returns first, even after threshold. No forced break, truncation, generated
+  punches, overwrite, or wage calculation. Existing one pair per named period,
+  duplicate cooldown, first-IN and MAIN-OUT windows remain. Repeated breaks
+  within one period, early departure, overnight, incomplete/duplicate or
+  non-working rosters need administrator review. Actual overbreak is retained.
+- Optional Render ATTENDANCE_PILOT_BRANCH_FALLBACKS JSON overrides pilot default.
+  Example placeholder (replace BRANCH_ID with canonical ID):
+  {"BRANCH_ID":{"durationMinutes":720,"breakAllowanceMinutes":90}}
+  Explicit map without matching key disables fallback for that branch; {} disables
+  entirely. Optional "*" applies only inside this existing restricted pilot API;
+  never bypasses device employee/branch authorization. Alternative fixed-hours
+  rule accepts {"start":"08:00","end":"20:00","breaks":{"MORNING":["09:00","12:00"],"AFTERNOON":["12:00","16:00"],"EVENING":["16:00","19:00"]}}.
+  Invalid configuration fails closed. No default shift is written.
+- Status reports pending actual-punch reconciliation if shift is not assigned;
+  actual roster later replaces provisional guidance. HQ existing monthly
+  reconciliation uses the original punch columns and freshly loaded rosters.
+  Existing payroll calculation, submission and payment require normal HQ review.
+- VersionCode 19 / name 3.3, original permanent signing certificate required.

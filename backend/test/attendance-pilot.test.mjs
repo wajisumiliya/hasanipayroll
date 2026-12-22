@@ -193,3 +193,60 @@ test('automatic terminal: normal eight punches, skipped break, cooldown and shif
  const c=makeChallenge('secret','MAIN IN',{date:'2026-12-22'},1000,true,true);
  assert.equal(readChallenge('secret',c,2000).automatic,true);
 });
+
+test('registered pilot fallback: 12 elapsed hours, flexible 90-minute breaks, no rewrite when roster later assigned',async()=>{
+ let fixed=new Date('2026-12-22T00:00:00Z'),saved=null,roster=null,writes=0;
+ const routes={};const app={get:(p,...h)=>routes[p]=h.at(-1),post:(p,...h)=>routes[p]=h.at(-1)};
+ const query=async(sql,params)=>{
+  if(sql.startsWith('SELECT to_jsonb'))return {rows:saved?[{row:saved}]:[]};
+  if(sql.startsWith('SELECT e.branch_id'))return {rows:[{branch_id:'B'}]};
+  if(sql.includes('FROM public.daily_rosters'))return {rows:roster?[roster]:[]};
+  if(sql.includes('FROM public.monthly_rosters'))return {rows:[]};
+  if(sql.startsWith('INSERT')){writes++;saved={...row,attendance_date:params[2],check_in:params[3]};return {rowCount:1,rows:[{saved_time:params[3]}]};}
+  if(sql.startsWith('UPDATE')){writes++;saved[sql.match(/SET ([a-z_]+)=/)[1]]=params[0];return {rowCount:1,rows:[{saved_time:params[0]}]};}
+  return {rows:[]};
+ };
+ installAttendancePilot(app,{authenticate(){},pool:{query,connect:async()=>({query,release(){}})},challengeSecret:'secret',env,now:()=>fixed});
+ const call=async(path,body,identity={})=>{let status=200,payload;await routes['/api/attendance-pilot/'+path]({...identity,body},{set(){},status(n){status=n;return this;},json(p){payload=p;return this;}});return {status,payload};};
+ const admin={user:{role:'admin',isActive:true}};
+ const c=(await call('register-challenge',{employeeId:'HED2073',branchId:'B',publicKey:env.ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY},admin)).payload.challenge;
+ const reg=await call('register',{challenge:c,signature:sign('sha256',Buffer.from(c),privateKey).toString('base64')},admin);
+ const device={headers:{authorization:'Bearer '+reg.payload.deviceToken}};
+ const stamps=['08:00:00','10:00:00','10:30:00','13:00:00','13:30:00','17:00:00','17:30:00','20:00:00'];
+ const actions=['MAIN IN','MORNING IN','MORNING OUT','AFTERNOON IN','AFTERNOON OUT','EVENING IN','EVENING OUT','MAIN OUT'];
+ for(let i=0;i<actions.length;i++){
+  fixed=new Date('2026-12-22T'+stamps[i]+'+08:00');
+  const ch=await call('device/challenge',{automatic:true},device);
+  assert.equal(ch.status,200,JSON.stringify(ch));assert.equal(ch.payload.action,actions[i]);
+  const challenge=ch.payload.challenge,signature=sign('sha256',Buffer.from(challenge),privateKey).toString('base64');
+  const punch=await call('device/punch',{challenge,signature},device);
+  assert.equal(punch.status,200,JSON.stringify(punch));assert.equal(punch.payload.time,stamps[i]);
+ }
+ const pending=(await call('device/status',null,device)).payload.insights;
+ assert.equal(pending.reconciliation.state,'PENDING_SHIFT');assert.equal(pending.fallback.durationMinutes,720);assert.equal(pending.fallback.breakAllowanceMinutes,90);assert.equal(pending.usedSeconds,5400);
+ assert.equal(pending.allowanceSeconds,null);assert.equal(pending.lateSeconds,null);assert.equal(pending.earlySeconds,null);
+ const before={...saved};
+ roster={branch_id:'B',shift_start:'08:00:00',shift_end:'20:00:00',break_minutes:90,assignment_type:'SHIFT'};
+ const after=(await call('device/status',null,device)).payload.insights;
+ assert.equal(after.reconciliation.state,'SHIFT_ASSIGNED');assert.equal(after.allowanceSeconds,5400);assert.equal(after.earlySeconds,0);assert.equal(after.lateSeconds,0);
+ assert.deepEqual(saved,before);assert.equal(writes,8);
+});
+
+test('fallback config exact branch, invalid policy, no inference on missing scope, overnight, or protected row',async()=>{
+ const {branchFallback,pilotBranchFallback,absentRoster,classifyFallback}=await import('../src/attendance-fallback.js');
+ const raw=JSON.stringify({A:{durationMinutes:720,breakAllowanceMinutes:90},B:{start:'08:00',end:'20:00',breaks:{MORNING:['09:00','11:00'],AFTERNOON:['12:00','15:00'],EVENING:['16:00','18:00']}}});
+ assert.equal(branchFallback(raw,'a').durationMinutes,720);assert.equal(branchFallback(raw,'C'),null);
+ assert.equal(pilotBranchFallback(undefined,'A').pilotOnly,true);assert.equal(pilotBranchFallback(undefined,''),null);assert.equal(pilotBranchFallback(raw,'C'),null);
+ assert.throws(()=>branchFallback('{"A":{"durationMinutes":720,"breakAllowanceMinutes":721}}','A'));
+ assert.throws(()=>branchFallback('{"A":{"start":"08:00","end":"20:00","breaks":{"MORNING":["09:00","15:00"],"AFTERNOON":["13:00","14:00"]}}}','A'));
+ const active={...row,check_in:'08:00:30'},stamp={time:'20:00:29',minute:1200},rule=branchFallback(raw,'A');
+ assert.equal(classifyFallback(rule,stamp,active),'EVENING IN');
+ assert.equal(classifyFallback(rule,{...stamp,time:'20:00:30'},active),'MAIN OUT');
+ assert.equal(classifyFallback(rule,stamp,{...active,check_in:'12:30:00'}),null);
+ assert.equal(classifyFallback(branchFallback(raw,'B'),{time:'11:30:00',minute:690},active),null);
+ assert.equal(absentRoster(null),true);assert.equal(absentRoster({source:'DAILY',assignment_type:'OFF'}),false);
+ assert.equal(absentRoster({source:'ROSTER_UNAVAILABLE'}),false);
+ assert.equal(automaticPunch(active,{time:'13:00:00',minute:780},false,false,{source:'ROSTER_DUPLICATE'},rule).action,null);
+ assert.equal(automaticPunch({...active,is_submitted:true},stamp,false,false,null,rule).action,null);
+ assert.equal(automaticPunch(active,{time:'18:00:00',minute:1080},false,false,{shift_start:'08:00',shift_end:'18:00',assignment_type:'SHIFT'},rule).action,'MAIN OUT');
+});
