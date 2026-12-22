@@ -116,9 +116,27 @@ export function smartPlan(row,stamp,canCreate,testing=false,shiftEnd=null){
  const ordered=[recommended,...choices.filter(a=>a!==recommended)];
  return {choices:ordered,auto:null,recommended,message:open&&choices.includes('MAIN OUT')?'An open break remains. Confirm break OUT or MAIN OUT; an unfinished break needs administrator review.':'Confirm the intended operation. A missed punch must not be guessed.'};
 }
+// Opt-in terminal mode: use the current shift and clock band, not the next
+// unused break. Never silently invent a missed break or an early departure.
+export function automaticPunch(row,stamp,canCreate,testing,roster){
+ const plan=smartPlan(row,stamp,canCreate,testing);
+ const choices=plan.choices;
+ const reject=message=>({action:null,message});
+ if(!choices.length)return reject(plan.message);
+ const choose=action=>choices.includes(action)?{action,message:null}:reject('No eligible automatic punch; ask administrator to review.');
+ if(!present(row?.check_in))return choose('MAIN IN');
+ const open=choices.filter(a=>a!=='MAIN OUT'&&a.endsWith(' OUT'));
+ if(open.length===1)return choose(open[0]);
+ if(open.length>1)return reject('Multiple unfinished breaks; administrator review required.');
+ const shift=shiftInsights(row,stamp,roster).shift;
+ if(shift.state!=='ASSIGNED')return reject('Assigned working shift required for automatic break or departure.');
+ if(clockSeconds(stamp.time)>=clockSeconds(shift.end))return choose('MAIN OUT');
+ const band=stamp.minute<720?'MORNING IN':stamp.minute<960?'AFTERNOON IN':'EVENING IN';
+ return choose(band);
+}
 const mac=(secret,body)=>createHmac('sha256',secret).update('hasani-pilot-v1:').update(body).digest();
-export function makeChallenge(secret,action,stamp,now=Date.now(),smart=false){
- const payload={v:1,employee:EMPLOYEE,action,date:stamp.date,exp:now+90000,nonce:randomBytes(24).toString('base64url'),...(smart?{smart:true}:{})};
+export function makeChallenge(secret,action,stamp,now=Date.now(),smart=false,automatic=false){
+ const payload={v:1,employee:EMPLOYEE,action,date:stamp.date,exp:now+90000,nonce:randomBytes(24).toString('base64url'),...(smart?{smart:true}:{}),...(automatic?{automatic:true}:{})};
  const body=Buffer.from(JSON.stringify(payload)).toString('base64url');
  return body+'.'+mac(secret,body).toString('base64url');
 }
@@ -221,19 +239,29 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
  app.get(prefix+'status',header,authenticate,run(statusHandler));
  app.get(prefix+'device/status',header,run(statusHandler,'device'));
  const challengeHandler=async(req,key,device)=>{
-  const action=req.body?.action,issued=now(),s=clock(issued);
-  const row=await rowFor(pool,s.date);validatePunch(action,row,s.minute,testWindow(device,s.date));
+  let action=req.body?.action;const issued=now(),s=clock(issued);
+  const row=await rowFor(pool,s.date);
   const canCreate=!row&&!!await creationBranch(pool,s.date);
   if(!row&&!canCreate)throw fail(409,'No eligible attendance row; ask payroll admin to review employee and branch.');
-  const smart=!!device&&req.body?.smart===true;
+  const automatic=!!device&&req.body?.automatic===true;
+  if(req.body?.automatic===true&&!device)throw fail(403,'Automatic mode requires registered device.');
+  if(automatic){
+   if(action!==undefined)throw fail(400,'Automatic mode does not accept manual action.');
+   const selected=automaticPunch(row,s,canCreate,testWindow(device,s.date),await scheduledRoster(s.date,device.branch));
+   if(!selected.action)throw fail(409,selected.message);
+   action=selected.action;
+  }
+  validatePunch(action,row,s.minute,testWindow(device,s.date));
+  const smart=!!device&&(req.body?.smart===true||automatic);
   if(smart&&!smartPlan(row,s,canCreate,testWindow(device,s.date)).choices.includes(action))throw fail(409,'Smart punch is not available. Refresh attendance and try again.');
-  return {challenge:makeChallenge(challengeSecret,action,s,issued.getTime(),smart),date:s.date};
+  return {challenge:makeChallenge(challengeSecret,action,s,issued.getTime(),smart,automatic),date:s.date,action};
  };
  app.post(prefix+'challenge',authenticate,run(challengeHandler));
  app.post(prefix+'device/challenge',run(challengeHandler,'device'));
  const punchHandler=async(req,key,device)=>{
   const p=readChallenge(challengeSecret,req.body?.challenge,now().getTime()),signature=req.body?.signature;
   if(typeof signature!=='string'||signature.length>512||!verify('sha256',Buffer.from(req.body.challenge,'utf8'),key,Buffer.from(signature,'base64')))throw fail(403,'Device signature rejected.');
+  const autoRoster=p.automatic===true&&device?await scheduledRoster(p.date,device.branch):null;
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
@@ -244,6 +272,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
    const instant=now(),s=clock(instant);
    if(p.date!==s.date||p.exp<instant.getTime())throw fail(409,'Challenge expired; try again.');
    if(p.smart===true&&(!device||!smartPlan(row,s,!!branchId,testWindow(device,s.date)).choices.includes(p.action)))throw fail(409,'Smart punch no longer available. Refresh attendance.');
+   if(p.automatic===true&&(!device||automaticPunch(row,s,!!branchId,testWindow(device,s.date),autoRoster).action!==p.action))throw fail(409,'Automatic operation changed; scan again.');
    const field=validatePunch(p.action,row,s.minute,testWindow(device,s.date)); // field is from fixed allowlist only.
    if(device&&branchId!==device.branch)throw fail(403,'Registered branch has changed.');
    if(!branchId)throw fail(409,'Attendance row or active branch unavailable; ask payroll admin to review.');
@@ -269,7 +298,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
     }catch{}
    }
    let insights=null;
-   if(device){try{insights=shiftInsights({...row,[field]:String(result.rows[0].saved_time)},s,await scheduledRoster(s.date,branchId,client));}catch{}}
+   if(device&&!p.automatic){try{insights=shiftInsights({...row,[field]:String(result.rows[0].saved_time)},s,await scheduledRoster(s.date,branchId,client));}catch{}}
    return {profile,employeeId:EMPLOYEE,date:s.date,action:p.action,time:String(result.rows[0].saved_time),rawTimeOnly:true,created:!row,testWindow:testWindow(device,s.date),insights};
   }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
  };

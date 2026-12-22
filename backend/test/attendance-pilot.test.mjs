@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import {clock, validatePunch, smartPlan, shiftInsights, testWindow, requireScope, makeChallenge, readChallenge, installAttendancePilot} from '../src/attendance-pilot.js';
+import {clock, validatePunch, smartPlan, automaticPunch, shiftInsights, testWindow, requireScope, makeChallenge, readChallenge, installAttendancePilot} from '../src/attendance-pilot.js';
 const row={is_submitted:false,status:'PRESENT',branch_id:'B'};
 const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
 const env={ATTENDANCE_PILOT_ENABLED:'1',ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY:publicKey.export({format:'der',type:'spki'}).toString('base64')};
@@ -74,7 +74,7 @@ test('admin enrollment grants only a pinned HED2073 device capability; no employ
  assert.equal((await call('device/status',null)).status,401);
  assert.equal((await call('device/status',null,{headers:{authorization:'Bearer '+c}})).status,403);
  assert.equal((await call('device/status',null,device)).payload.canCreateRow,true);
- const ch=await call('device/challenge',{action:'MAIN IN'},device);assert.equal(ch.status,200);
+ const ch=await call('device/challenge',{automatic:true},device);assert.equal(ch.status,200);assert.equal(ch.payload.action,'MAIN IN');assert.equal(readChallenge('secret',ch.payload.challenge, fixed.getTime()).automatic,true);
  const proof=sign('sha256',Buffer.from(ch.payload.challenge),privateKey).toString('base64');
  assert.equal((await call('device/punch',{challenge:ch.payload.challenge,signature:'AA=='},device)).status,403);
  assert.equal((await call('device/punch',{challenge:ch.payload.challenge,signature:proof},device)).status,200);
@@ -168,4 +168,28 @@ test('shift guidance uses assigned roster and counts open break against allowanc
  assert.equal(shiftInsights({...sample,check_out:'13:40'},{time:'13:50'},roster).usedSeconds,null);
  assert.equal(shiftInsights(null,{time:'09:00'},{...roster,assignment_type:'OFF'}).shift.state,'NON_WORKING');
  assert.equal(shiftInsights(null,{time:'09:00'},{...roster,shift_end:'05:00'}).shift.state,'OVERNIGHT_REVIEW');
+});
+
+test('automatic terminal: normal eight punches, skipped break, cooldown and shift-end policy',()=>{
+ const roster={shift_start:'08:00:00',shift_end:'19:00:00',assignment_type:'SHIFT'};
+ const stamps=['08:00:00','10:00:00','10:15:00','13:00:00','13:30:00','16:30:00','16:45:00','19:00:00'];
+ const actions=['MAIN IN','MORNING IN','MORNING OUT','AFTERNOON IN','AFTERNOON OUT','EVENING IN','EVENING OUT','MAIN OUT'];
+ const stamp=time=>({time,minute:Number(time.slice(0,2))*60+Number(time.slice(3,5))});
+ let saved={...row};
+ for(let i=0;i<actions.length;i++){
+  const t=stamp(stamps[i]),a=actions[i];
+  assert.equal(automaticPunch(saved,t,false,false,roster).action,a);
+  saved[validatePunch(a,saved,t.minute)]=t.time;
+ }
+ assert.equal(automaticPunch(saved,stamp('19:05:00'),false,false,roster).action,null);
+ const active={...row,check_in:'08:00:00'};
+ assert.equal(automaticPunch(active,stamp('13:00:00'),false,false,roster).action,'AFTERNOON IN');
+ assert.equal(automaticPunch(active,stamp('19:00:00'),false,false,roster).action,'MAIN OUT');
+ assert.equal(automaticPunch(active,stamp('13:00:00'),false,false,null).action,null);
+ assert.equal(automaticPunch({...active,afternoon_in:'13:00:00'},stamp('13:00:20'),false,false,roster).action,null);
+ assert.equal(automaticPunch({...active,afternoon_in:'13:00:00'},stamp('19:00:00'),false,false,roster).action,'AFTERNOON OUT');
+ assert.equal(automaticPunch({...active,afternoon_in:'13:00:00',afternoon_out:'13:30:00'},stamp('14:00:00'),false,false,roster).action,null);
+ assert.equal(automaticPunch({...active,is_submitted:true},stamp('19:00:00'),false,false,roster).action,null);
+ const c=makeChallenge('secret','MAIN IN',{date:'2026-12-22'},1000,true,true);
+ assert.equal(readChallenge('secret',c,2000).automatic,true);
 });
