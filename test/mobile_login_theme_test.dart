@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +13,8 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(MaterialApp(
           theme: ThemeData(platform: TargetPlatform.windows),
@@ -27,12 +30,14 @@ void main() {
     });
   }
 
-  testWidgets('Android uses the mountain scene and glass sign-in controls',
+  testWidgets('Android uses the Malaysian scene and secure sign-in controls',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(MaterialApp(
         theme: ThemeData(platform: TargetPlatform.android),
@@ -44,9 +49,9 @@ void main() {
             widget.image is AssetImage &&
             (widget.image as AssetImage)
                 .assetName
-                .startsWith('assets/login_mountains/')),
+                .startsWith('assets/login_malaysia/')),
         findsOneWidget);
-    expect(find.text('Welcome Back'), findsOneWidget);
+    expect(find.text('Employee Sign In'), findsOneWidget);
     expect(find.byType(TextField), findsNWidgets(2));
     await tester.tap(find.byTooltip('Show password'));
     await tester.pump();
@@ -54,7 +59,7 @@ void main() {
         isFalse);
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
     await tester.pump();
-    await tester.ensureVisible(find.text('SIGN IN'));
+    await tester.ensureVisible(find.text('Secure Login'));
     expect(tester.takeException(), isNull);
     tester.view.resetViewInsets();
     await tester.pumpWidget(const SizedBox.shrink());
@@ -67,6 +72,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(MaterialApp(
         theme: ThemeData(platform: TargetPlatform.windows),
