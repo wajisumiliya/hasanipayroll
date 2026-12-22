@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   terminal:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
       run:
@@ -23,7 +23,9 @@ jobs:
           java -cp build/test com.hasani.attendance.test.TerminalPresentationTest
       - name: Compile Android 35 unsigned pilot
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"; fi
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
           JAR="$ANDROID_HOME/platforms/android-35/android.jar"
           BT="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p build/classes build/dex
