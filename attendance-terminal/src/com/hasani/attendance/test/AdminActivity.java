@@ -30,7 +30,10 @@ public final class AdminActivity extends Activity {
   private boolean busy=false;
   private LinearLayout root,loginPanel,setupPanel,employeeRows,selectedPanel;
   private EditText username,password,search;
-  private TextView status,summary,selectedInfo;
+  private TextView status,summary,selectedInfo,readerStatus;
+  private LinearLayout readerPanel;
+  private Button localMode,externalMode,checkReader;
+  private boolean externalSetup=false;
   private Button connect,refresh,logout,register,pilot;
   private static final String KEY_ALIAS="hasani_pilot_HED2073_v11";
   private android.os.CancellationSignal cancellation;
@@ -43,7 +46,7 @@ public final class AdminActivity extends Activity {
     if(android.os.Build.VERSION.SDK_INT>=35)outer.setOnApplyWindowInsetsListener((v,w)->{android.graphics.Insets x=w.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());v.setPadding(dp(18)+x.left,dp(24)+x.top,dp(18)+x.right,dp(24)+x.bottom);return w;});
     root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);outer.addView(root,new LinearLayout.LayoutParams(Math.min(dp(600),getResources().getDisplayMetrics().widthPixels-dp(36)),-2));
     ImageView logo=new ImageView(this);logo.setImageResource(getResources().getIdentifier("hasani_books_logo","drawable",getPackageName()));logo.setContentDescription("Hasani Books");logo.setScaleType(ImageView.ScaleType.FIT_CENTER);logo.setPadding(dp(12),dp(8),dp(12),dp(8));logo.setBackground(background(Color.WHITE,12));root.addView(logo,new LinearLayout.LayoutParams(-1,dp(70)));
-    gap(root,txt("Administrator setup • V3.0",24,INK,true),14);
+    gap(root,txt("Administrator setup • V3.2",24,INK,true),14);
     gap(root,txt("Live payroll directory • Fingerprint enrollment",13,MUTED,false),5);
     Button back=button("Return to attendance",0xff293f57,INK);gap(root,back,12);back.setOnClickListener(v->finish());
     status=txt("Sign in using your existing payroll administrator account.",14,MUTED,false);gap(root,status,12);
@@ -54,27 +57,37 @@ public final class AdminActivity extends Activity {
     connect=button("Sign in & load branches",TEAL,BG);gap(loginPanel,connect,12);
     connect.setOnClickListener(v->{String u=username.getText().toString().trim(),p=password.getText().toString();if(u.isEmpty()||p.isEmpty()){status.setText("Enter your existing admin username and password.");return;}password.setText("");login(u,p);});
     setupPanel=panel();gap(root,setupPanel,12);
-    setupPanel.addView(txt("Select branch",19,INK,true));
+    setupPanel.addView(txt("Enrollment mode",19,INK,true));
+    localMode=button("Android built-in • HED2073 pilot",TEAL,BG);gap(setupPanel,localMode,8);
+    externalMode=button("External reader • employee setup",0xff293f57,INK);gap(setupPanel,externalMode,8);
+    localMode.setOnClickListener(v->switchMode(false));externalMode.setOnClickListener(v->switchMode(true));
+    readerPanel=panel();gap(setupPanel,readerPanel,12);
+    readerPanel.addView(txt("External reader readiness",18,INK,true));
+    gap(readerPanel,txt("Browse active employees and identify attached USB hardware. Fingerprint enrollment requires a supported scanner SDK and secure server activation.",13,MUTED,false),6);
+    readerStatus=txt("No reader check performed.",13,MUTED,false);gap(readerPanel,readerStatus,8);
+    checkReader=button("Check connected USB devices",0xff293f57,INK);gap(readerPanel,checkReader,8);checkReader.setOnClickListener(v->checkUsbDevices());
+    readerPanel.setVisibility(View.GONE);
+    gap(setupPanel,txt("Select branch",19,INK,true),16);
     branch=new Spinner(this);branch.setBackground(background(0xff293f57,9));gap(setupPanel,branch,9);
     summary=txt("",13,MUTED,false);gap(setupPanel,summary,8);
     search=field("Search employee name or ID",false);gap(setupPanel,search,12);search.setVisibility(View.GONE);
     search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence t,int st,int c,int a){} public void onTextChanged(CharSequence t,int st,int b,int c){renderEmployees();}public void afterTextChanged(Editable e){}});
     branch.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
-      public void onItemSelected(AdapterView<?> p,View v,int i,long id){selectedBranch=roster!=null&&i>0&&i<=roster.branches.size()?roster.branches.get(i-1):null;selectedEmployee=pilotEmployee(selectedBranch);search.setText("");showSelected();renderEmployees();}
+      public void onItemSelected(AdapterView<?> p,View v,int i,long id){selectedBranch=roster!=null&&i>0&&i<=roster.branches.size()?roster.branches.get(i-1):null;selectedEmployee=externalSetup?null:pilotEmployee(selectedBranch);search.setText("");showSelected();renderEmployees();}
       public void onNothingSelected(AdapterView<?> p){selectedBranch=null;selectedEmployee=null;showSelected();renderEmployees();}
     });
     selectedPanel=panel();gap(setupPanel,selectedPanel,10);
     selectedPanel.addView(txt("Selected employee",18,INK,true));
     selectedInfo=txt("",14,MUTED,false);gap(selectedPanel,selectedInfo,8);
-    register=button("Register Samsung fingerprint • HED2073",TEAL,BG);gap(selectedPanel,register,10);
+    register=button("Register Android fingerprint • HED2073",TEAL,BG);gap(selectedPanel,register,10);
     register.setOnClickListener(v->{
-      if(busy||session==null||selectedBranch==null||selectedEmployee==null||!selectedEmployee.active||!selectedBranch.active||!"HED2073".equalsIgnoreCase(selectedEmployee.id))return;
-      new AlertDialog.Builder(this).setTitle("Register HED2073 • Samsung sensor")
-        .setMessage("Confirm only HED2073's biometrics are enrolled on this personal Samsung. Android verifies an enrolled biometric; it cannot identify a specific finger. No external fingerprint reader is required. Existing payroll attendance will not be changed.")
+      if(!canRegisterPilot())return;
+      new AlertDialog.Builder(this).setTitle("Register HED2073 • Android sensor")
+        .setMessage("Confirm only HED2073's biometrics are enrolled on this personal Android device. Android verifies an enrolled biometric; it cannot identify a specific finger. No external fingerprint reader is required. Existing payroll attendance will not be changed.")
         .setNegativeButton("Cancel",null).setPositiveButton("Verify & register",(d,w)->beginRegistration()).show();
     });
     pilot=button("Copy device public key (Render setup)",0xff293f57,INK);gap(selectedPanel,pilot,8);
-    pilot.setOnClickListener(v->{try{
+    pilot.setOnClickListener(v->{if(!canRegisterPilot())return;try{
       ensureKey();
       ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Attendance device public key",publicKey()));
       status.setText("Public key copied. Use existing Render ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY if this key has changed.");
@@ -92,7 +105,44 @@ public final class AdminActivity extends Activity {
   Button button(String label,int c,int fg){Button b=new Button(this);b.setText(label);b.setTextColor(fg);b.setAllCaps(false);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setTextSize(14);b.setMinimumHeight(dp(48));b.setMinHeight(dp(48));b.setBackground(background(c,10));return b;}
   EditText field(String hint,boolean secret){EditText e=new EditText(this);e.setSingleLine();e.setTextColor(INK);e.setHintTextColor(MUTED);e.setHint(hint);e.setInputType(InputType.TYPE_CLASS_TEXT|(secret?InputType.TYPE_TEXT_VARIATION_PASSWORD:0));e.setSaveEnabled(false);e.setPadding(dp(12),dp(12),dp(12),dp(12));e.setBackground(background(BG,9));return e;}
   void enable(View v,boolean e){v.setEnabled(e);v.setAlpha(e?1f:.5f);}
-  void update(){boolean signed=session!=null;loginPanel.setVisibility(signed?View.GONE:View.VISIBLE);setupPanel.setVisibility(signed?View.VISIBLE:View.GONE);enable(connect,!busy);enable(refresh,!busy&&signed);enable(branch,!busy&&signed);enable(search,!busy&&signed);showSelected();}
+  void update(){
+    boolean signed=session!=null;loginPanel.setVisibility(signed?View.GONE:View.VISIBLE);setupPanel.setVisibility(signed?View.VISIBLE:View.GONE);
+    enable(connect,!busy);enable(refresh,!busy&&signed);enable(branch,!busy&&signed);enable(search,!busy&&signed);
+    enable(localMode,!busy&&signed&&externalSetup);enable(externalMode,!busy&&signed&&!externalSetup);
+    localMode.setBackground(background(externalSetup?0xff293f57:TEAL,10));localMode.setTextColor(externalSetup?INK:BG);
+    externalMode.setBackground(background(externalSetup?TEAL:0xff293f57,10));externalMode.setTextColor(externalSetup?BG:INK);
+    readerPanel.setVisibility(externalSetup?View.VISIBLE:View.GONE);enable(checkReader,!busy&&signed&&externalSetup);
+    search.setVisibility(externalSetup?View.VISIBLE:View.GONE);employeeRows.setVisibility(externalSetup?View.VISIBLE:View.GONE);
+    showSelected();
+  }
+  private boolean canRegisterPilot(){
+    return !busy&&EnrollmentPolicy.mayRegisterLocal(session!=null,externalSetup,
+        selectedBranch!=null&&selectedBranch.active,selectedBranch==null?null:selectedBranch.id,
+        selectedEmployee!=null&&selectedEmployee.active,selectedEmployee==null?null:selectedEmployee.id,
+        selectedEmployee==null?null:selectedEmployee.branch);
+  }
+  private void switchMode(boolean external){
+    if(busy||session==null||externalSetup==external)return;
+    externalSetup=external;selectedEmployee=null;search.setText("");readerStatus.setText("No reader check performed.");
+    if(!external){if(roster!=null)applyRoster(roster);else reload();return;}
+    renderEmployees();update();
+  }
+  private void checkUsbDevices(){
+    if(busy||session==null||!externalSetup)return;
+    try{
+      android.hardware.usb.UsbManager manager=(android.hardware.usb.UsbManager)getSystemService(USB_SERVICE);
+      if(manager==null||!getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)){
+        readerStatus.setText("USB host capability is unavailable on this device. External enrollment remains unavailable.");return;
+      }
+      java.util.List<android.hardware.usb.UsbDevice> devices=new ArrayList<>(manager.getDeviceList().values());
+      if(devices.isEmpty()){readerStatus.setText("No USB devices detected. Connect the reader through USB OTG and check again.");return;}
+      devices.sort(java.util.Comparator.comparingInt(android.hardware.usb.UsbDevice::getVendorId).thenComparingInt(android.hardware.usb.UsbDevice::getProductId));
+      StringBuilder display=new StringBuilder("Attached USB devices (not verified as fingerprint scanners):");
+      for(android.hardware.usb.UsbDevice device:devices)display.append(String.format(java.util.Locale.ROOT,"\nVID %04X • PID %04X",device.getVendorId(),device.getProductId()));
+      display.append("\nSDK not integrated. No fingerprints captured or enrolled.");
+      readerStatus.setText(display.toString());
+    }catch(RuntimeException ex){readerStatus.setText("Could not inspect USB devices. Enrollment remains unavailable.");}
+  }
   void login(String u,String p){
     if(busy)return;busy=true;long g=++generation;status.setText("Verifying administrator login…");update();
     worker.execute(()->{try{
@@ -111,8 +161,8 @@ public final class AdminActivity extends Activity {
     ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,labels);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);branch.setAdapter(adapter);
     int pilotIndex=0;
     for(int i=0;i<r.branches.size();i++){if(pilotEmployee(r.branches.get(i))!=null){pilotIndex=i+1;break;}}
-    if(pilotIndex>0){selectedBranch=r.branches.get(pilotIndex-1);selectedEmployee=pilotEmployee(selectedBranch);}
-    branch.setSelection(pilotIndex);
+    if(pilotIndex>0&&!externalSetup){selectedBranch=r.branches.get(pilotIndex-1);selectedEmployee=pilotEmployee(selectedBranch);}
+    branch.setSelection(externalSetup?0:pilotIndex);
 
     status.setText("Connected • "+(session.name.isEmpty()?"Administrator":session.name)+" • "+r.branches.size()+" branches"+(r.possiblyTruncated?" • Directory capped at 500 records":""));
     renderEmployees();update();
@@ -127,8 +177,14 @@ public final class AdminActivity extends Activity {
     employeeRows.removeAllViews();if(roster==null||selectedBranch==null){summary.setText("Choose a branch to load its employees.");return;}
     List<AdminDirectory.Employee> list=new ArrayList<>();
     AdminDirectory.Employee employee=pilotEmployee(selectedBranch);
-    if(employee!=null)list.add(employee);
-    summary.setText(employee==null?"HED2073 is not assigned to this branch. Select the correct branch.":"Samsung S24 Ultra • HED2073 only");
+    if(externalSetup){
+      if(selectedBranch.active)for(AdminDirectory.Employee e:roster.filter(selectedBranch,search.getText().toString()))
+        if(EnrollmentPolicy.eligibleEmployee(selectedBranch.active,selectedBranch.id,e.active,e.id,e.branch))list.add(e);
+      summary.setText(selectedBranch.active?list.size()+" active matching employees • enrollment not enabled"+(roster.possiblyTruncated?" • directory may be incomplete":""):"Inactive branch • enrollment unavailable");
+    }else{
+      if(employee!=null)list.add(employee);
+      summary.setText(employee==null?"HED2073 is not assigned to this branch. Select the correct branch.":"Android built-in sensor • HED2073 only");
+    }
     if(list.isEmpty())return;
     for(AdminDirectory.Employee e:list){
       Button b=button(e.name+"\n"+e.id+" • "+(e.active?"Active":"Inactive / status unknown"),0xff293f57,INK);b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setPadding(dp(10),dp(8),dp(10),dp(8));gap(employeeRows,b,7);
@@ -140,9 +196,10 @@ public final class AdminActivity extends Activity {
     boolean visible=session!=null&&selectedBranch!=null&&selectedEmployee!=null;
     selectedPanel.setVisibility(visible?View.VISIBLE:View.GONE);
     if(!visible)return;
-    selectedInfo.setText(selectedEmployee.name+"\n"+selectedEmployee.id+" • "+selectedBranch.name+"\nBuilt-in Samsung biometric sensor • HED2073 only");
-    enable(register,!busy&&selectedBranch.active&&selectedEmployee.active&&"HED2073".equalsIgnoreCase(selectedEmployee.id));
-    enable(pilot,!busy);pilot.setVisibility("HED2073".equalsIgnoreCase(selectedEmployee.id)&&selectedEmployee.active&&selectedBranch.active?View.VISIBLE:View.GONE);
+    selectedInfo.setText(selectedEmployee.name+"\n"+selectedEmployee.id+" • "+selectedBranch.name+"\n"+(externalSetup?"Selected for future enrollment • not enrolled by this screen":"Built-in Android biometric sensor • HED2073 only"));
+    register.setText(externalSetup?"Enrollment unavailable — scanner SDK required":"Register Android fingerprint • HED2073");
+    enable(register,canRegisterPilot());
+    enable(pilot,canRegisterPilot());pilot.setVisibility(!externalSetup&&canRegisterPilot()?View.VISIBLE:View.GONE);
   }
   private java.security.KeyStore keyStore() throws Exception {
     java.security.KeyStore k=java.security.KeyStore.getInstance("AndroidKeyStore");k.load(null);return k;
@@ -158,7 +215,7 @@ public final class AdminActivity extends Activity {
   }
   private String publicKey()throws Exception{return android.util.Base64.encodeToString(keyStore().getCertificate(KEY_ALIAS).getPublicKey().getEncoded(),android.util.Base64.NO_WRAP);}
   private void beginRegistration(){
-    if(busy||session==null||selectedEmployee==null||selectedBranch==null)return;
+    if(!canRegisterPilot())return;
     final AdminDirectory.Session admin=session;final String branchId=selectedBranch.id;
     busy=true;long g=++generation;status.setText("Requesting secure device registration…");update();
     worker.execute(()->{try{
@@ -171,7 +228,7 @@ public final class AdminActivity extends Activity {
     try{
       java.security.Signature sig=java.security.Signature.getInstance("SHA256withECDSA");sig.initSign((java.security.PrivateKey)keyStore().getKey(KEY_ALIAS,null));
       cancellation=new android.os.CancellationSignal();
-      android.hardware.biometrics.BiometricPrompt.Builder b=new android.hardware.biometrics.BiometricPrompt.Builder(this).setTitle("Register HED2073").setSubtitle("Use the Samsung built-in fingerprint sensor").setNegativeButton("Cancel",getMainExecutor(),(d,w)->registrationError(g,"Registration cancelled."));
+      android.hardware.biometrics.BiometricPrompt.Builder b=new android.hardware.biometrics.BiometricPrompt.Builder(this).setTitle("Register HED2073").setSubtitle("Use the Android built-in fingerprint sensor").setNegativeButton("Cancel",getMainExecutor(),(d,w)->registrationError(g,"Registration cancelled."));
       if(android.os.Build.VERSION.SDK_INT>=30)b.setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG);
       b.build().authenticate(new android.hardware.biometrics.BiometricPrompt.CryptoObject(sig),cancellation,getMainExecutor(),new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
         @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result){
@@ -203,7 +260,7 @@ public final class AdminActivity extends Activity {
     else status.setText("Unable to reach payroll. Check internet and try again.");
     update();
   }
-  void signOut(String message){generation++;if(cancellation!=null)cancellation.cancel();session=null;roster=null;selectedBranch=null;selectedEmployee=null;busy=false;if(password!=null)password.setText("");if(employeeRows!=null)employeeRows.removeAllViews();if(search!=null)search.setText("");if(branch!=null)branch.setAdapter(null);status.setText(message);update();}
+  void signOut(String message){generation++;if(cancellation!=null)cancellation.cancel();session=null;externalSetup=false;roster=null;selectedBranch=null;selectedEmployee=null;busy=false;if(password!=null)password.setText("");if(employeeRows!=null)employeeRows.removeAllViews();if(search!=null)search.setText("");if(branch!=null)branch.setAdapter(null);status.setText(message);update();}
   @Override public void onStop(){super.onStop();signOut("Administrator locked. Sign in again.");}
   @Override public void onDestroy(){generation++;session=null;roster=null;worker.shutdownNow();super.onDestroy();}
 }
