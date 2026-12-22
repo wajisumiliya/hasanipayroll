@@ -88,3 +88,13 @@ test('workbook projection includes notes, branch ranking and literal employee na
  assert.equal(Object.keys(sheets).length,6);assert.equal(sheets.Employees[1][1],'=NOT_A_FORMULA');assert.equal(typeof sheets.Employees[1][1],'string');
  assert.equal(sheets['Employee history'].length,6);assert.match(sheets['Report notes'].map(r=>r.join(' ')).join(' '),/current active/i);
 });
+test('native Excel endpoint writes a valid workbook with literal names',async t=>{
+ let ExcelJS;try{({default:ExcelJS}=await import('exceljs'));}catch(e){if(e.code==='ERR_MODULE_NOT_FOUND'){t.skip('ExcelJS dependency not installed in this local workspace');return;}throw e;}
+ const routes={},app={get:(path,...hs)=>routes[path]=hs.at(-1),post(){}};
+ const pool={query:async sql=>({rows:sql.includes('public.branches')?historicalBranches:sql.includes('public.employees')?historicalEmployees:sql.includes('public.attendance')?historicalRows:sql.includes('monthly_rosters')?roster2:[]})};
+ installAttendanceHq(app,{authenticate(){},pool,now:()=>new Date('2026-12-22T02:00:00Z')});
+ let bytes,code=200,mime;const headers={};
+ await routes['/api/attendance-hq/analytics.xlsx']({...admin,query:{from:day1,to:day2}},{set(k,v){headers[k]=v;},type(v){mime=v;return this;},send(v){bytes=v;},status(c){code=c;return this;},json(v){bytes=v;}});
+ assert.equal(code,200);assert.equal(headers['Cache-Control'],'no-store');assert.match(mime,/spreadsheetml/);assert.ok(Buffer.isBuffer(bytes));
+ const book=new ExcelJS.Workbook();await book.xlsx.load(bytes);const name=book.getWorksheet('Employees').getCell('B2');assert.equal(name.value,'=NOT_A_FORMULA');assert.equal(name.type,ExcelJS.ValueType.String);assert.equal(book.getWorksheet('Employee history').rowCount,6);
+});
