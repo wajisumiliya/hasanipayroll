@@ -1,4 +1,5 @@
 import { createHash, createHmac, createPublicKey, randomBytes, timingSafeEqual, verify } from 'node:crypto';
+import { absentRoster, pilotBranchFallback, classifyFallback } from './attendance-fallback.js';
 
 export const ACTION_FIELDS = Object.freeze({
   'MAIN IN':'check_in','MAIN OUT':'check_out',
@@ -118,18 +119,24 @@ export function smartPlan(row,stamp,canCreate,testing=false,shiftEnd=null){
 }
 // Opt-in terminal mode: use the current shift and clock band, not the next
 // unused break. Never silently invent a missed break or an early departure.
-export function automaticPunch(row,stamp,canCreate,testing,roster){
+export function automaticPunch(row,stamp,canCreate,testing,roster,fallback=null){
  const plan=smartPlan(row,stamp,canCreate,testing);
  const choices=plan.choices;
  const reject=message=>({action:null,message});
  if(!choices.length)return reject(plan.message);
+ const shift=shiftInsights(row,stamp,roster).shift;
+ if(shift.state==='NON_WORKING'||['ROSTER_DUPLICATE','ROSTER_BRANCH_MISMATCH','ROSTER_UNAVAILABLE'].includes(roster?.source))return reject('Roster unavailable, non-working or inconsistent; ask administrator to review.');
  const choose=action=>choices.includes(action)?{action,message:null}:reject('No eligible automatic punch; ask administrator to review.');
  if(!present(row?.check_in))return choose('MAIN IN');
  const open=choices.filter(a=>a!=='MAIN OUT'&&a.endsWith(' OUT'));
  if(open.length===1)return choose(open[0]);
  if(open.length>1)return reject('Multiple unfinished breaks; administrator review required.');
- const shift=shiftInsights(row,stamp,roster).shift;
- if(shift.state!=='ASSIGNED')return reject('Assigned working shift required for automatic break or departure.');
+ if(shift.state!=='ASSIGNED'){
+  if(shift.state==='NON_WORKING'||!absentRoster(roster))return reject('Roster unavailable, non-working or incomplete; ask administrator to review.');
+  if(!fallback)return {...reject('Shift not assigned and branch fallback hours not configured. Contact payroll administrator.'),requiresFallback:true};
+  const action=classifyFallback(fallback,stamp,row);
+  return action?choose(action):reject('Outside configured branch break or departure window; ask administrator to review.');
+ }
  if(clockSeconds(stamp.time)>=clockSeconds(shift.end))return choose('MAIN OUT');
  const band=stamp.minute<720?'MORNING IN':stamp.minute<960?'AFTERNOON IN':'EVENING IN';
  return choose(band);
@@ -217,22 +224,46 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   const expires=now().getTime()+30*86400000;
   return {employeeId:EMPLOYEE,branchId:p.branch,expires,deviceToken:encodeDevice(challengeSecret,{kind:'terminal',employee:EMPLOYEE,branch:p.branch,key:p.key,exp:expires})};
  },'admin'));
- async function scheduledRoster(date,branch,db=pool){
+ async function scheduledRoster(date,branch,db=pool,strict=false){
   try{
-   const q=await db.query("SELECT shift_start::text AS shift_start,shift_end::text AS shift_end,break_minutes,assignment_type FROM public.daily_rosters WHERE employee_id=$1 AND LOWER(TRIM(branch_id))=LOWER(TRIM($2)) AND roster_date=$3::date",[EMPLOYEE,branch,date]);
-   if(q.rows.length===1)return {...q.rows[0],source:'DAILY'};
-   if(q.rows.length>1)return null;
+   const q=await db.query("SELECT branch_id,shift_start::text AS shift_start,shift_end::text AS shift_end,break_minutes,assignment_type FROM public.daily_rosters WHERE employee_id=$1 AND roster_date=$2::date",[EMPLOYEE,date]);
+   if(q.rows.length===1)return String(q.rows[0].branch_id??'').trim().toUpperCase()===String(branch).trim().toUpperCase()?{...q.rows[0],source:'DAILY'}:{source:'ROSTER_BRANCH_MISMATCH'};
+   if(q.rows.length>1)return {source:'ROSTER_DUPLICATE'};
    const [y,m,d]=date.split('-').map(Number);
-   const w=await db.query("SELECT shift_start::text AS shift_start,shift_end::text AS shift_end,break_minutes FROM public.monthly_rosters WHERE employee_id=$1 AND LOWER(TRIM(branch_id))=LOWER(TRIM($2)) AND roster_year=$3 AND roster_month=$4 AND week_number=$5",[EMPLOYEE,branch,y,m,Math.floor((d-1)/7)+1]);
-   return w.rows.length===1?{...w.rows[0],source:'WEEKLY',assignment_type:'SHIFT'}:null;
-  }catch{return null;}
+   const w=await db.query("SELECT branch_id,shift_start::text AS shift_start,shift_end::text AS shift_end,break_minutes FROM public.monthly_rosters WHERE employee_id=$1 AND roster_year=$2 AND roster_month=$3 AND week_number=$4",[EMPLOYEE,y,m,Math.floor((d-1)/7)+1]);
+   return w.rows.length===1?(String(w.rows[0].branch_id??'').trim().toUpperCase()===String(branch).trim().toUpperCase()?{...w.rows[0],source:'WEEKLY',assignment_type:'SHIFT'}:{source:'ROSTER_BRANCH_MISMATCH'}):w.rows.length>1?{source:'ROSTER_DUPLICATE'}:null;
+  }catch(e){if(strict)throw e;return {source:'ROSTER_UNAVAILABLE'};}
+ }
+ function automaticForBranch(row,s,canCreate,testing,roster,branch){
+  const normal=automaticPunch(row,s,canCreate,testing,roster);
+  if(!normal.requiresFallback)return normal;
+  return automaticPunch(row,s,canCreate,testing,roster,pilotBranchFallback(env.ATTENDANCE_PILOT_BRANCH_FALLBACKS,branch));
+ }
+ function deferredInsights(row,s,roster,branch){
+  const insights=shiftInsights(row,s,roster);
+  if(absentRoster(roster)&&insights.shift.state==='UNKNOWN'){
+   insights.reconciliation={state:present(row?.check_in)?'PENDING_SHIFT':'UNASSIGNED',source:'ACTUAL_PUNCH_TIMES'};
+   try{
+    const fallback=pilotBranchFallback(env.ATTENDANCE_PILOT_BRANCH_FALLBACKS,branch);
+    if(fallback){
+     insights.fallback=fallback.durationMinutes!==undefined
+      ?{durationMinutes:fallback.durationMinutes,breakAllowanceMinutes:fallback.breakAllowanceMinutes,classificationOnly:true}
+      :{start:fallback.startLabel,end:fallback.endLabel,classificationOnly:true};
+     if(fallback.durationMinutes!==undefined&&insights.usedSeconds!==null&&insights.usedSeconds>fallback.breakAllowanceMinutes*60)insights.warnings.push('Provisional branch break allowance exceeded; actual times retained for review.');
+     insights.warnings.push('Branch fallback classifies punches only. Assign shift later for payroll reconciliation.');
+    }else insights.warnings.push('Branch fallback hours not configured.');
+   }catch{insights.warnings.push('Branch fallback configuration invalid.');}
+  }else if(insights.shift.state==='ASSIGNED'){
+   insights.reconciliation={state:'SHIFT_ASSIGNED',source:'ACTUAL_PUNCH_TIMES'};
+  }else insights.reconciliation={state:'REVIEW_REQUIRED',source:'ACTUAL_PUNCH_TIMES'};
+  return insights;
  }
  const statusHandler=async(req,key,device)=>{
   const s=clock(now()),row=await rowFor(pool,s.date);
   const canCreateRow=!row&&!!await creationBranch(pool,s.date);
   const testing=testWindow(device,s.date);
   const roster=device?await scheduledRoster(s.date,device.branch):null;
-  const insights=shiftInsights(row,s,roster);
+  const insights=device?deferredInsights(row,s,roster,device.branch):shiftInsights(row,s,roster);
   const allowedActions=Object.keys(ACTION_FIELDS).filter(action=>{try{if(!row&&!canCreateRow)return false;validatePunch(action,row,s.minute,testing);return true;}catch{return false;}});
   return {date:s.date,time:s.time,hasRow:!!row,canCreateRow,publicKey:key.export({format:'der',type:'spki'}).toString('base64'),...(device?{employeeId:EMPLOYEE,testWindow:testing,allowedActions,smartPlan:smartPlan(row,s,canCreateRow,testing,insights.shift.state==='ASSIGNED'?roster.shift_end:null),insights,row:row?Object.fromEntries(['attendance_date','status',...Object.values(ACTION_FIELDS)].map(f=>[f,row[f]??null])):null}:{})};
  };
@@ -246,8 +277,9 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   const automatic=!!device&&req.body?.automatic===true;
   if(req.body?.automatic===true&&!device)throw fail(403,'Automatic mode requires registered device.');
   if(automatic){
+   if(row&&row.branch_id!==device.branch)throw fail(403,'Registered branch has changed.');
    if(action!==undefined)throw fail(400,'Automatic mode does not accept manual action.');
-   const selected=automaticPunch(row,s,canCreate,testWindow(device,s.date),await scheduledRoster(s.date,device.branch));
+   const selected=automaticForBranch(row,s,canCreate,testWindow(device,s.date),await scheduledRoster(s.date,device.branch),device.branch);
    if(!selected.action)throw fail(409,selected.message);
    action=selected.action;
   }
@@ -261,7 +293,6 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
  const punchHandler=async(req,key,device)=>{
   const p=readChallenge(challengeSecret,req.body?.challenge,now().getTime()),signature=req.body?.signature;
   if(typeof signature!=='string'||signature.length>512||!verify('sha256',Buffer.from(req.body.challenge,'utf8'),key,Buffer.from(signature,'base64')))throw fail(403,'Device signature rejected.');
-  const autoRoster=p.automatic===true&&device?await scheduledRoster(p.date,device.branch):null;
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
@@ -272,7 +303,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
    const instant=now(),s=clock(instant);
    if(p.date!==s.date||p.exp<instant.getTime())throw fail(409,'Challenge expired; try again.');
    if(p.smart===true&&(!device||!smartPlan(row,s,!!branchId,testWindow(device,s.date)).choices.includes(p.action)))throw fail(409,'Smart punch no longer available. Refresh attendance.');
-   if(p.automatic===true&&(!device||automaticPunch(row,s,!!branchId,testWindow(device,s.date),autoRoster).action!==p.action))throw fail(409,'Automatic operation changed; scan again.');
+   if(p.automatic===true&&(!device||automaticForBranch(row,s,!!branchId,testWindow(device,s.date),await scheduledRoster(p.date,device.branch,client,true),device.branch).action!==p.action))throw fail(409,'Automatic operation changed; scan again.');
    const field=validatePunch(p.action,row,s.minute,testWindow(device,s.date)); // field is from fixed allowlist only.
    if(device&&branchId!==device.branch)throw fail(403,'Registered branch has changed.');
    if(!branchId)throw fail(409,'Attendance row or active branch unavailable; ask payroll admin to review.');
