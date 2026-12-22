@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assertHqAdmin,summarize,analyticsDates,summarizeAnalytics,writeAnalyticsWorkbook,validateCorrection,enforcePilotDevice,installAttendanceHq} from '../src/attendance-hq.js';
+import {assertHqAdmin,summarize,analyticsDates,summarizeAnalytics,writeAnalyticsWorkbook,executiveReport,writeExecutiveWorkbook,validateCorrection,enforcePilotDevice,installAttendanceHq} from '../src/attendance-hq.js';
 import {HQ_JS} from '../src/attendance-hq-ui.js';
 const stamp={date:'2026-12-20',time:'17:30:00'};
 const admin={user:{role:'ADMIN',isActive:true,username:'hq-admin'},auth:{app_metadata:{}}};
@@ -97,4 +97,35 @@ test('native Excel endpoint writes a valid workbook with literal names',async t=
  await routes['/api/attendance-hq/analytics.xlsx']({...admin,query:{from:day1,to:day2}},{set(k,v){headers[k]=v;},type(v){mime=v;return this;},send(v){bytes=v;},status(c){code=c;return this;},json(v){bytes=v;}});
  assert.equal(code,200);assert.equal(headers['Cache-Control'],'no-store');assert.match(mime,/spreadsheetml/);assert.ok(Buffer.isBuffer(bytes));
  const book=new ExcelJS.Workbook();await book.xlsx.load(bytes);const name=book.getWorksheet('Employees').getCell('B2');assert.equal(name.value,'=NOT_A_FORMULA');assert.equal(name.type,ExcelJS.ValueType.String);assert.equal(book.getWorksheet('Employee history').rowCount,6);
+});
+
+test('executive shift duration uses only valid completed punches, actual allowance and assigned net',()=>{
+ const b=[{id:'B',name:'HQ'}],employees=Array.from({length:10},(_,i)=>({employee_id:String(i),name:'Employee '+i,branch_id:'B'}));
+ const roster=employees.map(e=>({...e,shift_start:'08:30',shift_end:'17:00',break_minutes:60}));
+ roster[8].shift_end='03:00';roster[9].break_minutes=600;
+ const rows=employees.map((e,i)=>({...e,status:'Present',check_in:'08:30',check_out:'17:00',morning_in:'10:00',morning_out:'11:00',...([
+ {},{check_in:'09:00'},{check_out:null,morning_out:null},{morning_out:null},{check_out:'18:00'},{morning_out:'bad'},{evening_in:'15:00'},{status:'OFF'},{},{}
+ ][i])}));
+ const snap={...stamp,...summarize(b,employees,rows,[],roster,stamp)};
+ const x=snap.people.map(p=>p.executive);
+ assert.equal(x[0].plannedSeconds,27000);assert.equal(x[0].actualSeconds,27000);assert.equal(x[0].compliance,'MET');
+ assert.equal(x[1].actualSeconds,25200);assert.equal(x[1].compliance,'SHORT');
+ assert.equal(x[2].compliance,'PENDING');assert.equal(x[2].actualSeconds,null);assert.equal(x[2].activeBreak,'MORNING');assert.equal(x[2].activeBreakSeconds,27000);assert.equal(x[2].overbreak,true);
+ for(const i of [3,4,5,6,8,9]){assert.equal(x[i].compliance,'REVIEW',String(i));assert.equal(x[i].actualSeconds,null);}
+ assert.equal(x[7].compliance,'NOT_APPLICABLE');
+ const r=executiveReport(snap,{branch:'B',search:'Employee',metric:'short'});assert.equal(r.people.length,1);assert.equal(r.people[0].employeeId,'1');
+ assert.equal(executiveReport(snap,{metric:'onBreak'}).people.length,1);assert.throws(()=>executiveReport(snap,{metric:'unknown'}),{status:400});
+ const sheets={};writeExecutiveWorkbook({addWorksheet(name){const rows=[];sheets[name]=rows;return {addRow(r){rows.push(r)},addRows(rs){rows.push(...rs)},getRow(){return {}},getColumn(){return {}}};}},r);
+ assert.equal(sheets.Employees.length,2);assert.equal(sheets.Employees[1][0],'1');assert.equal(sheets.Employees[1][7],450);assert.equal(sheets.Employees[1][8],420);
+});
+test('executive Excel route preserves admin scope and exports real workbook',async t=>{
+ const routes={},calls=[],app={get:(path,...hs)=>routes[path]=hs.at(-1),post(){}};
+ const pool={query:async sql=>{calls.push(sql);return {rows:sql.includes('public.branches')?historicalBranches:sql.includes('public.employees')?historicalEmployees:sql.includes('public.attendance')?historicalRows.slice(0,1):sql.includes('monthly_rosters')?roster2:[]};}};
+ installAttendanceHq(app,{authenticate(){},pool,now:()=>new Date('2026-12-20T09:30:00Z')});
+ const call=async req=>{let code=200,body,mime;const headers={};await routes['/api/attendance-hq/executive.xlsx'](req,{set(k,v){headers[k]=v;},type(v){mime=v;return this;},send(v){body=v;},status(c){code=c;return this;},json(v){body=v;}});return {code,body,mime,headers};};
+ assert.equal((await call({...admin,user:{...admin.user,role:'BRANCH'}})).code,403);assert.equal(calls.length,0);
+ assert.equal((await call({...admin,query:{metric:'bad'}})).code,400);
+ let ExcelJS;try{({default:ExcelJS}=await import('exceljs'));}catch(e){if(e.code==='ERR_MODULE_NOT_FOUND'){t.skip('ExcelJS dependency not installed in this local workspace');return;}throw e;}
+ const r=await call({...admin,query:{branch:'B',search:'NOT_A_FORMULA',metric:'all'}});assert.equal(r.code,200);assert.equal(r.headers['Cache-Control'],'no-store');assert.match(r.mime,/spreadsheetml/);assert.ok(calls.every(s=>s.startsWith('SELECT')));
+ const book=new ExcelJS.Workbook();await book.xlsx.load(r.body);const ws=book.getWorksheet('Employees');assert.equal(ws.rowCount,2);assert.equal(ws.getCell('B2').value,'=NOT_A_FORMULA');assert.equal(ws.getCell('B2').type,ExcelJS.ValueType.String);
 });

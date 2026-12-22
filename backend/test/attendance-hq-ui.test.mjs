@@ -87,3 +87,16 @@ test('analytics renders branch ranking, trend, repeated-late filter, employee hi
  e.analyticsRepeat.value='overbreak';e.analyticsRepeat.onchange();assert.match(e.analyticsEmployees.text,/No matching employees/);assert.equal(e.analyticsHistory.hidden,true);
  ui.signOut();assert.equal(e.analyticsResult.hidden,true);assert.equal(e.analyticsEmployees.children.length,0);assert.equal(e.analyticsExport.disabled,true);
 });
+
+test('executive filter cards, branch comparison, break timeline, refresh and logout',()=>{
+ const {elements:e,ui}=fixture();ui.set(data);
+ assert.equal(e.execKpis.children.length,9);
+ e.execKpis.children.find(c=>c.dataset.metric==='onBreak').onclick();
+ assert.equal(e.execRows.children.length,2);assert.match(e.execRows.text,/Amira Test.*AFTERNOON.*1h 10m/s);
+ e.execRows.children[0].children[0].children[0].onclick();assert.equal(e.detailDialog.open,true);assert.match(e.timeline.text,/AFTERNOON IN.*16:20/s);e.closeDetail.onclick();
+ e.execBranch.value='J';e.execBranch.onchange();assert.equal(e.execRows.children.length,1);assert.match(e.execRows.text,/Amin Test/);
+ e.execSearch.value='missing';e.execSearch.oninput();assert.match(e.execRows.text,/No matching employees/);
+ e.execReset.onclick();assert.equal(e.execRows.children.length,8);
+ e.execBranches.children[0].children[2].children[0].onclick();assert.equal(e.execBranch.value,'B');assert.equal(e.execRows.children.length,1);assert.match(e.execRows.text,/Faris Test/);
+ ui.signOut();assert.equal(e.execRows.children.length,0);assert.equal(e.execKpis.children.length,0);assert.equal(e.execExcel.disabled,true);assert.equal(e.execPdf.disabled,true);
+});
