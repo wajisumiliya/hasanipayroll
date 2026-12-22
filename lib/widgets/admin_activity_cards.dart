@@ -750,119 +750,130 @@ class AdminActivityCards extends StatelessWidget {
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                    child: LayoutBuilder(
-                        builder: (_, c) => c.maxWidth >= 630
-                            ? Row(children: [
-                                Expanded(child: heading),
-                                const SizedBox(width: 10),
-                                chip
-                              ])
-                            : Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                    heading,
-                                    Align(
-                                        alignment: Alignment.centerRight, child: chip)
-                                  ]))),
-                Divider(height: 1, color: color.withValues(alpha: .08)),
-                if (!compactEmpty)
                   Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
-                      child: stats(totals)),
-                if (compactEmpty) const SizedBox(height: 10),
-                if (increments &&
-                    !showCelebrations &&
-                    rows != null &&
-                    rows.isNotEmpty)
-                  ExpansionTile(
-                    title: Text('Preview eligible employees (${rows.length})'),
-                    tilePadding: const EdgeInsets.symmetric(horizontal: 20),
-                    shape: const Border(),
-                    collapsedShape: const Border(),
-                    expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
-                        ? AnimationStyle.noAnimation
-                        : const AnimationStyle(
-                            duration: Duration(milliseconds: 280),
-                            curve: Curves.easeOutCubic,
-                          ),
-                    children: [preview],
-                  )
-                else
-                  preview,
-                if (compactEmpty) const SizedBox(height: 12),
-                if (!compactEmpty)
-                  Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 10, 16, 14),
-                      child: Row(children: [
-                        Expanded(
-                            child: increments
-                                ? ExpansionTile(
-                                    tilePadding: EdgeInsets.zero,
-                                    title: const Text('Eligibility rules'),
-                                    children: [
-                                      Text(note,
-                                          style: const TextStyle(
-                                              color: muted, fontSize: 11)),
-                                    ],
-                                  )
-                                : Container(
-                                    padding: const EdgeInsets.all(11),
-                                    decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(11),
-                                        color: color.withValues(alpha: .065)),
-                                    child: Row(children: [
-                                      Icon(Icons.info, color: color, size: 21),
-                                      const SizedBox(width: 9),
-                                      Expanded(
-                                          child: Text(note,
-                                              style: TextStyle(
-                                                  fontSize: 11, color: color)))
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 8),
+                      child: LayoutBuilder(
+                          builder: (_, c) => c.maxWidth >= 630
+                              ? Row(children: [
+                                  Expanded(child: heading),
+                                  const SizedBox(width: 10),
+                                  chip
+                                ])
+                              : Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                      heading,
+                                      Align(
+                                          alignment: Alignment.centerRight,
+                                          child: chip)
                                     ]))),
-                        const SizedBox(width: 8),
-                        TextButton(
-                            onPressed: rows == null
-                                ? null
-                                : () => showAll(
-                                    context, title, rows, headers, values, color,
-                                    late: late, increments: increments),
-                            style: TextButton.styleFrom(foregroundColor: color),
-                            child: Row(children: [
-                              const Text('View All',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w700, fontSize: 13)),
-                              const SizedBox(width: 5),
-                              const Icon(Icons.arrow_forward, size: 18)
-                            ]))
-                      ])),
-                if (increments)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                    child: Wrap(spacing: 10, runSpacing: 8, children: [
-                      IncrementReportButton(
-                          month: month, branch: branch, comparison: false),
-                      IncrementReportButton(
-                          month: month, branch: branch, comparison: true),
-                    ]),
-                  ),
-                if (late)
-                  Padding(
+                  Divider(height: 1, color: color.withValues(alpha: .08)),
+                  if (!compactEmpty)
+                    Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+                        child: stats(totals)),
+                  if (compactEmpty) const SizedBox(height: 10),
+                  if (increments &&
+                      !showCelebrations &&
+                      rows != null &&
+                      rows.isNotEmpty)
+                    ExpansionTile(
+                      title:
+                          Text('Preview eligible employees (${rows.length})'),
+                      tilePadding: const EdgeInsets.symmetric(horizontal: 20),
+                      shape: const Border(),
+                      collapsedShape: const Border(),
+                      expansionAnimationStyle:
+                          MediaQuery.disableAnimationsOf(context)
+                              ? AnimationStyle.noAnimation
+                              : const AnimationStyle(
+                                  duration: Duration(milliseconds: 280),
+                                  curve: Curves.easeOutCubic,
+                                ),
+                      children: [preview],
+                    )
+                  else
+                    preview,
+                  if (compactEmpty) const SizedBox(height: 12),
+                  if (!compactEmpty)
+                    Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 10, 16, 14),
+                        child: Row(children: [
+                          Expanded(
+                              child: increments
+                                  ? ExpansionTile(
+                                      tilePadding: EdgeInsets.zero,
+                                      title: const Text('Eligibility rules'),
+                                      children: [
+                                        Text(note,
+                                            style: const TextStyle(
+                                                color: muted, fontSize: 11)),
+                                      ],
+                                    )
+                                  : Container(
+                                      padding: const EdgeInsets.all(11),
+                                      decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(11),
+                                          color: color.withValues(alpha: .065)),
+                                      child: Row(children: [
+                                        Icon(Icons.info,
+                                            color: color, size: 21),
+                                        const SizedBox(width: 9),
+                                        Expanded(
+                                            child: Text(note,
+                                                style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: color)))
+                                      ]))),
+                          const SizedBox(width: 8),
+                          TextButton(
+                              onPressed: rows == null
+                                  ? null
+                                  : () => showAll(context, title, rows, headers,
+                                      values, color,
+                                      late: late, increments: increments),
+                              style:
+                                  TextButton.styleFrom(foregroundColor: color),
+                              child: Row(children: [
+                                const Text('View All',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13)),
+                                const SizedBox(width: 5),
+                                const Icon(Icons.arrow_forward, size: 18)
+                              ]))
+                        ])),
+                  if (increments)
+                    Padding(
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
                       child: Wrap(spacing: 10, runSpacing: 8, children: [
-                        LateAttendancePrintButton(
-                            month: month,
-                            branch: branch,
-                            employeeIds: rows?.map(employeeId).toSet().toList()),
-                        for (final status in ['MC', 'UNPAID', 'OT'])
-                          AttendanceStatusReportButton(
+                        IncrementReportButton(
+                            month: month, branch: branch, comparison: false),
+                        IncrementReportButton(
+                            month: month, branch: branch, comparison: true),
+                      ]),
+                    ),
+                  if (late)
+                    Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                        child: Wrap(spacing: 10, runSpacing: 8, children: [
+                          LateAttendancePrintButton(
                               month: month,
                               branch: branch,
-                              status: status,
                               employeeIds:
-                                  employees.map(employeeId).toSet().toList()),
-                      ])),
-              ])));
+                                  rows?.map(employeeId).toSet().toList()),
+                          for (final status in ['MC', 'UNPAID', 'OT'])
+                            AttendanceStatusReportButton(
+                                month: month,
+                                branch: branch,
+                                status: status,
+                                employeeIds:
+                                    employees.map(employeeId).toSet().toList()),
+                        ])),
+                ])));
   }
 
   @override
