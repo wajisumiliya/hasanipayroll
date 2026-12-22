@@ -137,7 +137,7 @@ public final class MainActivity extends Activity {
       LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.VERTICAL);brand.setPadding(dp(12),dp(6),dp(12),dp(6));
       header.addView(brand,new LinearLayout.LayoutParams(wide?0:-1,-2,wide?1:0));
       brand.addView(text("Smart Attendance Terminal",19,GOLD,true));
-      brand.addView(text("V3.1  •  Instant Auto Punch",12,MUTED,false));brand.setVisibility(View.GONE);header.setBackgroundColor(BG);header.setElevation(0);
+      brand.addView(text("V3.2  •  Instant Auto Punch",12,MUTED,false));brand.setVisibility(View.GONE);header.setBackgroundColor(BG);header.setElevation(0);
       LinearLayout clock=new LinearLayout(this);clock.setOrientation(LinearLayout.VERTICAL);clock.setGravity(Gravity.CENTER);
       header.addView(clock,new LinearLayout.LayoutParams(wide?dp(240):-1,-2));
       time=text("",48,INK,true);time.setGravity(Gravity.CENTER);time.setSingleLine(true);
@@ -159,7 +159,7 @@ public final class MainActivity extends Activity {
       state=text("",15,TEAL,true);gap(profilePanel,state,5);
       modeStatus=text("",12,GOLD,true);gap(profilePanel,modeStatus,5);
       managementPanel=new LinearLayout(this);managementPanel.setOrientation(LinearLayout.VERTICAL);
-      gap(managementPanel,text("V3.0  •  HED2073 PILOT",12,GOLD,true),8);
+      gap(managementPanel,text("V3.2  •  HED2073 PILOT",12,GOLD,true),8);
       gap(managementPanel,text("Register the device through Administrator setup. No employee login required.",14,MUTED,false),8);
       Button adminSetup=button("ADMIN LOGIN • Employee setup",Color.rgb(44,67,91),INK);gap(managementPanel,adminSetup,12);
       adminSetup.setOnClickListener(v->startActivity(new Intent(this,AdminActivity.class)));
@@ -203,7 +203,7 @@ public final class MainActivity extends Activity {
       timelineText=text("Awaiting payroll status.",14,MUTED,false);gap(timelinePanel,timelineText,8);
       homeButton=button("‹  Back to clock",Color.rgb(44,67,91),INK);gap(root,homeButton,12);
       homeButton.setOnClickListener(v->showHome());
-      managementButton=button("⚙  Setup / Management • V3.0",BG,MUTED);gap(root,managementButton,24);
+      managementButton=button("⚙  Setup / Management • V3.2",BG,MUTED);gap(root,managementButton,24);
       managementButton.setOnClickListener(v->{if(!busy&&!choosingAction){clearMatch();handler.removeCallbacks(returnToClock);managementOpen=true;actionSelected=false;feedback.setText("");showTab();loadPayroll();}});
       feedback=text("",16,TEAL,true);gap(right,feedback,10);
       matchCard=panel();gap(left,matchCard,12);matchCard.setVisibility(View.GONE);

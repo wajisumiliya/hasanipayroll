@@ -90,3 +90,28 @@ V3.1 — Instant Auto Punch Edition
 - Version 3.1 (17). Sign locally using the permanent attendance certificate
   used on V3.0. Never upload signing secrets. If currently installed APK has
   a different signer, coordinate migration before uninstalling.
+
+V3.2 — Dual-phase enrollment readiness
+- Phase 1 remains the sole active attendance mode. Admin login defaults to
+  Android built-in HED2073 pilot; that account is the only local enrollment
+  target, with active employee/branch and same-branch checks plus original
+  server-side authorization and challenge proof. No punch changes.
+- Phase 2 is an admin-only preparation mode. Select branch, search and select
+  active payroll employees. This reads the existing admin directory only.
+  Directory results at the existing 500-record cap are explicitly flagged.
+  USB host inspection reports VID/PID without requesting USB permissions,
+  collecting fingerprints, reading hardware serials or retaining new data.
+  An attached USB device is NOT evidence of a fingerprint-compatible reader.
+  No external enrollment or automatic mode switch is enabled. Returning to
+  the clock always uses the existing personal HED2073 pilot.
+- Activation prerequisites: identify the actual device model and USB IDs,
+  confirm Android/OTG and vendor SDK licensing, secure enrollment and 1:N
+  matching support, and validate spoof/liveness resistance where available.
+  Design the shared-terminal device authentication and server enrollment/
+  revocation/audit authorization against the SDK's trust model before adding
+  production writes. Define biometric template protection, retention and
+  deletion with the organization; never use the built-in Android biometric
+  prompt to assert the identity of a different payroll employee. No external
+  templates, device tokens or private signing keys in the repository.
+- VersionCode 18; versionName 3.2. Same existing app package, persistent
+  preferences, signing key, pilot device key and unchanged backend.
