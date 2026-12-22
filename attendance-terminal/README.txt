@@ -69,3 +69,24 @@ The existing payroll Android/Flutter project and all backend sources are unchang
   Do not record live test punches simply to verify appearance.
 The tracked base64 logo decodes to the original V2.2 WebP byte-for-byte during
 build; this allows review and transfer through text-only repository tooling.
+
+V3.1 — Instant Auto Punch Edition
+- Employee idle screen: MYT clock and one fingerprint button, no manual punch
+  selection, cards, or timeline. Long-press the clock for existing administrator
+  setup; unregistered devices show an administrator registration button.
+- Requires new backend automatic challenge support before installing. Selects
+  MAIN IN first, returns from an open break, then MAIN OUT at assigned shift end;
+  between punches uses existing MYT bands (before 12:00, 12:00–16:00, after
+  16:00). Existing payroll labels: break IN starts, break OUT ends. Missing
+  roster, completed time band, ambiguous open breaks and early departure need
+  admin review; never fabricate a missing punch. Existing lock, time window,
+  signed challenge and duplicate protections (30 seconds) remain in force.
+- One challenge request, then fingerprint signature and immediate server save.
+  Show confirmed name/photo if available and exact saved server time for 2.5s.
+  Schedule non-blocking status refresh after 10 seconds while foreground.
+  Network or save failure is not a success; no offline punch or raw fingerprint
+  storage. HQ refresh cadence is independent of terminal refresh.
+- HED2073 personal device only; no multi-employee fingerprint identification.
+- Version 3.1 (17). Sign locally using the permanent attendance certificate
+  used on V3.0. Never upload signing secrets. If currently installed APK has
+  a different signer, coordinate migration before uninstalling.
