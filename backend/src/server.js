@@ -1,3 +1,4 @@
+import { createIamSso } from './iam-sso.js';
 import { installPayrollRuleSettings } from './payroll-rule-settings.js';
 import { allowsScopedRequest, installAdminPermissions, isScopedAdmin, loginAllowed } from './admin-permissions.js';
 import { installAdminManagement } from './admin-management.js';
@@ -459,6 +460,7 @@ function isPlayReviewer(user) {
 function createAccessToken(
   user,
   staffScope = null,
+  sso = null,
 ) {
   const login = String(user.username || user.email || "").trim().toUpperCase();
   const baseLogin = login.endsWith("FRN") ? login.slice(0, -3) : login;
@@ -491,13 +493,14 @@ function createAccessToken(
 
       adminSessionVersion: user.admin_session_version ?? 0,
       type: "access",
+      ...(sso ? { iamSso: { sessionHash: sso.sessionHash, credential: sso.credential } } : {}),
     },
 
     ACCESS_TOKEN_SECRET,
 
     {
       expiresIn:
-        JWT_EXPIRES_IN,
+        sso ? sso.expiresIn : JWT_EXPIRES_IN,
 
       issuer:
         "hasani-payroll",
@@ -721,6 +724,10 @@ async function authenticate(
         message:
           "This account is inactive.",
       });
+    }
+
+    if (payload.iamSso && !await iamSso.check(payload, user)) {
+      return res.status(401).json({ ok: false, message: "Single sign-on session expired." });
     }
 
     // JWT branch scope is server-signed at login. Preserve it on the
@@ -1046,6 +1053,14 @@ app.get(
 // ============================================================
 // LOGIN
 // ============================================================
+
+const iamSso = createIamSso({
+  findUser: findAppUser,
+  issueToken: (user, sso) => createAccessToken(user, null, sso),
+  publicUser: publicAppUser,
+  isReviewer: isPlayReviewer,
+});
+app.post("/api/auth/iam-sso", loginLimiter, iamSso.exchange);
 
 app.post(
   "/api/auth/login",
@@ -1491,7 +1506,7 @@ app.get(
               : null,
         );
 
-      const dataAccessToken = createDataApiAccessToken(
+      const dataAccessToken = req.auth?.iamSso ? null : createDataApiAccessToken(
         req.user,
         req.auth?.app_metadata?.staff_scope ?? null,
       );

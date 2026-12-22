@@ -1214,6 +1214,44 @@ class AppService extends ChangeNotifier {
   // RESTORE
   // ==========================================================================
 
+  Future<bool> restoreIamSso(String grant) async {
+    if (!kIsWeb) return false;
+    try {
+      final body = jsonDecode(grant);
+      if (body is! Map) return false;
+      final response = await _postAuth(
+        '/api/auth/iam-sso',
+        Map<String, dynamic>.from(body),
+      );
+      final userData = response['user'];
+      final token = response['accessToken'];
+      if (response['ok'] != true ||
+          userData is! Map ||
+          token is! String ||
+          token.isEmpty) {
+        return false;
+      }
+      final user = app_user.fromJson(Map<String, dynamic>.from(userData));
+      if (!user.isAdmin || !user.isSuperAdmin || user.adminScoped) return false;
+      _currentUser = user;
+      _accessToken = token;
+      _dataAccessToken = null;
+      _firstLoginOtpState = null;
+      _applyDatabaseSession();
+      await _persistCurrentUser();
+      await _loadDataForCurrentUser();
+      notifyListeners();
+      return true;
+    } catch (_) {
+      _currentUser = null;
+      _accessToken = null;
+      _dataAccessToken = null;
+      SupabaseService.setDatabaseAuth(null);
+      await _clearStoredUser();
+      return false;
+    }
+  }
+
   Future<void> restore() async {
     if (_currentUser != null && _accessToken?.isNotEmpty == true) return;
     final preferences = await SharedPreferences.getInstance();
