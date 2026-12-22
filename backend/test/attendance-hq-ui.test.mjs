@@ -19,7 +19,7 @@ function fixture(){
  const elements=Object.fromEntries([...HQ_HTML.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element()]));
  const document={getElementById:id=>{assert.ok(elements[id],id);return elements[id];},createElement:tag=>new Element(tag),querySelectorAll:()=>[]};
  const printed=[];const ctx=vm.createContext({document,Node:Element,setInterval(fn,ms){assert.equal(ms,60000);},window:{print(){printed.push(true);}},console});
- vm.runInContext(HQ_JS+'\n;globalThis.fixture={set(v){data=v;render();},renderDetail,breakInfo,signOut,workforceSummary,overbreak,breakAllowance};',ctx);
+ vm.runInContext(HQ_JS+'\n;globalThis.fixture={set(v){data=v;render();},renderDetail,breakInfo,signOut,setAnalytics(v){analytics=v;renderAnalytics();},clearAnalytics,workforceSummary,overbreak,breakAllowance};',ctx);
  return {elements,ui:ctx.fixture,printed};
 }
 const stamp={date:'2026-12-20',time:'17:30:00'};
@@ -73,4 +73,17 @@ test('branch attendance and punctuality use assigned shifts, with no eligible de
  assert.match(e.reportRows.children[2].text,/HQ total/);
  assert.match(e.reportStamp.textContent,/2026-12-20 17:30:00 MYT/);
  ui.signOut();assert.equal(e.workforceStats.children.length,0);assert.equal(e.reportRows.children.length,0);assert.equal(e.timeline.children.length,0);assert.equal(e.printReport.disabled,true);
+});
+
+test('analytics renders branch ranking, trend, repeated-late filter, employee history and clears on signout',()=>{
+ const {elements:e,ui}=fixture();ui.set(data);
+ assert.equal(e.analyticsFrom.value,'2026-12-13');assert.equal(e.analyticsTo.value,'2026-12-19');
+ const totals={scheduled:4,arrivals:3,onTime:1,late:2,overbreak:1,breakReview:1,attendancePct:75,punctualityPct:33.3};
+ const p={employeeId:'TEST1',name:'Employee Test',branchId:'B',branchName:'ALOR SETAR',...totals,missing:1,history:[{date:'2026-12-19',state:'ON_BREAK',in:'08:45',breakReview:true,missing:true}]};
+ ui.setAnalytics({from:'2026-12-13',to:'2026-12-19',totals,branches:[{id:'B',name:'ALOR SETAR',rank:1,...totals}],trend:[{date:'2026-12-19',...totals}],employees:[p]});
+ assert.equal(e.analyticsResult.hidden,false);assert.match(e.analyticsStats.text,/75%/);assert.match(e.analyticsTrend.text,/2026-12-19.*75%/s);
+ e.analyticsRepeat.value='late';e.analyticsRepeat.onchange();assert.match(e.analyticsEmployees.text,/Employee Test/);
+ e.analyticsEmployees.children[0].children[0].children[0].onclick();assert.match(e.analyticsHistoryRows.text,/Open break .*review/);
+ e.analyticsRepeat.value='overbreak';e.analyticsRepeat.onchange();assert.match(e.analyticsEmployees.text,/No matching employees/);assert.equal(e.analyticsHistory.hidden,true);
+ ui.signOut();assert.equal(e.analyticsResult.hidden,true);assert.equal(e.analyticsEmployees.children.length,0);assert.equal(e.analyticsExport.disabled,true);
 });
