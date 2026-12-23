@@ -1,3 +1,4 @@
+import {dropFixtureDatabase} from './fixtures/database-cleanup.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -73,8 +74,11 @@ test('automatic birthday wishes use Malaysia time and atomic annual deduplicatio
     assert.equal(await run('2026-10-26T02:00:00Z'), 0);
     assert.equal((await pool.query("SELECT count(*)::int AS count FROM app_notifications WHERE employee_id='offline'")).rows[0].count, 1);
   } finally {
-    await pool.end();
-    await bootstrap.query('DROP DATABASE hasani_birthday_test WITH (FORCE)');
-    await bootstrap.end();
+    try {
+      await pool.end();
+      await dropFixtureDatabase(bootstrap, 'hasani_birthday_test');
+    } finally {
+      await bootstrap.end();
+    }
   }
 });

@@ -19,9 +19,5 @@ java -jar "$ECJ_JAR" -source 8 -target 8 -classpath "$ANDROID_JAR" -d build/clas
 "$BUILD_TOOLS/d8" --min-api 28 --lib "$ANDROID_JAR" --output build/dex $(find build/classes -name '*.class')
 (cd build/dex && zip -q ../unsigned.apk classes.dex)
 "$BUILD_TOOLS/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
-# The existing pilot signing key is required for an in-place upgrade.
-: "${SIGNING_KEYSTORE:?Set path to the existing pilot signing keystore}"
-: "${SIGNING_STORE_PASSWORD:?Set keystore password}"
-: "${SIGNING_KEY_PASSWORD:?Set key password}"
-"$BUILD_TOOLS/apksigner" sign --ks "$SIGNING_KEYSTORE" --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD --out Hasani-Smart-Attendance-V3.3-HED2073.apk build/aligned.apk
-"$BUILD_TOOLS/apksigner" verify --verbose --print-certs Hasani-Smart-Attendance-V3.3-HED2073.apk
+# Verify the existing pilot signing identity before producing an installable APK.
+bash sign-release.sh build/aligned.apk

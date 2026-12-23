@@ -42,14 +42,23 @@ test('saved payroll maintains inc_details atomically and preserves eligibility',
       assert.equal(await details('ADMIN'),'OCT-26/50');
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM app_private.payroll_increment_state WHERE employee_id='ADMIN' AND period='2026-10-01'")).rows[0].n,1);
     });
-    await t.test('joining-date fallback remains eligible after the automatic last increment update',async()=>{
-      await seed('JOIN',null,'2026-04-15');await save('JOIN','2026-09-01',2000);await save('JOIN','2026-10-01',2050);
+    await t.test('joining-date fallback remains historically eligible but paid awards leave the pending list',async()=>{
+      await seed('JOIN',null,'2026-04-15');await save('JOIN','2026-09-01',2000);
+      const readEmployee=async()=> (await pool.query("SELECT e.*,d.inc_details,to_jsonb(s) AS increment_snapshot FROM employees e JOIN employee_salary_defaults d USING(employee_id) LEFT JOIN app_private.payroll_increment_state s ON s.employee_id=e.employee_id AND s.period='2026-10-01' WHERE e.employee_id='JOIN'")).rows[0];
+      const readPayroll=async()=> (await pool.query("SELECT *,period::text FROM payroll WHERE employee_id='JOIN'")).rows;
+      assert.equal(buildIncrementReport({employees:[await readEmployee()],payroll:await readPayroll(),year:2026,month:10,mode:'eligible'}).reports.length,1);
+      await save('JOIN','2026-10-01',2050);
       assert.equal(await details('JOIN'),'OCT-26/50');
-      const e=(await pool.query("SELECT e.*,d.inc_details,to_jsonb(s) AS increment_snapshot FROM employees e JOIN employee_salary_defaults d USING(employee_id) LEFT JOIN app_private.payroll_increment_state s ON s.employee_id=e.employee_id AND s.period='2026-10-01' WHERE e.employee_id='JOIN'")).rows[0];
-      const payroll=(await pool.query("SELECT *,period::text FROM payroll WHERE employee_id='JOIN'")).rows;
+      const e=await readEmployee();
+      const payroll=await readPayroll();
       const report=buildIncrementReport({employees:[e],payroll,year:2026,month:10,mode:'comparison'});
       assert.equal(report.reports[0].eligible,true);assert.equal(report.reports[0].result,'Received');assert.equal(report.reports[0].inc_details,'OCT-26/50');
-      assert.equal(buildIncrementReport({employees:[e],payroll,year:2026,month:10,mode:'eligible'}).reports.length,1);
+      assert.equal(buildIncrementReport({employees:[e],payroll,year:2026,month:10,mode:'eligible'}).reports.length,0);
+      await save('JOIN','2026-10-01',2000);
+      assert.equal(await details('JOIN'),null);
+      const corrected=await readEmployee(), correctedPayroll=await readPayroll();
+      assert.equal(buildIncrementReport({employees:[corrected],payroll:correctedPayroll,year:2026,month:10,mode:'eligible'}).reports.length,1);
+      assert.equal(buildIncrementReport({employees:[corrected],payroll:correctedPayroll,year:2026,month:10,mode:'comparison'}).reports[0].result,'Not received');
     });
     await t.test('correction removes an automatically recorded raise; deleting current payroll restores prior metadata',async()=>{
       await seed('CORRECT');await save('CORRECT','2026-09-01',2000);await save('CORRECT','2026-10-01',2050);

@@ -144,3 +144,17 @@ V3.3 — Flexible Attendance (unassigned shifts)
   reconciliation uses the original punch columns and freshly loaded rosters.
   Existing payroll calculation, submission and payment require normal HQ review.
 - VersionCode 19 / name 3.3, original permanent signing certificate required.
+
+V4.0 — Final Production Edition (release candidate)
+- VersionCode 20 / name 4.0; same package, visuals, biometric key, registration,
+  punch policy and payroll code. No shared employee biometric mode is enabled.
+- CI builds an aligned UNSIGNED artifact. It is not installable. On a trusted
+  signing workstation, set BUILD_TOOLS, SIGNING_KEYSTORE and PREVIOUS_SIGNED_APK
+  (absolute path of the trusted installed APK), then run:
+  bash sign-release.sh /absolute/path/to/Hasani-Smart-Attendance-V4.0-UNSIGNED.apk
+  The script verifies package/version, alignment and matching signing certificate
+  before publishing the signed APK and SHA256. Passwords are prompted unless
+  supplied via existing environment variables. No secrets in source or CI.
+- See ../docs/attendance-v4-production-acceptance.md for release gates, physical
+  test cases, evidence, phased 12-device rollout and rollback. Approval required
+  before merging or deploying; shared USB matching remains a separate gate.

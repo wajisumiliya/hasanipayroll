@@ -51,6 +51,21 @@ test('pre-save eligibility snapshot keeps an auto-updated current-month recipien
   assert.equal(build([e],[],'eligible').reports.length,0);
 });
 
+test('first-increment pending list and historical comparison distinguish a paid award from a correction',()=>{
+  const before=employee('JOIN',{inc_details:null,joining_date:'2026-04-15'});
+  const history=[pay('JOIN','2026-09-01')];
+  assert.equal(build([before],history,'eligible').eligible_count,1);
+  const paid={...before,inc_details:'OCT-26/50',increment_snapshot:{
+    inc_details_before:null,joining_date_before:'2026-04-15',applied_inc_details:'OCT-26/50'}};
+  assert.equal(build([paid],[...history,pay('JOIN','2026-10-01',2050)],'eligible').eligible_count,0);
+  const comparison=build([paid],[...history,pay('JOIN','2026-10-01',2050)]);
+  assert.equal(comparison.eligible_count,1);
+  assert.equal(comparison.reports[0].result,'Received');
+  const corrected={...before,increment_snapshot:{...paid.increment_snapshot,applied_inc_details:null}};
+  assert.equal(build([corrected],[...history,pay('JOIN','2026-10-01')],'eligible').eligible_count,1);
+  assert.equal(build([corrected],[...history,pay('JOIN','2026-10-01')]).reports[0].result,'Not received');
+});
+
 test('September award cannot qualify for October without an earlier saved basis',()=>{
   const e=employee('SEPT',{inc_details:'SEP-26/100'});
   assert.equal(build([e],[],'eligible').reports.length,0);
