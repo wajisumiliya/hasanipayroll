@@ -36,8 +36,8 @@ const present=v=>v!==null&&v!==undefined&&String(v).trim()!==''&&String(v).trim(
 export function validatePunch(action,row,minute,testing=false){
  if(!Object.hasOwn(ACTION_FIELDS,action))throw fail(400,'Invalid punch action.');
  if(!row){
-  if(action==='MAIN IN'&&(testing||minute>=300&&minute<780))return ACTION_FIELDS[action];
-  throw fail(409,'No attendance row exists. First MAIN IN requires 05:00–13:00 MYT.');
+  if(action==='MAIN IN'&&(testing||minute>=300&&minute<1440))return ACTION_FIELDS[action];
+  throw fail(409,'No attendance row exists. First MAIN IN requires 05:00–midnight MYT.');
  }
  if(row.is_submitted!==false)throw fail(409,'Attendance is submitted or lock state is unknown.');
  const status=String(row.status??'').trim().toUpperCase();
@@ -46,7 +46,7 @@ export function validatePunch(action,row,minute,testing=false){
  const field=ACTION_FIELDS[action];
  if(present(row[field]))throw fail(409,'This punch already exists; no overwrite allowed.');
  if(action==='MAIN IN'){
-  if((!testing&&(minute<300||minute>=780))||present(row.check_out))throw fail(409,'MAIN IN window is 05:00–13:00 MYT.');
+  if((!testing&&(minute<300||minute>=1440))||present(row.check_out))throw fail(409,'MAIN IN window is 05:00–midnight MYT.');
  }else if(action==='MAIN OUT'){
   if((!testing&&minute<840)||!present(row.check_in))throw fail(409,'MAIN OUT requires MAIN IN and 14:00–midnight MYT.');
   if(testing&&!Object.values(ACTION_FIELDS).slice(2).every(f=>present(row[f])))throw fail(409,'Test all three IN/OUT break pairs before MAIN OUT.');
@@ -107,7 +107,16 @@ export function smartPlan(row,stamp,canCreate,testing=false,shiftEnd=null){
  const seconds=clockSeconds(stamp.time);
  const previous=Object.values(ACTION_FIELDS).map(f=>clockSeconds(row?.[f])).filter(x=>x!==null&&x<=seconds);
  if(previous.length&&seconds-Math.max(...previous)<30)return {choices:[],auto:null,recommended:null,message:'Recent punch recorded. Wait 30 seconds before scanning again.'};
- if(!choices.length)return {choices:[],auto:null,recommended:null,message:'No eligible punch. Check today’s record or contact the payroll administrator.'};
+ if(!choices.length){
+  let message='No eligible punch. Check today’s record or contact the payroll administrator.';
+  if(!row&&!canCreate)message='No eligible attendance row; ask payroll admin to review employee and branch.';
+  else if(row&&row.is_submitted!==false)message='Attendance is submitted or lock state is unknown.';
+  else if(row&&(row.is_unpaid===true||row.is_public_holiday===true))message='Special attendance day requires admin review.';
+  else if(row&&String(row.status??'').trim()&&!['PRESENT','LATE','EARLY OUT','LATE + EARLY OUT'].includes(String(row.status).trim().toUpperCase()))message='Attendance status requires admin review: '+String(row.status).trim().slice(0,60)+'.';
+  else if(present(row?.check_out))message='MAIN OUT already recorded today. Attendance is complete; no duplicate punch allowed.';
+  else if(!present(row?.check_in)&&!testing&&stamp.minute<300)message='First MAIN IN opens at 05:00 MYT.';
+  return {choices:[],auto:null,recommended:null,message};
+ }
  if(choices.length===1)return {choices,auto:choices[0],recommended:choices[0],message:'One valid operation detected.'};
  const open=choices.find(a=>a.endsWith(' OUT')&&a!=='MAIN OUT');
  const band=stamp.minute<720?'MORNING IN':stamp.minute<960?'AFTERNOON IN':'EVENING IN';

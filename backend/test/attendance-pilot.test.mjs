@@ -6,20 +6,20 @@ const row={is_submitted:false,status:'PRESENT',branch_id:'B'};
 const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
 const env={ATTENDANCE_PILOT_ENABLED:'1',ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY:publicKey.export({format:'der',type:'spki'}).toString('base64')};
 const req={user:{role:'EMPLOYEE',employeeId:'HED2073',isActive:true}};
-test('server MYT boundaries',()=>{assert.deepEqual(clock(new Date('2026-12-20T21:00:00Z')),{date:'2026-12-21',time:'05:00:00',minute:300});assert.equal(validatePunch('MAIN IN',row,300),'check_in');assert.throws(()=>validatePunch('MAIN IN',row,780));assert.throws(()=>validatePunch('MAIN OUT',{...row,check_in:'09:00'},839));assert.equal(validatePunch('MAIN OUT',{...row,check_in:'09:00'},840),'check_out');});
+test('server MYT boundaries',()=>{assert.deepEqual(clock(new Date('2026-12-20T21:00:00Z')),{date:'2026-12-21',time:'05:00:00',minute:300});assert.equal(validatePunch('MAIN IN',row,300),'check_in');assert.equal(validatePunch('MAIN IN',row,780),'check_in');assert.equal(validatePunch('MAIN IN',row,1439),'check_in');assert.throws(()=>validatePunch('MAIN OUT',{...row,check_in:'09:00'},839));assert.equal(validatePunch('MAIN OUT',{...row,check_in:'09:00'},840),'check_out');});
 test('scope fails closed',()=>{assert.throws(()=>requireScope(req,{}));assert.throws(()=>requireScope({...req,user:{...req.user,employeeId:'HED2074'}},env));assert.throws(()=>requireScope({...req,user:{...req.user,mustChangePassword:true}},env));assert.equal(requireScope(req,env).asymmetricKeyType,'ec');});
 test('break order, duplicate, submitted, missing row',()=>{const active={...row,check_in:'08:00:00'};assert.throws(()=>validatePunch('MORNING IN',row,600));assert.throws(()=>validatePunch('MORNING OUT',active,600));assert.equal(validatePunch('MORNING IN',active,600),'morning_in');assert.throws(()=>validatePunch('MORNING IN',{...active,morning_in:'10:00'},600));assert.throws(()=>validatePunch('EVENING IN',{...active,morning_in:'10:00'},600));assert.equal(validatePunch('EVENING OUT',{...active,overtime_in:'10:00'},600),'overtime_out');assert.throws(()=>validatePunch('MORNING IN',{...active,is_submitted:true},600));assert.throws(()=>validatePunch('MORNING IN',null,600));});
 test('challenge integrity and expiry',()=>{const c=makeChallenge('secret','MORNING IN',clock(),1000);assert.equal(readChallenge('secret',c,2000).action,'MORNING IN');assert.throws(()=>readChallenge('wrong',c,2000));assert.throws(()=>readChallenge('secret',c,92000));});
 test('mock transaction writes exact field once; forged proof rejected',async()=>{let saved={...row,check_in:'08:00:00'},updates=0;const routes={};const app={get:(path,...handlers)=>routes[path]=handlers.at(-1),post:(path,...handlers)=>routes[path]=handlers.at(-1)};const query=async(sql,params)=>{if(sql.startsWith('SELECT'))return {rows:[{row:saved}]};if(sql.startsWith('UPDATE')){assert.match(sql,/SET morning_in=\$1/);assert.equal(params[1],'HED2073');assert.equal(params[3],'B');saved={...saved,morning_in:params[0]};updates++;return {rowCount:1,rows:[{saved_time:params[0]}]};}return {rows:[]};};const pool={query,connect:async()=>({query,release(){}})};installAttendancePilot(app,{authenticate(){},pool,challengeSecret:'secret',env});async function call(path,body){let status=200,payload;await routes['/api/attendance-pilot/'+path]({...req,body},{set(){},status(s){status=s;return this;},json(p){payload=p;return this;}});return {status,payload};}
 const c=await call('challenge',{action:'MORNING IN'});assert.equal(c.status,200);const challenge=c.payload.challenge;assert.equal((await call('punch',{challenge,signature:'AA=='})).status,403);const proof=sign('sha256',Buffer.from(challenge),privateKey).toString('base64');const good=await call('punch',{challenge,signature:proof});assert.equal(good.status,200);assert.equal(good.payload.action,'MORNING IN');assert.equal((await call('punch',{challenge,signature:proof})).status,409);assert.equal(updates,1);});
 
-test('first MAIN IN creates one unsubmitted record only after signed proof; server date/time and branch',async()=>{
- const fixed=new Date('2026-12-21T02:15:30Z');let saved=null,inserts=0,updates=0,commits=0,rollbacks=0,allowBranch=true,conflict=false;
+test('late first MAIN IN creates one unsubmitted record only after signed proof; server date/time and branch',async()=>{
+ const fixed=new Date('2026-12-21T11:15:30Z');let saved=null,inserts=0,updates=0,commits=0,rollbacks=0,allowBranch=true,conflict=false;
  const routes={};const app={get:(path,...handlers)=>routes[path]=handlers.at(-1),post:(path,...handlers)=>routes[path]=handlers.at(-1)};
  const query=async(sql,params)=>{
   if(sql.startsWith('SELECT to_jsonb'))return {rows:saved?[{row:saved}]:[]};
   if(sql.startsWith('SELECT e.branch_id')){assert.deepEqual(params,['HED2073','2026-12-21']);return {rows:allowBranch&&!saved?[{branch_id:'B'}]:[]};}
-  if(sql.startsWith('INSERT')){assert.match(sql,/ON CONFLICT \(employee_id,attendance_date\) DO NOTHING/);assert.deepEqual(params,['HED2073','B','2026-12-21','10:15:30']);assert.match(sql,/'Present',false/);if(conflict)return {rowCount:0,rows:[]};inserts++;saved={...row,check_in:params[3]};return {rowCount:1,rows:[{saved_time:params[3]}]};}
+  if(sql.startsWith('INSERT')){assert.match(sql,/ON CONFLICT \(employee_id,attendance_date\) DO NOTHING/);assert.deepEqual(params,['HED2073','B','2026-12-21','19:15:30']);assert.match(sql,/'Present',false/);if(conflict)return {rowCount:0,rows:[]};inserts++;saved={...row,check_in:params[3]};return {rowCount:1,rows:[{saved_time:params[3]}]};}
   if(sql.startsWith('UPDATE')){updates++;throw Error('No update expected');}
   if(sql==='COMMIT')commits++;if(sql==='ROLLBACK')rollbacks++;return {rows:[]};
  };
@@ -34,14 +34,15 @@ test('first MAIN IN creates one unsubmitted record only after signed proof; serv
  let challenge=ch.payload.challenge,signature=sign('sha256',Buffer.from(challenge),privateKey).toString('base64');
  assert.equal((await call('punch',{challenge,signature:'AA=='})).status,403);assert.equal(inserts,0);
  conflict=true;assert.equal((await call('punch',{challenge,signature})).status,409);assert.equal(inserts,0);assert.equal(rollbacks,1);
- conflict=false;let done=await call('punch',{challenge,signature});assert.equal(done.status,200);assert.equal(done.payload.created,true);assert.equal(done.payload.time,'10:15:30');assert.equal(commits,1);
+ conflict=false;let done=await call('punch',{challenge,signature});assert.equal(done.status,200);assert.equal(done.payload.created,true);assert.equal(done.payload.time,'19:15:30');assert.equal(commits,1);
  st=await call('status');assert.equal(st.payload.hasRow,true);assert.equal(st.payload.canCreateRow,false);
  assert.equal((await call('punch',{challenge,signature})).status,409);assert.equal(inserts,1);assert.equal(updates,0);
 });
 test('empty day can be created only during MAIN IN window',()=>{
  assert.equal(validatePunch('MAIN IN',null,300),'check_in');
  assert.equal(validatePunch('MAIN IN',null,779),'check_in');
- for(const m of [0,299,780,900,1439])assert.throws(()=>validatePunch('MAIN IN',null,m));
+ for(const m of [0,299,1440])assert.throws(()=>validatePunch('MAIN IN',null,m));
+ for(const m of [780,900,1439])assert.equal(validatePunch('MAIN IN',null,m),'check_in');
  for(const a of ['MAIN OUT','MORNING IN','AFTERNOON IN','EVENING IN'])assert.throws(()=>validatePunch(a,null,600));
 });
 
@@ -84,7 +85,7 @@ test('admin enrollment grants only a pinned HED2073 device capability; no employ
  active=false;assert.equal((await call('device/status',null,device)).status,403);
 });
 
-test('Dec 20 HED2073 live test: eight signed ordered actions after normal IN window, photo returned only after save, no duplicate',async()=>{
+test('Dec 20 HED2073 live test: eight signed ordered actions in temporary test mode, photo returned only after save, no duplicate',async()=>{
  const fixed=new Date('2026-12-20T09:30:00Z');let saved=null,writes=0;
  const routes={};const app={get:(p,...h)=>routes[p]=h.at(-1),post:(p,...h)=>routes[p]=h.at(-1)};
  const photo=Buffer.from([255,216,255,217]);
@@ -105,7 +106,7 @@ test('Dec 20 HED2073 live test: eight signed ordered actions after normal IN win
  const device={headers:{authorization:'Bearer '+reg.payload.deviceToken}};
  const status=(await call('device/status',null,device)).payload;
  assert.equal(status.testWindow,true);assert.deepEqual(status.allowedActions,['MAIN IN']);assert.equal(status.profile,undefined);
- assert.equal((await call('challenge',{action:'MAIN IN'},req)).status,409);
+ assert.equal((await call('challenge',{action:'MAIN IN'},req)).status,200);assert.equal(writes,0);
  for(const action of ['MAIN IN','MORNING IN','MORNING OUT','AFTERNOON IN','AFTERNOON OUT','EVENING IN','EVENING OUT','MAIN OUT']){
   const ch=await call('device/challenge',{action},device);assert.equal(ch.status,200,action);
   const challenge=ch.payload.challenge,signature=sign('sha256',Buffer.from(challenge),privateKey).toString('base64');
@@ -131,7 +132,7 @@ test('smart first morning scan is MAIN IN, never a break; no eligible row blocks
  assert.equal(smartPlan(null,s,true).auto,'MAIN IN');
  assert.equal(smartPlan(row,s,false).auto,'MAIN IN');
  assert.deepEqual(smartPlan(null,s,false).choices,[]);
- assert.deepEqual(smartPlan(null,{time:'16:00:00',minute:960},true).choices,[]);
+ assert.deepEqual(smartPlan(null,{time:'16:00:00',minute:960},true).choices,['MAIN IN']);
 });
 test('smart break return is automatic only when sole valid action; break starts stay confirmable',()=>{
  const active={...row,check_in:'08:00:00'};
@@ -216,11 +217,17 @@ test('registered pilot fallback: 12 elapsed hours, flexible 90-minute breaks, no
  const actions=['MAIN IN','MORNING IN','MORNING OUT','AFTERNOON IN','AFTERNOON OUT','EVENING IN','EVENING OUT','MAIN OUT'];
  for(let i=0;i<actions.length;i++){
   fixed=new Date('2026-12-22T'+stamps[i]+'+08:00');
+  const beforeWrites=writes;
+  const prefetched=await call('device/challenge',{automatic:true},device);
+  assert.equal(prefetched.status,200);assert.equal(writes,beforeWrites);
   const ch=await call('device/challenge',{automatic:true},device);
   assert.equal(ch.status,200,JSON.stringify(ch));assert.equal(ch.payload.action,actions[i]);
   const challenge=ch.payload.challenge,signature=sign('sha256',Buffer.from(challenge),privateKey).toString('base64');
   const punch=await call('device/punch',{challenge,signature},device);
   assert.equal(punch.status,200,JSON.stringify(punch));assert.equal(punch.payload.time,stamps[i]);
+  const stale=prefetched.payload.challenge;
+  assert.equal((await call('device/punch',{challenge:stale,signature:sign('sha256',Buffer.from(stale),privateKey).toString('base64')},device)).status,409);
+  assert.equal(writes,beforeWrites+1);
  }
  const pending=(await call('device/status',null,device)).payload.insights;
  assert.equal(pending.reconciliation.state,'PENDING_SHIFT');assert.equal(pending.fallback.durationMinutes,720);assert.equal(pending.fallback.breakAllowanceMinutes,90);assert.equal(pending.usedSeconds,5400);
@@ -249,4 +256,16 @@ test('fallback config exact branch, invalid policy, no inference on missing scop
  assert.equal(automaticPunch(active,{time:'13:00:00',minute:780},false,false,{source:'ROSTER_DUPLICATE'},rule).action,null);
  assert.equal(automaticPunch({...active,is_submitted:true},stamp,false,false,null,rule).action,null);
  assert.equal(automaticPunch(active,{time:'18:00:00',minute:1080},false,false,{shift_start:'08:00',shift_end:'18:00',assignment_type:'SHIFT'},rule).action,'MAIN OUT');
+});
+
+test('late first MAIN IN auto-selects actual time without bypassing record protections',()=>{
+ const s={time:'19:45:22',minute:1185};
+ for(const r of [null,row])assert.equal(automaticPunch(r,s,true,false,null).action,'MAIN IN');
+ assert.equal(automaticPunch({...row,is_submitted:true},s,false,false,null).action,null);
+ assert.match(automaticPunch({...row,is_submitted:true},s,false,false,null).message,/submitted/);
+ assert.match(automaticPunch({...row,check_in:'09:00:00',check_out:'19:00:00'},s,false,false,null).message,/MAIN OUT already/);
+ assert.equal(automaticPunch({...row,status:'OFF'},s,false,false,null).action,null);
+ assert.equal(automaticPunch(row,s,false,false,{assignment_type:'OFF'}).action,null);
+ assert.match(automaticPunch({...row,status:'OFF'},s,false,false,null).message,/OFF/);
+ assert.equal(automaticPunch(null,{time:'04:59:59',minute:299},true,false,null).action,null);
 });

@@ -7,6 +7,10 @@ import java.util.List;
 /** Display-only helpers. Never determine server authorization or synthesize a punch. */
 final class TerminalPresentation {
     private TerminalPresentation() {}
+    /** Ephemeral cache only; server revalidates date, action and expiry after signature. */
+    static boolean preparedChallengeUsable(long requestedAt,long now,String day,String today){
+        return now>=requestedAt && now-requestedAt<40000 && day!=null && day.equals(today);
+    }
     static boolean tabletLayout(int widthDp,int heightDp) {
         return widthDp>=640 && heightDp>=360 && widthDp>heightDp;
     }

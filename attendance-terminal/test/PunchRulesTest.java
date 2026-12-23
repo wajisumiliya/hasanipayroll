@@ -9,7 +9,9 @@ public class PunchRulesTest {
   expect(!a("MAIN IN",0,"04:59:59"),"before opening");
   expect(a("MAIN IN",0,"05:00"),"IN opening");
   expect(a("MAIN IN",0,"12:59:59"),"last IN second");
-  expect(!a("MAIN IN",0,"13:00"),"IN closes");
+  expect(a("MAIN IN",0,"13:00"),"late first IN allowed");
+  expect(a("MAIN IN",0,"19:45"),"evening first IN allowed");
+  expect(a("MAIN IN",0,"23:59:59"),"IN allowed until midnight");
   expect(!a("MAIN OUT",0,"14:00"),"no OUT without IN");
   int m=mark(0,"MAIN IN");
   expect(!a("MAIN IN",m,"09:00"),"duplicate IN");
