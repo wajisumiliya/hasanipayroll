@@ -17,6 +17,11 @@ import 'screens/supabase_service.dart';
 import 'services/app_service.dart';
 import 'services/notification_service.dart';
 import 'widgets/play_update_gate.dart';
+import 'widgets/company_footer_link_stub.dart'
+    if (dart.library.html) 'widgets/company_footer_link_web.dart';
+
+final _payrollNavigatorKey = GlobalKey<NavigatorState>();
+bool _contactDialogOpen = false;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -148,8 +153,17 @@ class HasaniPayrollApp extends StatelessWidget {
     return MaterialApp(
       title: 'Hasani Books Payroll Portal',
       debugShowCheckedModeBanner: false,
+      navigatorKey: _payrollNavigatorKey,
       builder: (context, child) => PlayUpdateGate(
-        child: child ?? const SizedBox.shrink(),
+        child: kIsWeb
+            ? Column(
+                children: [
+                  Expanded(child: child ?? const SizedBox.shrink()),
+                  if (MediaQuery.viewInsetsOf(context).bottom == 0)
+                    const _CompanyFooter(),
+                ],
+              )
+            : child ?? const SizedBox.shrink(),
       ),
       theme: ThemeData(
         useMaterial3: true,
@@ -241,4 +255,77 @@ class HasaniPayrollApp extends StatelessWidget {
       home: _homePage(),
     );
   }
+}
+
+class _CompanyFooter extends StatelessWidget {
+  const _CompanyFooter();
+
+  Future<void> _showContact() async {
+    final navigator = _payrollNavigatorKey.currentState;
+    final dialogContext = navigator?.overlay?.context;
+    if (dialogContext == null || _contactDialogOpen) return;
+    _contactDialogOpen = true;
+    try {
+      await showDialog<void>(
+        context: dialogContext,
+        builder: (context) => AlertDialog(
+          title: const Text('Contact Us'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextButton(
+                onPressed: () => openCompanyContact('tel:+60194757733'),
+                child: const Text('+60 19-475 7733'),
+              ),
+              TextButton(
+                onPressed: () => openCompanyContact(
+                    'mailto:hasanibooks.acc@gmail.com'),
+                child: const Text('hasanibooks.acc@gmail.com'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      _contactDialogOpen = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Theme.of(context).colorScheme.surface,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            child: DefaultTextStyle(
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  Text('© ${DateTime.now().year} HASANI EDAR SDN. BHD.'),
+                  const Text('199801000949 (457075-U)'),
+                  const Text('All Rights Reserved.'),
+                  TextButton(
+                    onPressed: _showContact,
+                    child: const Text('Contact Us', style: TextStyle(fontSize: 11)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
 }
