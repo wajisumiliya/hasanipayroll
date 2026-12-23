@@ -17,6 +17,7 @@ import 'screens/supabase_service.dart';
 import 'services/app_service.dart';
 import 'services/notification_service.dart';
 import 'widgets/play_update_gate.dart';
+import 'utils/iam_sso.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,7 +35,10 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-  await AppService.instance.restore();
+  final grant = await takeIamSsoGrant();
+  if (grant == null || !await AppService.instance.restoreIamSso(grant)) {
+    await AppService.instance.restore();
+  }
   await NotificationService.initialize(
     employeeId: AppService.instance.currentEmployeeId,
     branchId: AppService.instance.currentBranchId,
