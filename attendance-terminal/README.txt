@@ -179,3 +179,9 @@ V4.2 Royal Gold Edition — approved landscape terminal
 - Live MYT clock in 24-hour HH:mm:ss; confirmed punch time uses server-returned seconds.
 - Existing authenticated HED2073 automatic punch workflow remains unchanged. Confirmation appears only after matching successful payroll response; photo is taken from that response (or unavailable notice), then cleared on exit/pause. Return after three seconds; deferred refresh remains ten seconds.
 - Acceptance on actual tablet: check welcome at 1366x768 and smaller landscape dp, clock tick, long-press clock for management, registration preserved after in-place upgrade, valid MAIN/BREAK action with real photo and timestamp, compare server payroll row, reject a failed or unconfirmed write, verify no employee photo persists after return, and test portrait fallback. Do not roll out until verified with original signing certificate.
+
+V4.4 Dual Thumb Design Preview (versionCode 24)
+- Royal Gold welcome shows left BREAK and right MAIN future external-reader roles. These cards are display-only, not fingerprint validation controls.
+- Existing automatic Android built-in HED2073 pilot scan, server rules, signer and confirmed-payroll success remain intact. Either enrolled Android biometric may authenticate the pilot, not identify a specific thumb.
+- Authenticated external-reader employee selection displays both pending enrollment slots. Existing USB enumeration is diagnostic only. No SDK, biometric templates, production routes or database changes are activated.
+- Real dual-thumb recognition requires supported external reader, licensed SDK and physical acceptance. Do not treat this APK as completed hardware integration.

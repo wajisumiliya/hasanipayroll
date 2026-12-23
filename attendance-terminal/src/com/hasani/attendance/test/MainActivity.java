@@ -57,7 +57,7 @@ public final class MainActivity extends Activity {
     private LinearLayout mainPanel, breakPanel, managementPanel, tabs, matchCard;
     private ImageView matchPhoto;
     private TextView matchName, matchDetails, photoNotice, matchId, matchAction, returnHint;
-    private LinearLayout royalClock, matchIdentity;
+    private LinearLayout royalClock, matchIdentity, dualThumbGuide;
     private android.widget.FrameLayout matchPhotoFrame;
     private boolean royalWide;
     private boolean matchVisible=false;
@@ -172,6 +172,8 @@ public final class MainActivity extends Activity {
       time.setAutoSizeTextTypeUniformWithConfiguration(22,wide?116:48,1,android.util.TypedValue.COMPLEX_UNIT_SP);
       clock.addView(time,new LinearLayout.LayoutParams(-1,dp(wide?heroHeight*0.37f:70)));
       date=text("",wide?Math.max(13,Math.min(21,cfg.screenWidthDp/48)):12,INK,false);date.setGravity(wide?Gravity.START:Gravity.CENTER);clock.addView(date);
+      dualThumbGuide=DualThumbGuide.create(this,false);
+      gap(clock,dualThumbGuide,wide?10:8);
       terminalConnection=text("Checking payroll…",12,GOLD,true);terminalConnection.setGravity(Gravity.CENTER);gap(clock,terminalConnection,3);terminalConnection.setVisibility(View.GONE);
       time.setOnLongClickListener(v->{if(!busy){clearMatch();handler.removeCallbacks(returnToClock);managementOpen=true;actionSelected=false;feedback.setText("");showTab();loadPayroll();}return true;});
       LinearLayout body=new LinearLayout(this);body.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
@@ -181,14 +183,14 @@ public final class MainActivity extends Activity {
       LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(wide?0:-1,-2,wide?0.55f:0);
       if(wide)lp.rightMargin=dp(18);body.addView(left,lp);
       body.addView(right,new LinearLayout.LayoutParams(wide?0:-1,-2,wide?0.45f:0));
-      if(wide)left.addView(clock,new LinearLayout.LayoutParams(-1,dp(heroHeight)));
+      if(wide){clock.setMinimumHeight(dp(heroHeight));left.addView(clock,new LinearLayout.LayoutParams(-1,-2));}
       profilePanel=panel();gap(left,profilePanel,0);
       profilePanel.addView(text("EMPLOYEE ATTENDANCE",13,GOLD,true));
       profileSummary=text("Personal pilot  •  "+EMPLOYEE,17,INK,true);gap(profilePanel,profileSummary,8);
       state=text("",15,TEAL,true);gap(profilePanel,state,5);
       modeStatus=text("",12,GOLD,true);gap(profilePanel,modeStatus,5);
       managementPanel=new LinearLayout(this);managementPanel.setOrientation(LinearLayout.VERTICAL);
-      gap(managementPanel,text("V4.3  •  HED2073 PILOT",12,GOLD,true),8);
+      gap(managementPanel,text("V4.4  •  HED2073 PILOT",12,GOLD,true),8);
       gap(managementPanel,text("Register the device through Administrator setup. No employee login required.",14,MUTED,false),8);
       Button adminSetup=button("ADMIN LOGIN • Employee setup",Color.rgb(44,67,91),INK);gap(managementPanel,adminSetup,12);
       adminSetup.setOnClickListener(v->startActivity(new Intent(this,AdminActivity.class)));
@@ -199,7 +201,7 @@ public final class MainActivity extends Activity {
       tabs.setBackgroundColor(wide?Color.TRANSPARENT:BG);tabs.setElevation(0);tabs.setGravity(Gravity.CENTER);
       if(wide){tabs.setBackground(RoyalGoldArt.metalCard(density));tabs.setPadding(dp(12),dp(12),dp(12),dp(12));tabs.setMinimumHeight(dp(heroHeight));}
       mainTab=button("MAIN",GOLD,BG);breakTab=button("BREAK",GOLD,BG);
-      final int circle=Math.max(144,Math.min(heroHeight-30,Math.min(410,(int)(Math.min(cfg.screenWidthDp,1280)*.39f)-46)));
+      final int circle=Math.max(144,Math.min(heroHeight-64,Math.min(410,(int)(Math.min(cfg.screenWidthDp,1280)*.39f)-46)));
       scanButton=button("SCAN FINGERPRINT",GOLD,BG);scanButton.setTextSize(wide?Math.max(12,Math.min(23,circle/14)):19);
       scanButton.setMinHeight(dp(wide?circle:150));scanButton.setMinimumHeight(dp(wide?circle:150));
       scanButton.setBackground(wide?RoyalGoldArt.roundControl(false,density):raised(0xff253b55,0xff102034,0xffcba35a,28));scanButton.setTextColor(GOLD);
@@ -207,6 +209,7 @@ public final class MainActivity extends Activity {
       android.graphics.drawable.Drawable finger=getDrawable(getResources().getIdentifier("fingerprint","drawable",getPackageName()));
       if(finger!=null){int icon=dp(wide?Math.min(140,circle/2):68);finger.setBounds(0,0,icon,icon);finger.setTint(GOLD);scanButton.setCompoundDrawables(null,finger,null,null);scanButton.setCompoundDrawablePadding(dp(wide?12:10));}
       if(wide)tabs.addView(scanButton,new LinearLayout.LayoutParams(dp(circle),dp(circle)));else gap(tabs,scanButton,10);scanButton.setOnClickListener(v->startSmartScan());
+      TextView pilotLabel=text("Android pilot • HED2073\nEither enrolled thumb · automatic punch",wide?12:13,MUTED,false);pilotLabel.setGravity(Gravity.CENTER);gap(tabs,pilotLabel,6);
       mainTab.setOnClickListener(v->selectAction(false));breakTab.setOnClickListener(v->selectAction(true));
       terminalPanel=panel();gap(right,terminalPanel,12);
       terminalPanel.addView(text("Record attendance",18,GOLD,true));
@@ -237,7 +240,7 @@ public final class MainActivity extends Activity {
       timelineText=text("Awaiting payroll status.",14,MUTED,false);gap(timelinePanel,timelineText,8);
       homeButton=button("‹  Back to clock",Color.rgb(44,67,91),INK);gap(root,homeButton,12);
       homeButton.setOnClickListener(v->showHome());
-      managementButton=button("⚙  Setup / Management • V4.3",BG,MUTED);gap(root,managementButton,24);
+      managementButton=button("⚙  Setup / Management • V4.4",BG,MUTED);gap(root,managementButton,24);
       managementButton.setOnClickListener(v->{if(!busy&&!choosingAction){clearMatch();handler.removeCallbacks(returnToClock);managementOpen=true;actionSelected=false;feedback.setText("");showTab();loadPayroll();}});
       feedback=text("",wide?17:16,TEAL,true);if(wide)feedback.setGravity(Gravity.CENTER);gap(right,feedback,10);
       matchCard=panel();gap(wide?right:left,matchCard,wide?0:12);matchCard.setVisibility(View.GONE);
@@ -503,6 +506,7 @@ public final class MainActivity extends Activity {
       boolean home=!managementOpen&&!matchVisible;
       tabs.setVisibility(home?View.VISIBLE:View.GONE);
       if(royalWide)royalClock.setVisibility(home?View.VISIBLE:View.GONE);
+      if(dualThumbGuide!=null)dualThumbGuide.setVisibility(home?View.VISIBLE:View.GONE);
       if(matchIdentity!=null)matchIdentity.setVisibility(matchVisible?View.VISIBLE:View.GONE);
       if(returnHint!=null)returnHint.setVisibility(matchVisible?View.VISIBLE:View.GONE);
       insightPanel.setVisibility(View.GONE);profilePanel.setVisibility(View.GONE);
