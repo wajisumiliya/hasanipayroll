@@ -12,7 +12,7 @@ public final class PunchRules {
     public static final int MAIN_IN=1, MAIN_OUT=2;
     public static int bit(String action){for(int i=0;i<ACTIONS.length;i++)if(ACTIONS[i].equals(action))return 1<<i;return 0;}
     public static boolean has(int mask,String action){return (mask&bit(action))!=0;}
-    public static boolean mainInWindow(LocalTime t){return !t.isBefore(LocalTime.of(5,0))&&t.isBefore(LocalTime.of(13,0));}
+    public static boolean mainInWindow(LocalTime t){return !t.isBefore(LocalTime.of(5,0));}
     public static boolean mainOutWindow(LocalTime t){return !t.isBefore(LocalTime.of(14,0));}
     public static boolean openBreak(int mask){for(int i=2;i<8;i+=2)if((mask&(1<<i))!=0&&(mask&(1<<(i+1)))==0)return true;return false;}
     public static boolean allowed(String a,int m,LocalTime t){
