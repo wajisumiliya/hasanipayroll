@@ -132,7 +132,7 @@ public final class MainActivity extends Activity {
       // Let Android measure the actual remaining width after system insets.
       outer.addView(root,new LinearLayout.LayoutParams(-1,-2));
       final int maxRootWidth=dp(wide?1120:560);
-      outer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+      outer.addOnLayoutChangeListener((v,l,t,r,bb,ol,ot,or,ob)->{
         int available=Math.max(1,r-l-outer.getPaddingLeft()-outer.getPaddingRight());
         int target=Math.min(available,maxRootWidth);
         LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)root.getLayoutParams();
