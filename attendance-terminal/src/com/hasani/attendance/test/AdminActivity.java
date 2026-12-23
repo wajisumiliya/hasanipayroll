@@ -46,7 +46,7 @@ public final class AdminActivity extends Activity {
     if(android.os.Build.VERSION.SDK_INT>=35)outer.setOnApplyWindowInsetsListener((v,w)->{android.graphics.Insets x=w.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());v.setPadding(dp(18)+x.left,dp(24)+x.top,dp(18)+x.right,dp(24)+x.bottom);return w;});
     root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);outer.addView(root,new LinearLayout.LayoutParams(Math.min(dp(600),getResources().getDisplayMetrics().widthPixels-dp(36)),-2));
     ImageView logo=new ImageView(this);logo.setImageResource(getResources().getIdentifier("hasani_books_logo","drawable",getPackageName()));logo.setContentDescription("Hasani Books");logo.setScaleType(ImageView.ScaleType.FIT_CENTER);logo.setPadding(dp(12),dp(8),dp(12),dp(8));logo.setBackground(background(Color.WHITE,12));root.addView(logo,new LinearLayout.LayoutParams(-1,dp(70)));
-    gap(root,txt("Administrator setup • V3.3",24,INK,true),14);
+    gap(root,txt("Administrator setup • V4.2",24,INK,true),14);
     gap(root,txt("Live payroll directory • Fingerprint enrollment",13,MUTED,false),5);
     Button back=button("Return to attendance",0xff293f57,INK);gap(root,back,12);back.setOnClickListener(v->finish());
     status=txt("Sign in using your existing payroll administrator account.",14,MUTED,false);gap(root,status,12);

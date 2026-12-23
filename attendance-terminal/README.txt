@@ -144,3 +144,38 @@ V3.3 — Flexible Attendance (unassigned shifts)
   reconciliation uses the original punch columns and freshly loaded rosters.
   Existing payroll calculation, submission and payment require normal HQ review.
 - VersionCode 19 / name 3.3, original permanent signing certificate required.
+
+V4.0 — Final Production Edition (release candidate)
+- VersionCode 20 / name 4.0; same package, visuals, biometric key, registration,
+  punch policy and payroll code. No shared employee biometric mode is enabled.
+- CI builds an aligned UNSIGNED artifact. It is not installable. On a trusted
+  signing workstation, set BUILD_TOOLS, SIGNING_KEYSTORE and PREVIOUS_SIGNED_APK
+  (absolute path of the trusted installed APK), then run:
+  bash sign-release.sh /absolute/path/to/Hasani-Smart-Attendance-V4.0-UNSIGNED.apk
+  The script verifies package/version, alignment and matching signing certificate
+  before publishing the signed APK and SHA256. Passwords are prompted unless
+  supplied via existing environment variables. No secrets in source or CI.
+- See ../docs/attendance-v4-production-acceptance.md for release gates, physical
+  test cases, evidence, phased 12-device rollout and rollback. Approval required
+  before merging or deploying; shared USB matching remains a separate gate.
+
+V4.1 — 11.6-inch Tablet Edition (release candidate)
+- Adapts at landscape window width >=640dp and height >=360dp. Uses actual
+  inset-adjusted width, max 1120dp, two raised navy/gold panels; clock and
+  fingerprint side by side, original Hasani logo and compact brand header.
+  Phone/portrait retains centered compact layout; overflow scrolls.
+- Display clock and confirmation use 24-hour HH:mm. Actual raw server
+  timestamps, punch validation, biometric callbacks, employee key and
+  payroll/authentication logic remain unchanged.
+- Verify visually on actual 11.6-inch device (1366x768 or its scaled dp
+  equivalent), rotated phone, display/font scaling, unregistered setup,
+  enabled/disabled scan, success card and management. No shared-terminal
+  biometric activation or external reader integration.
+- VersionCode 21 / versionName 4.1. Sign with the existing certificate only.
+  bash sign-release.sh /absolute/path/to/Hasani-Smart-Attendance-V4.1-UNSIGNED.apk
+
+V4.2 Royal Gold Edition — approved landscape terminal
+- Native midnight/gold welcome screen and circular fingerprint control for 11.6-inch displays.
+- Live MYT clock in 24-hour HH:mm:ss; confirmed punch time uses server-returned seconds.
+- Existing authenticated HED2073 automatic punch workflow remains unchanged. Confirmation appears only after matching successful payroll response; photo is taken from that response (or unavailable notice), then cleared on exit/pause. Return after three seconds; deferred refresh remains ten seconds.
+- Acceptance on actual tablet: check welcome at 1366x768 and smaller landscape dp, clock tick, long-press clock for management, registration preserved after in-place upgrade, valid MAIN/BREAK action with real photo and timestamp, compare server payroll row, reject a failed or unconfirmed write, verify no employee photo persists after return, and test portrait fallback. Do not roll out until verified with original signing certificate.

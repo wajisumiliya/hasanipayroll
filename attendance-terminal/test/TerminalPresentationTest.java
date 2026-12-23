@@ -20,6 +20,23 @@ public final class TerminalPresentationTest {
             "08:55  ✓  Main IN\n10:30  ✓  Morning break start\n10:45  ✓  Morning break end\n13:00  ✓  Afternoon break start\n18:00  ✓  Main OUT"));
         check(TerminalPresentation.timeline(new String[8]).equals("No recorded punches today."));
         check(TerminalPresentation.timeline(null).equals("No recorded punches today."));
+        check(TerminalPresentation.tabletLayout(1366,768));
+        check(TerminalPresentation.tabletLayout(854,480));
+        check(TerminalPresentation.tabletLayout(800,450));
+        check(!TerminalPresentation.tabletLayout(480,854));
+        check(TerminalPresentation.tabletLayout(640,360));
+        check(!TerminalPresentation.tabletLayout(600,360));
+        check(!TerminalPresentation.tabletLayout(700,320));
+        check(TerminalPresentation.tabletHeroHeight(360)==223);
+        check(TerminalPresentation.tabletHeroHeight(480)==297);
+        check(TerminalPresentation.tabletHeroHeight(768)==460);
+        check(TerminalPresentation.displayClock(java.time.LocalTime.of(0,5)).equals("00:05:00"));
+        check(TerminalPresentation.displayClock(java.time.LocalTime.of(19,7,59)).equals("19:07:59"));
+        check(TerminalPresentation.recordedClock("19:30:43").equals("19:30:43"));
+        check(TerminalPresentation.recordedClock("08:00:01.123").equals("08:00:01"));
+        check(TerminalPresentation.recordedClock("08:00").equals("—"));
+        check(TerminalPresentation.recordedClock("99:00:00").equals("—"));
+        check(TerminalPresentation.recordedClock(null).equals("—"));
         System.out.println("Terminal presentation checks passed: "+checks);
     }
 }
