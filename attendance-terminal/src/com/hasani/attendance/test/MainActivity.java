@@ -114,18 +114,30 @@ public final class MainActivity extends Activity {
       ScrollView scroll=new ScrollView(this);
       scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
       LinearLayout outer=new LinearLayout(this);outer.setGravity(Gravity.CENTER);outer.setOrientation(LinearLayout.VERTICAL);
-      int top=dp(12), bottom=dp(16);
+      android.content.res.Configuration cfg=getResources().getConfiguration();
+      final boolean wide=TerminalPresentation.tabletLayout(cfg.screenWidthDp,cfg.screenHeightDp);
+      final int heroHeight=TerminalPresentation.tabletHeroHeight(cfg.screenHeightDp);
+      final int side=dp(wide?32:20);
+      int top=dp(wide?20:12), bottom=dp(wide?20:16);
+      if(wide)scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+        new int[]{0xff101f34,0xff081323,0xff050c17}));
       if(Build.VERSION.SDK_INT>=35){
         outer.setOnApplyWindowInsetsListener((v,w)->{
           android.graphics.Insets sys=w.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());
-          v.setPadding(dp(20)+sys.left,top+sys.top,dp(20)+sys.right,bottom+sys.bottom);return w;
+          v.setPadding(side+sys.left,top+sys.top,side+sys.right,bottom+sys.bottom);return w;
         });
       }
-      outer.setPadding(dp(20),top,dp(20),bottom);scroll.addView(outer);
+      outer.setPadding(side,top,side,bottom);scroll.addView(outer);
       LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
-      final boolean wide=false; // one centered employee screen on all device sizes
-      int width=Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(560));
-      outer.addView(root,new LinearLayout.LayoutParams(Math.max(dp(220),width),-2));
+      // Let Android measure the actual remaining width after system insets.
+      outer.addView(root,new LinearLayout.LayoutParams(-1,-2));
+      final int maxRootWidth=dp(wide?1120:560);
+      outer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+        int available=Math.max(1,r-l-outer.getPaddingLeft()-outer.getPaddingRight());
+        int target=Math.min(available,maxRootWidth);
+        LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)root.getLayoutParams();
+        if(params.width!=target){params.width=target;root.setLayoutParams(params);}
+      });
       LinearLayout header=panel();header.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
       header.setGravity(Gravity.CENTER_VERTICAL);root.addView(header,new LinearLayout.LayoutParams(-1,-2));
       ImageView logo=new ImageView(this);
@@ -133,33 +145,40 @@ public final class MainActivity extends Activity {
       logo.setImageResource(getResources().getIdentifier("hasani_books_logo","drawable",getPackageName()));
       logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
       logo.setPadding(dp(10),dp(6),dp(10),dp(6));logo.setBackground(bg(Color.WHITE,8));
-      header.addView(logo,new LinearLayout.LayoutParams(wide?dp(180):-1,dp(54)));logo.setVisibility(View.GONE);
+      header.addView(logo,new LinearLayout.LayoutParams(wide?dp(148):-1,dp(wide?60:54)));logo.setVisibility(wide?View.VISIBLE:View.GONE);
       LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.VERTICAL);brand.setPadding(dp(12),dp(6),dp(12),dp(6));
       header.addView(brand,new LinearLayout.LayoutParams(wide?0:-1,-2,wide?1:0));
-      brand.addView(text("Smart Attendance Terminal",19,GOLD,true));
-      brand.addView(text("V4.0  •  Final Production Edition",12,MUTED,false));brand.setVisibility(View.GONE);header.setBackgroundColor(BG);header.setElevation(0);
+      brand.addView(text("Smart Attendance Terminal",wide?25:19,INK,true));
+      brand.addView(text("V4.1  •  Tablet Edition",wide?13:12,GOLD,false));brand.setVisibility(wide?View.VISIBLE:View.GONE);
+      if(wide){header.setBackground(raised(0xff1c3048,0xff13243a,0xff40536b,18));header.setElevation(dp(3));}
+      else {header.setBackgroundColor(BG);header.setElevation(0);}
       LinearLayout clock=new LinearLayout(this);clock.setOrientation(LinearLayout.VERTICAL);clock.setGravity(Gravity.CENTER);
-      header.addView(clock,new LinearLayout.LayoutParams(wide?dp(240):-1,-2));
-      time=text("",48,INK,true);time.setGravity(Gravity.CENTER);time.setSingleLine(true);
-      time.setAutoSizeTextTypeUniformWithConfiguration(22,48,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-      clock.addView(time,new LinearLayout.LayoutParams(-1,dp(70)));
-      date=text("",12,MUTED,false);date.setGravity(Gravity.CENTER);clock.addView(date);
+      if(wide){
+        clock.setBackground(raised(0xff223952,0xff0e1a2c,0xff556a83,24));clock.setElevation(dp(6));
+        clock.setPadding(dp(18),dp(16),dp(18),dp(16));
+      }else header.addView(clock,new LinearLayout.LayoutParams(-1,-2));
+      time=text("",wide?100:48,INK,true);time.setGravity(Gravity.CENTER);time.setSingleLine(true);
+      time.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+      time.setAutoSizeTextTypeUniformWithConfiguration(22,wide?100:48,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+      clock.addView(time,new LinearLayout.LayoutParams(-1,dp(wide?heroHeight/2:70)));
+      date=text("",wide?17:12,MUTED,false);date.setGravity(Gravity.CENTER);clock.addView(date);
       terminalConnection=text("Checking payroll…",12,GOLD,true);terminalConnection.setGravity(Gravity.CENTER);gap(clock,terminalConnection,3);terminalConnection.setVisibility(View.GONE);
       time.setOnLongClickListener(v->{if(!busy){clearMatch();handler.removeCallbacks(returnToClock);managementOpen=true;actionSelected=false;feedback.setText("");showTab();loadPayroll();}return true;});
       LinearLayout body=new LinearLayout(this);body.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
-      gap(root,body,12);
+      gap(root,body,wide?22:12);
       LinearLayout left=new LinearLayout(this);left.setOrientation(LinearLayout.VERTICAL);
       LinearLayout right=new LinearLayout(this);right.setOrientation(LinearLayout.VERTICAL);
-      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(wide?0:-1,-2,wide?0.38f:0);
-      if(wide)lp.rightMargin=dp(12);body.addView(left,lp);
-      body.addView(right,new LinearLayout.LayoutParams(wide?0:-1,-2,wide?0.62f:0));
+      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(wide?0:-1,-2,wide?0.55f:0);
+      if(wide)lp.rightMargin=dp(18);body.addView(left,lp);
+      body.addView(right,new LinearLayout.LayoutParams(wide?0:-1,-2,wide?0.45f:0));
+      if(wide)left.addView(clock,new LinearLayout.LayoutParams(-1,dp(heroHeight)));
       profilePanel=panel();gap(left,profilePanel,0);
       profilePanel.addView(text("EMPLOYEE ATTENDANCE",13,GOLD,true));
       profileSummary=text("Personal pilot  •  "+EMPLOYEE,17,INK,true);gap(profilePanel,profileSummary,8);
       state=text("",15,TEAL,true);gap(profilePanel,state,5);
       modeStatus=text("",12,GOLD,true);gap(profilePanel,modeStatus,5);
       managementPanel=new LinearLayout(this);managementPanel.setOrientation(LinearLayout.VERTICAL);
-      gap(managementPanel,text("V4.0  •  HED2073 PILOT",12,GOLD,true),8);
+      gap(managementPanel,text("V4.1  •  HED2073 PILOT",12,GOLD,true),8);
       gap(managementPanel,text("Register the device through Administrator setup. No employee login required.",14,MUTED,false),8);
       Button adminSetup=button("ADMIN LOGIN • Employee setup",Color.rgb(44,67,91),INK);gap(managementPanel,adminSetup,12);
       adminSetup.setOnClickListener(v->startActivity(new Intent(this,AdminActivity.class)));
@@ -167,12 +186,16 @@ public final class MainActivity extends Activity {
       hq.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://hasaniworkhub.onrender.com/attendance-hq")));}catch(Exception e){android.widget.Toast.makeText(this,"Open the HQ page in your browser.",android.widget.Toast.LENGTH_LONG).show();}});
 
       tabs=panel();gap(right,tabs,0);
-      tabs.setBackgroundColor(BG);tabs.setElevation(0);tabs.setGravity(Gravity.CENTER);
+      tabs.setBackgroundColor(wide?Color.TRANSPARENT:BG);tabs.setElevation(0);tabs.setGravity(Gravity.CENTER);
+      if(wide)tabs.setPadding(0,0,0,0);
       mainTab=button("MAIN",GOLD,BG);breakTab=button("BREAK",GOLD,BG);
-      scanButton=button("SCAN FINGERPRINT",GOLD,BG);scanButton.setTextSize(19);scanButton.setMinHeight(dp(150));scanButton.setMinimumHeight(dp(150));scanButton.setBackground(raised(0xff253b55,0xff102034,0xffcba35a,28));scanButton.setTextColor(GOLD);
+      scanButton=button("SCAN FINGERPRINT",GOLD,BG);scanButton.setTextSize(wide?23:19);
+      scanButton.setMinHeight(dp(wide?heroHeight:150));scanButton.setMinimumHeight(dp(wide?heroHeight:150));
+      scanButton.setBackground(raised(wide?0xff344b60:0xff253b55,0xff102034,0xffcba35a,28));scanButton.setTextColor(GOLD);
+      if(wide){scanButton.setElevation(dp(8));scanButton.setGravity(Gravity.CENTER);scanButton.setPadding(dp(20),dp(20),dp(20),dp(20));}
       android.graphics.drawable.Drawable finger=getDrawable(getResources().getIdentifier("fingerprint","drawable",getPackageName()));
-      if(finger!=null){finger.setBounds(0,0,dp(68),dp(68));finger.setTint(GOLD);scanButton.setCompoundDrawables(null,finger,null,null);scanButton.setCompoundDrawablePadding(dp(10));}
-      gap(tabs,scanButton,10);scanButton.setOnClickListener(v->startSmartScan());
+      if(finger!=null){int icon=dp(wide?Math.min(104,heroHeight/2):68);finger.setBounds(0,0,icon,icon);finger.setTint(GOLD);scanButton.setCompoundDrawables(null,finger,null,null);scanButton.setCompoundDrawablePadding(dp(wide?16:10));}
+      if(wide)tabs.addView(scanButton,new LinearLayout.LayoutParams(-1,dp(heroHeight)));else gap(tabs,scanButton,10);scanButton.setOnClickListener(v->startSmartScan());
       mainTab.setOnClickListener(v->selectAction(false));breakTab.setOnClickListener(v->selectAction(true));
       terminalPanel=panel();gap(right,terminalPanel,12);
       terminalPanel.addView(text("Record attendance",18,GOLD,true));
@@ -203,13 +226,14 @@ public final class MainActivity extends Activity {
       timelineText=text("Awaiting payroll status.",14,MUTED,false);gap(timelinePanel,timelineText,8);
       homeButton=button("‹  Back to clock",Color.rgb(44,67,91),INK);gap(root,homeButton,12);
       homeButton.setOnClickListener(v->showHome());
-      managementButton=button("⚙  Setup / Management • V4.0",BG,MUTED);gap(root,managementButton,24);
+      managementButton=button("⚙  Setup / Management • V4.1",BG,MUTED);gap(root,managementButton,24);
       managementButton.setOnClickListener(v->{if(!busy&&!choosingAction){clearMatch();handler.removeCallbacks(returnToClock);managementOpen=true;actionSelected=false;feedback.setText("");showTab();loadPayroll();}});
-      feedback=text("",16,TEAL,true);gap(right,feedback,10);
-      matchCard=panel();gap(left,matchCard,12);matchCard.setVisibility(View.GONE);
+      feedback=text("",wide?17:16,TEAL,true);if(wide)feedback.setGravity(Gravity.CENTER);gap(right,feedback,10);
+      matchCard=panel();gap(wide?right:left,matchCard,wide?0:12);matchCard.setVisibility(View.GONE);
+      if(wide){matchCard.setBackground(raised(0xff1c423e,0xff10283a,0xff58b895,24));matchCard.setElevation(dp(6));}
       TextView matched=text("ATTENDANCE RECORDED",15,TEAL,true);matched.setGravity(Gravity.CENTER);matchCard.addView(matched);
       matchPhoto=new ImageView(this);matchPhoto.setContentDescription("Payroll employee photo");matchPhoto.setScaleType(ImageView.ScaleType.FIT_CENTER);
-      LinearLayout.LayoutParams photoParams=new LinearLayout.LayoutParams(dp(132),dp(132));photoParams.gravity=Gravity.CENTER;photoParams.topMargin=dp(14);matchCard.addView(matchPhoto,photoParams);
+      LinearLayout.LayoutParams photoParams=new LinearLayout.LayoutParams(dp(wide?104:132),dp(wide?104:132));photoParams.gravity=Gravity.CENTER;photoParams.topMargin=dp(14);matchCard.addView(matchPhoto,photoParams);
       photoNotice=text("Payroll photo unavailable",13,MUTED,false);photoNotice.setGravity(Gravity.CENTER);gap(matchCard,photoNotice,8);
       matchName=text("",23,INK,true);matchName.setGravity(Gravity.CENTER);gap(matchCard,matchName,12);
       matchDetails=text("",16,TEAL,true);matchDetails.setGravity(Gravity.CENTER);gap(matchCard,matchDetails,6);
@@ -347,7 +371,7 @@ public final class MainActivity extends Activity {
     private String dayKey(LocalDate d){return DAILY_PREFIX+d;}
     private int mask(LocalDate d){return prefs.getInt(dayKey(d),0);}
     private String punchTime(LocalDate d,String a){return prefs.getString(dayKey(d)+"_"+a,"—");}
-    private void updateClock(){ZonedDateTime n=now();date.setText(n.format(DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy",Locale.ENGLISH))+"  •  MYT");time.setText(n.format(DateTimeFormatter.ofPattern("hh:mm:ss a",Locale.ENGLISH)));if(terminalConnection!=null&&!freshStatus())renderTerminal();}
+    private void updateClock(){ZonedDateTime n=now();date.setText(n.format(DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy",Locale.ENGLISH))+"  •  MYT");time.setText(TerminalPresentation.displayClock(n.toLocalTime()));if(terminalConnection!=null&&!freshStatus())renderTerminal();}
     private int viewMask(LocalDate d){if(!liveMode)return mask(d);int m=0;if(liveRow!=null&&d.equals(liveDate))for(int i=0;i<8;i++)if(!"—".equals(val(liveRow,LIVE_FIELDS[i])))m|=1<<i;return m;}
     private String viewTime(LocalDate d,String action){if(!liveMode)return punchTime(d,action);int i=Integer.numberOfTrailingZeros(PunchRules.bit(action));return liveRow!=null&&d.equals(liveDate)&&i<8?val(liveRow,LIVE_FIELDS[i]):"—";}
     private boolean rule(String a,LocalDate d){
@@ -434,7 +458,7 @@ public final class MainActivity extends Activity {
     private void displayMatch(JSONObject profile,android.graphics.Bitmap bitmap,String action,String stamp){
       matchVisible=true;
       String name=profile==null?EMPLOYEE:profile.optString("name",EMPLOYEE);
-      matchName.setText(name+"\n"+EMPLOYEE);matchDetails.setText(action+" • "+stamp.substring(0,8)+" MYT\nSaved to payroll");
+      matchName.setText(name+"\n"+EMPLOYEE);matchDetails.setText(action+" • "+stamp.substring(0,5)+" MYT\nSaved to payroll");
       matchPhoto.setImageBitmap(bitmap);matchPhoto.setVisibility(bitmap==null?View.GONE:View.VISIBLE);
       photoNotice.setVisibility(bitmap==null?View.VISIBLE:View.GONE);
     }

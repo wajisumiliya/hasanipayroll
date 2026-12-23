@@ -20,6 +20,18 @@ public final class TerminalPresentationTest {
             "08:55  ✓  Main IN\n10:30  ✓  Morning break start\n10:45  ✓  Morning break end\n13:00  ✓  Afternoon break start\n18:00  ✓  Main OUT"));
         check(TerminalPresentation.timeline(new String[8]).equals("No recorded punches today."));
         check(TerminalPresentation.timeline(null).equals("No recorded punches today."));
+        check(TerminalPresentation.tabletLayout(1366,768));
+        check(TerminalPresentation.tabletLayout(854,480));
+        check(TerminalPresentation.tabletLayout(800,450));
+        check(!TerminalPresentation.tabletLayout(480,854));
+        check(TerminalPresentation.tabletLayout(640,360));
+        check(!TerminalPresentation.tabletLayout(600,360));
+        check(!TerminalPresentation.tabletLayout(700,320));
+        check(TerminalPresentation.tabletHeroHeight(360)==200);
+        check(TerminalPresentation.tabletHeroHeight(480)==230);
+        check(TerminalPresentation.tabletHeroHeight(768)==320);
+        check(TerminalPresentation.displayClock(java.time.LocalTime.of(0,5)).equals("00:05"));
+        check(TerminalPresentation.displayClock(java.time.LocalTime.of(19,7,59)).equals("19:07"));
         System.out.println("Terminal presentation checks passed: "+checks);
     }
 }

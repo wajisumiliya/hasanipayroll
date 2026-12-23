@@ -158,3 +158,18 @@ V4.0 — Final Production Edition (release candidate)
 - See ../docs/attendance-v4-production-acceptance.md for release gates, physical
   test cases, evidence, phased 12-device rollout and rollback. Approval required
   before merging or deploying; shared USB matching remains a separate gate.
+
+V4.1 — 11.6-inch Tablet Edition (release candidate)
+- Adapts at landscape window width >=640dp and height >=360dp. Uses actual
+  inset-adjusted width, max 1120dp, two raised navy/gold panels; clock and
+  fingerprint side by side, original Hasani logo and compact brand header.
+  Phone/portrait retains centered compact layout; overflow scrolls.
+- Display clock and confirmation use 24-hour HH:mm. Actual raw server
+  timestamps, punch validation, biometric callbacks, employee key and
+  payroll/authentication logic remain unchanged.
+- Verify visually on actual 11.6-inch device (1366x768 or its scaled dp
+  equivalent), rotated phone, display/font scaling, unregistered setup,
+  enabled/disabled scan, success card and management. No shared-terminal
+  biometric activation or external reader integration.
+- VersionCode 21 / versionName 4.1. Sign with the existing certificate only.
+  bash sign-release.sh /absolute/path/to/Hasani-Smart-Attendance-V4.1-UNSIGNED.apk

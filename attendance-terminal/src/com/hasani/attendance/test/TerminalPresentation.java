@@ -7,6 +7,15 @@ import java.util.List;
 /** Display-only helpers. Never determine server authorization or synthesize a punch. */
 final class TerminalPresentation {
     private TerminalPresentation() {}
+    static boolean tabletLayout(int widthDp,int heightDp) {
+        return widthDp>=640 && heightDp>=360 && widthDp>heightDp;
+    }
+    static int tabletHeroHeight(int heightDp) {
+        return Math.max(200,Math.min(320,(heightDp*48)/100));
+    }
+    static String displayClock(java.time.LocalTime time) {
+        return time.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm",java.util.Locale.ENGLISH));
+    }
     static boolean hasTime(String value) {
         return value != null && value.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:[.][0-9]+)?)?");
     }
