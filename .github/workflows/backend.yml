@@ -65,7 +65,9 @@ jobs:
       - name: Run backend tests
         env:
           BOOTSTRAP_TEST_DATABASE_URL: postgresql://bootstrap_test:local-ci-fixture-only@127.0.0.1:5432/hasani_bootstrap_test
-        run: npm test
+        # Separate fixture databases share cluster-wide roles; run files serially.
+        # All assertions and database integration tests still run.
+        run: npm test -- --test-concurrency=1
 
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high

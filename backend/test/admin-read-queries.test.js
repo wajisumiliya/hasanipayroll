@@ -1,3 +1,4 @@
+import {dropFixtureDatabase} from './fixtures/database-cleanup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
@@ -36,6 +37,6 @@ test('smaller admin queries preserve history amounts and attendance frequencies'
     const sort=rows=>rows.map(r=>JSON.stringify(r)).sort();
     assert.deepEqual(sort(expandAttendanceCounts(grouped)),sort(wireRows));
   } finally {
-    await pool.end();await bootstrap.query('DROP DATABASE hasani_read_queries_test WITH (FORCE)');await bootstrap.end();
+    try {await pool.end();await dropFixtureDatabase(bootstrap, 'hasani_read_queries_test');} finally {await bootstrap.end();}
   }
 });
