@@ -27,11 +27,16 @@ public final class TerminalPresentationTest {
         check(TerminalPresentation.tabletLayout(640,360));
         check(!TerminalPresentation.tabletLayout(600,360));
         check(!TerminalPresentation.tabletLayout(700,320));
-        check(TerminalPresentation.tabletHeroHeight(360)==200);
-        check(TerminalPresentation.tabletHeroHeight(480)==230);
-        check(TerminalPresentation.tabletHeroHeight(768)==320);
-        check(TerminalPresentation.displayClock(java.time.LocalTime.of(0,5)).equals("00:05"));
-        check(TerminalPresentation.displayClock(java.time.LocalTime.of(19,7,59)).equals("19:07"));
+        check(TerminalPresentation.tabletHeroHeight(360)==223);
+        check(TerminalPresentation.tabletHeroHeight(480)==297);
+        check(TerminalPresentation.tabletHeroHeight(768)==460);
+        check(TerminalPresentation.displayClock(java.time.LocalTime.of(0,5)).equals("00:05:00"));
+        check(TerminalPresentation.displayClock(java.time.LocalTime.of(19,7,59)).equals("19:07:59"));
+        check(TerminalPresentation.recordedClock("19:30:43").equals("19:30:43"));
+        check(TerminalPresentation.recordedClock("08:00:01.123").equals("08:00:01"));
+        check(TerminalPresentation.recordedClock("08:00").equals("—"));
+        check(TerminalPresentation.recordedClock("99:00:00").equals("—"));
+        check(TerminalPresentation.recordedClock(null).equals("—"));
         System.out.println("Terminal presentation checks passed: "+checks);
     }
 }

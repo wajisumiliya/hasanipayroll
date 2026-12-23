@@ -11,10 +11,14 @@ final class TerminalPresentation {
         return widthDp>=640 && heightDp>=360 && widthDp>heightDp;
     }
     static int tabletHeroHeight(int heightDp) {
-        return Math.max(200,Math.min(320,(heightDp*48)/100));
+        return Math.max(210,Math.min(460,(heightDp*62)/100));
     }
     static String displayClock(java.time.LocalTime time) {
-        return time.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm",java.util.Locale.ENGLISH));
+        return time.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss",java.util.Locale.ENGLISH));
+    }
+    /** Display server-confirmed seconds without rounding or inventing them. */
+    static String recordedClock(String stamp) {
+        return hasTime(stamp) && stamp.length()>=8 ? stamp.substring(0,8) : "—";
     }
     static boolean hasTime(String value) {
         return value != null && value.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:[.][0-9]+)?)?");
