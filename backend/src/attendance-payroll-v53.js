@@ -44,8 +44,10 @@ async function rosterFor(c,employee,date,branch){
 /** No enrollment or punch routes activate unless explicitly configured. Reuse existing PIN verifier and admin guard. */
 export function installAttendancePayrollV53(app,{authenticate,pool,env,now,admin,verifyPin,validCard,cardDigest}){
  const prefix='/api/attendance-payroll-v53/';
- const key=()=>{
-  if(env.ATTENDANCE_PAYROLL_V53_ENABLED!=='1'||env.ATTENDANCE_CREDENTIALS_V5_ENABLED!=='1')throw deny(503,'Payroll multi-method attendance is disabled.');
+ const key=(enrollment=false)=>{
+  if(enrollment){
+   if(env.ATTENDANCE_ENROLLMENT_V54_ENABLED!=='1'||env.ATTENDANCE_CREDENTIALS_V5_ENABLED!=='1')throw deny(503,'V5.4 terminal and QR enrollment is disabled.');
+  }else if(env.ATTENDANCE_PAYROLL_V53_ENABLED!=='1'||env.ATTENDANCE_CREDENTIALS_V5_ENABLED!=='1')throw deny(503,'Payroll multi-method attendance is disabled.');
   if(!/^[0-9a-fA-F]{64}$/.test(env.ATTENDANCE_CREDENTIALS_V5_SECRET??''))throw deny(503,'Credential configuration unavailable.');
   return Buffer.from(env.ATTENDANCE_CREDENTIALS_V5_SECRET,'hex');
  };
@@ -53,7 +55,7 @@ export function installAttendancePayrollV53(app,{authenticate,pool,env,now,admin
   res.set('Cache-Control','no-store');
   try{
    if(authorize&&!admin(req))throw deny(403,'Unrestricted active payroll administrator required.');
-   const k=key();const c=await pool.connect();
+   const k=key(authorize);const c=await pool.connect();
    try{
     await c.query('BEGIN');const out=await fn(c,req,k);await c.query('COMMIT');
     // A missing photo must not obscure a committed punch.
