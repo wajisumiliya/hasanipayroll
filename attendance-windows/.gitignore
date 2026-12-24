@@ -1,0 +1,6 @@
+*.bgrx
+*.png
+*.o
+*.s
+*.exe
+build.log

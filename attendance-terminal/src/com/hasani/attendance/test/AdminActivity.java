@@ -28,7 +28,7 @@ public final class AdminActivity extends Activity {
   private AdminDirectory.Employee selectedEmployee;
   private long generation=0;
   private boolean busy=false;
-  private LinearLayout root,loginPanel,setupPanel,employeeRows,selectedPanel;
+  private LinearLayout root,loginPanel,setupPanel,employeeRows,selectedPanel,dualEnrollmentGuide;
   private EditText username,password,search;
   private TextView status,summary,selectedInfo,readerStatus;
   private LinearLayout readerPanel;
@@ -46,8 +46,8 @@ public final class AdminActivity extends Activity {
     if(android.os.Build.VERSION.SDK_INT>=35)outer.setOnApplyWindowInsetsListener((v,w)->{android.graphics.Insets x=w.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());v.setPadding(dp(18)+x.left,dp(24)+x.top,dp(18)+x.right,dp(24)+x.bottom);return w;});
     root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);outer.addView(root,new LinearLayout.LayoutParams(Math.min(dp(600),getResources().getDisplayMetrics().widthPixels-dp(36)),-2));
     ImageView logo=new ImageView(this);logo.setImageResource(getResources().getIdentifier("hasani_books_logo","drawable",getPackageName()));logo.setContentDescription("Hasani Books");logo.setScaleType(ImageView.ScaleType.FIT_CENTER);logo.setPadding(dp(12),dp(8),dp(12),dp(8));logo.setBackground(background(Color.WHITE,12));root.addView(logo,new LinearLayout.LayoutParams(-1,dp(70)));
-    gap(root,txt("Administrator setup • V4.3",24,INK,true),14);
-    gap(root,txt("Live payroll directory • Fingerprint enrollment",13,MUTED,false),5);
+    gap(root,txt("Administrator setup • V5.0",24,INK,true),14);
+    gap(root,txt("Live payroll directory • Multi-method enrollment",13,MUTED,false),5);
     Button back=button("Return to attendance",0xff293f57,INK);gap(root,back,12);back.setOnClickListener(v->finish());
     status=txt("Sign in using your existing payroll administrator account.",14,MUTED,false);gap(root,status,12);
     loginPanel=panel();gap(root,loginPanel,12);
@@ -59,11 +59,11 @@ public final class AdminActivity extends Activity {
     setupPanel=panel();gap(root,setupPanel,12);
     setupPanel.addView(txt("Enrollment mode",19,INK,true));
     localMode=button("Android built-in • HED2073 pilot",TEAL,BG);gap(setupPanel,localMode,8);
-    externalMode=button("External reader • employee setup",0xff293f57,INK);gap(setupPanel,externalMode,8);
+    externalMode=button("External reader • dual-thumb setup",0xff293f57,INK);gap(setupPanel,externalMode,8);
     localMode.setOnClickListener(v->switchMode(false));externalMode.setOnClickListener(v->switchMode(true));
     readerPanel=panel();gap(setupPanel,readerPanel,12);
-    readerPanel.addView(txt("External reader readiness",18,INK,true));
-    gap(readerPanel,txt("Browse active employees and identify attached USB hardware. Fingerprint enrollment requires a supported scanner SDK and secure server activation.",13,MUTED,false),6);
+    readerPanel.addView(txt("Fingerprint & credential readiness",18,INK,true));
+    gap(readerPanel,txt("Browse active employees. Fingerprint and face matching require verified SDKs. PIN and NFC enrollment acceptance is separate from live payroll.",13,MUTED,false),6);
     readerStatus=txt("No reader check performed.",13,MUTED,false);gap(readerPanel,readerStatus,8);
     checkReader=button("Check connected USB devices",0xff293f57,INK);gap(readerPanel,checkReader,8);checkReader.setOnClickListener(v->checkUsbDevices());
     readerPanel.setVisibility(View.GONE);
@@ -79,6 +79,8 @@ public final class AdminActivity extends Activity {
     selectedPanel=panel();gap(setupPanel,selectedPanel,10);
     selectedPanel.addView(txt("Selected employee",18,INK,true));
     selectedInfo=txt("",14,MUTED,false);gap(selectedPanel,selectedInfo,8);
+    dualEnrollmentGuide=DualThumbGuide.create(this,true);gap(selectedPanel,dualEnrollmentGuide,10);dualEnrollmentGuide.setVisibility(View.GONE);
+    Button methods=button("PIN / NFC / Face readiness tests",0xff293f57,GOLD);gap(selectedPanel,methods,8);methods.setOnClickListener(v->{if(!busy&&session!=null)startActivity(new android.content.Intent(this,MethodsActivity.class));});
     register=button("Register Android fingerprint • HED2073",TEAL,BG);gap(selectedPanel,register,10);
     register.setOnClickListener(v->{
       if(!canRegisterPilot())return;
@@ -196,8 +198,9 @@ public final class AdminActivity extends Activity {
     boolean visible=session!=null&&selectedBranch!=null&&selectedEmployee!=null;
     selectedPanel.setVisibility(visible?View.VISIBLE:View.GONE);
     if(!visible)return;
-    selectedInfo.setText(selectedEmployee.name+"\n"+selectedEmployee.id+" • "+selectedBranch.name+"\n"+(externalSetup?"Selected for future enrollment • not enrolled by this screen":"Built-in Android biometric sensor • HED2073 only"));
-    register.setText(externalSetup?"Enrollment unavailable — scanner SDK required":"Register Android fingerprint • HED2073");
+    dualEnrollmentGuide.setVisibility(externalSetup?View.VISIBLE:View.GONE);
+    selectedInfo.setText(selectedEmployee.name+"\n"+selectedEmployee.id+" • "+selectedBranch.name+"\n"+(externalSetup?"Central registration candidate • fingerprint / face pending • PIN/NFC acceptance only":"Built-in Android biometric sensor • HED2073 only"));
+    register.setText(externalSetup?"Dual-thumb enrollment unavailable — SDK required":"Register Android fingerprint • HED2073");
     enable(register,canRegisterPilot());
     enable(pilot,canRegisterPilot());pilot.setVisibility(!externalSetup&&canRegisterPilot()?View.VISIBLE:View.GONE);
   }

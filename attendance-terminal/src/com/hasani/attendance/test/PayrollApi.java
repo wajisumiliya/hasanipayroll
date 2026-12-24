@@ -64,7 +64,7 @@ final class PayrollApi {
         int status=c.getResponseCode();
         if(status!=200){
           String msg=status==401?"Invalid or expired payroll login.":status==403?"Payroll denied this operation.":status==429?"Too many requests. Try again later.":"Payroll service unavailable (HTTP "+status+").";
-          if(path.startsWith("/api/attendance-pilot/")){
+          if(path.startsWith("/api/attendance-pilot/")||path.startsWith("/api/attendance-payroll-v53/")){
             try(InputStream in=c.getErrorStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
               if(in!=null){byte[] buf=new byte[1024];for(int n;(n=in.read(buf))!=-1;){if(out.size()+n>4096)break;out.write(buf,0,n);}
                 String m=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8)).optString("message");
@@ -75,7 +75,7 @@ final class PayrollApi {
           throw new Failure(status,msg);
         }
         try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-          byte[] buf=new byte[4096];for(int n;(n=in.read(buf))!=-1;){if(out.size()+n>(path.equals("/api/attendance-pilot/device/punch")?800000:524288))throw new Failure(503,"Payroll response too large.");out.write(buf,0,n);}
+          byte[] buf=new byte[4096];for(int n;(n=in.read(buf))!=-1;){if(out.size()+n>((path.equals("/api/attendance-pilot/device/punch")||path.equals("/api/attendance-payroll-v53/punch"))?800000:524288))throw new Failure(503,"Payroll response too large.");out.write(buf,0,n);}
           return new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
         }
       }finally{c.disconnect();}
