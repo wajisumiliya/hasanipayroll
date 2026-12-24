@@ -2,6 +2,7 @@
 import argparse, datetime as dt, hashlib, hmac, ipaddress, json, os, re, secrets, socket, sqlite3, ssl, sys, tempfile, threading, time, uuid, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from contextlib import contextmanager
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -49,8 +50,16 @@ class Lab:
             """)
             c.execute('INSERT OR IGNORE INTO secret VALUES(1,?)',(secrets.token_bytes(32),))
             c.execute('INSERT OR IGNORE INTO employee(id,name,branch) VALUES(?,?,?)',('TEST-001','Sample Employee','TEST BRANCH'))
+    @contextmanager
     def connect(self):
-        c=sqlite3.connect(self.path,timeout=5);c.row_factory=sqlite3.Row;c.execute('PRAGMA foreign_keys=ON');return c
+        c=sqlite3.connect(self.path,timeout=5)
+        try:
+            c.row_factory=sqlite3.Row
+            c.execute('PRAGMA foreign_keys=ON')
+            with c:
+                yield c
+        finally:
+            c.close()
     def dashboard(self):
         with self.lock,self.connect() as c:
             rows=c.execute('SELECT id,name,branch,verifier IS NOT NULL AS pin,card IS NOT NULL AS nfc,locked FROM employee ORDER BY branch,id').fetchall()
