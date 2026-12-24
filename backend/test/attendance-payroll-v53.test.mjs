@@ -5,7 +5,7 @@ import {clock} from '../src/attendance-pilot.js';
 import {installAttendancePayrollV53,methodEnabled,selectAction} from '../src/attendance-payroll-v53.js';
 import {createPin,verifyPin,validCard,cardDigest,unrestrictedAdmin} from '../src/attendance-credentials-v5.js';
 const key=randomBytes(32),base=Date.parse('2026-12-24T01:00:00Z');
-const env={ATTENDANCE_PAYROLL_V53_ENABLED:'1',ATTENDANCE_CREDENTIALS_V5_ENABLED:'1',ATTENDANCE_CREDENTIALS_V5_SECRET:key.toString('hex'),ATTENDANCE_PAYROLL_V53_METHODS:'PIN,NFC_PIN,QR_PIN'};
+const env={ATTENDANCE_PAYROLL_V53_ENABLED:'1',ATTENDANCE_ENROLLMENT_V54_ENABLED:'1',ATTENDANCE_CREDENTIALS_V5_ENABLED:'1',ATTENDANCE_CREDENTIALS_V5_SECRET:key.toString('hex'),ATTENDANCE_PAYROLL_V53_METHODS:'PIN,NFC_PIN,QR_PIN'};
 test('activation and biometrics fail closed',()=>{
  assert.equal(methodEnabled({},'PIN'),false);assert.equal(methodEnabled(env,'FACE'),false);assert.equal(methodEnabled(env,'FINGERPRINT'),false);assert.equal(methodEnabled(env,'QR_PIN'),true);
 });
@@ -18,7 +18,7 @@ test('reuse payroll clock, repeat guard and submitted row protection',()=>{
  assert.throws(()=>selectAction(null,stamp,{assignment_type:'OFF'},'MAIN',null),/Roster/);
  assert.throws(()=>selectAction({...row,check_in:'08:00:00'},stamp,null,'AUTO',null),/Shift not assigned/);
 });
-async function fixture(){
+async function fixture(overrides={}){
  let time=base,devices=[],receipts=[],qr=null,attendance=null,attendanceWrites=0,queries=[],credential={employee_id:'E1',branch_id:'B1',name:'Test One',failures:0,locked_until:null,card_digest:cardDigest(key,'01020304'),...await createPin('792461',key)};
  const client={async query(sql,args=[]){
   queries.push(sql);
@@ -43,7 +43,7 @@ async function fixture(){
   throw Error(sql);
  },release(){}};
  const routes={};const app={post(path,...f){routes[path.split('/').pop()]=f.at(-1)}};
- installAttendancePayrollV53(app,{authenticate(){},pool:{connect:async()=>client},env,now:()=>time,admin:unrestrictedAdmin,verifyPin,validCard,cardDigest});
+ installAttendancePayrollV53(app,{authenticate(){},pool:{connect:async()=>client},env:{...env,...overrides},now:()=>time,admin:unrestrictedAdmin,verifyPin,validCard,cardDigest});
  async function call(path,body,token,admin=true){const res={set(){},status(code){this.code=code;return this},json(body){this.body=body;return this}};await routes[path]({body,headers:{authorization:token?'Bearer '+token:''},user:{role:admin?'ADMIN':'EMPLOYEE',isActive:true}},res);return res;}
  return {call,advance:ms=>time+=ms,writes:()=>attendanceWrites,queries,credential,devices};
 }
@@ -74,4 +74,17 @@ test('wrong PIN commits lockout, unsupported face fails closed, no attendance wr
  assert.equal((await f.call('punch',{...req,pin:'792461'},d)).code,429);
  assert.equal((await f.call('punch',{...req,method:'FACE'},d)).code,400);assert.equal(f.writes(),0);
  f.advance(301000);assert.equal((await f.call('punch',{...req,pin:'792461'},d)).code,200);
+});
+
+test('V5.4 enrollment-only switch permits device/QR enrollment and rejects all live punches',async()=>{
+ const f=await fixture({ATTENDANCE_PAYROLL_V53_ENABLED:'0',ATTENDANCE_PAYROLL_V53_METHODS:''});
+ const d=await f.call('device-create',{branchId:'B1',label:'Acceptance terminal'});
+ assert.equal(d.code,200);
+ assert.equal((await f.call('qr-issue',{employeeId:'E1',branchId:'B1'})).code,200);
+ assert.equal((await f.call('device-status',{},d.body.deviceToken)).code,503);
+ assert.equal((await f.call('punch',{method:'PIN',employeeId:'E1',pin:'792461',mode:'MAIN',requestId:randomUUID()},d.body.deviceToken)).code,503);
+ assert.equal(f.writes(),0);
+ const off=await fixture({ATTENDANCE_ENROLLMENT_V54_ENABLED:'0'});
+ assert.equal((await off.call('device-create',{branchId:'B1',label:'Disabled'})).code,503);
+ assert.equal(off.queries.length,0);
 });

@@ -1,0 +1,34 @@
+name: Attendance V5.4 Controlled Migration
+on:
+  pull_request:
+    paths:
+      - 'backend/scripts/attendance-v54-*.sql'
+      - 'backend/test/attendance-v54-postgres.sh'
+      - 'backend/test/attendance-payroll-v53.test.mjs'
+      - 'backend/src/attendance-payroll-v53.js'
+      - '.github/workflows/attendance-v54-migration.yml'
+permissions:
+  contents: read
+jobs:
+  disposable-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: hasani_v54_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hasani_v54_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Isolated PostgreSQL recovery and migration rehearsal
+        run: bash backend/test/attendance-v54-postgres.sh
+      - name: Test enrollment-only and disabled payroll routes
+        run: node --test backend/test/attendance-credentials-v5.test.mjs backend/test/attendance-payroll-v53.test.mjs
