@@ -297,55 +297,10 @@ class _PayrollCorporateFooter extends StatelessWidget {
   void _showContact(BuildContext context) {
     // The footer is outside the app navigator; use its overlay context.
     final navigator = _findNavigator(context);
-    if (navigator == null) return;
+    if (navigator == null || navigator.overlay == null) return;
     showDialog<void>(
-      context: navigator.context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF102544),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: Color(0xFFC6A66B)),
-        ),
-        title: Row(children: [
-          const Icon(Icons.support_agent, color: Color(0xFFE6C37C)),
-          const SizedBox(width: 12),
-          const Expanded(child: Text('Contact Us', style: TextStyle(color: Colors.white))),
-          IconButton(
-            tooltip: 'Close',
-            onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close, color: Colors.white),
-          ),
-        ]),
-        content: SizedBox(
-          width: 380,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('HASANI PAYROLL · CORPORATE SUPPORT',
-              style: TextStyle(color: Color(0xFFE6C37C), fontSize: 11)),
-            const Divider(color: Color(0xFFC6A66B)),
-            Card(
-              color: Colors.white,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                ListTile(
-                  leading: const Icon(Icons.phone_outlined),
-                  title: const Text('+60 19-475 7733'),
-                  subtitle: const Text('Contact number'),
-                  onTap: () => openPayrollContact('tel:+60194757733'),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.mail_outline),
-                  title: const Text('hasanibooks.acc@gmail.com'),
-                  subtitle: const Text('Email address'),
-                  onTap: () => openPayrollContact('mailto:hasanibooks.acc@gmail.com'),
-                ),
-              ]),
-            ),
-            const SizedBox(height: 12),
-            const Text('HASANI EDAR SDN. BHD.',
-              style: TextStyle(color: Color(0xFFE6C37C), fontSize: 11)),
-          ]),
-        ),
-      ),
+      context: navigator.overlay!.context,
+      builder: (context) => const _ExecutiveContactDialog(),
     );
   }
 
@@ -367,5 +322,126 @@ class _PayrollCorporateFooter extends StatelessWidget {
       return true;
     });
     return result;
+  }
+}
+
+class _ExecutiveContactDialog extends StatelessWidget {
+  const _ExecutiveContactDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final identity = Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF24466B), Color(0xFF102B4C)],
+        ),
+      ),
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Center(
+            child: Container(
+              width: compact ? 56 : 88,
+              height: compact ? 56 : 88,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withAlpha(15),
+                border: Border.all(color: const Color(0xFF7894B6)),
+              ),
+              child: Icon(Icons.support_agent,
+                size: compact ? 32 : 50, color: const Color(0xFFD8E5F4)),
+            ),
+          ),
+          const SizedBox(height: 18),
+          const Text("Let's connect.", style: TextStyle(
+            fontSize: 23, fontWeight: FontWeight.w700, color: Colors.white)),
+          const SizedBox(height: 6),
+          const Text('HASANI PAYROLL', style: TextStyle(
+            fontSize: 10, letterSpacing: 1.4, color: Color(0xFFA8BFDC))),
+          const SizedBox(height: 14),
+          Container(width: 32, height: 2, color: const Color(0xFFC9A76C)),
+        ],
+      ),
+    );
+    final details = Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Expanded(child: Text('Contact Us', style: TextStyle(
+              fontSize: 21, fontWeight: FontWeight.w700, color: Color(0xFF142D4E)))),
+            IconButton(
+              tooltip: 'Close',
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.close, color: Color(0xFF64748B)),
+            ),
+          ]),
+          const Text('Corporate support', style: TextStyle(
+            fontSize: 12, color: Color(0xFF64748B))),
+          const Divider(height: 28),
+          _contactRow(Icons.phone_outlined, 'TELEPHONE', '+60 19-475 7733',
+            'tel:+60194757733'),
+          const Divider(height: 24),
+          _contactRow(Icons.mail_outline, 'EMAIL ADDRESS',
+            'hasanibooks.acc@gmail.com', 'mailto:hasanibooks.acc@gmail.com'),
+          const Divider(height: 28),
+          const Text('HASANI EDAR SDN. BHD.', style: TextStyle(
+            fontSize: 10, letterSpacing: .6, color: Color(0xFF64748B))),
+        ],
+      ),
+    );
+    return Dialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 570),
+        child: SingleChildScrollView(
+          child: compact
+              ? Column(mainAxisSize: MainAxisSize.min, children: [identity, details])
+              : IntrinsicHeight(child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(width: 190, child: identity),
+                    Expanded(child: details),
+                  ],
+                )),
+        ),
+      ),
+    );
+  }
+
+  Widget _contactRow(IconData icon, String label, String value, String uri) {
+    return InkWell(
+      onTap: () => openPayrollContact(uri),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          Icon(icon, color: const Color(0xFF294B76), size: 22),
+          const SizedBox(width: 12),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: const TextStyle(
+                fontSize: 10, letterSpacing: .8, color: Color(0xFF64748B))),
+              const SizedBox(height: 5),
+              Text(value, style: const TextStyle(
+                fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF142D4E))),
+            ],
+          )),
+        ]),
+      ),
+    );
   }
 }
