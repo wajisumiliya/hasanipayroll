@@ -39,9 +39,10 @@ public final class MethodsActivity extends Activity {
   root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);outer.addView(root,new LinearLayout.LayoutParams(Math.min(dp(620),getResources().getDisplayMetrics().widthPixels-dp(40)),-2));
   int art=getResources().getIdentifier("royal_gold_background","drawable",getPackageName());if(art!=0)scroll.setBackgroundResource(art);
   ImageView logo=new ImageView(this);logo.setImageResource(getResources().getIdentifier("hasani_books_logo","drawable",getPackageName()));logo.setScaleType(ImageView.ScaleType.FIT_CENTER);logo.setBackgroundColor(Color.WHITE);logo.setContentDescription("Hasani Books");root.addView(logo,new LinearLayout.LayoutParams(-1,dp(56)));
-  add(text("V5.0  |  MULTI-METHOD ACCEPTANCE",22,GOLD,true),20);
+  add(text("V5.2  |  MULTI-METHOD ACCEPTANCE",22,GOLD,true),20);
   add(text("Test credentials only. Do not use real employee PINs. No payroll punch or admin unlock is possible here. Test values are erased when this screen closes.",14,MUTED,false),8);
   summary=text("",15,INK,true);add(summary,12);
+  button("Connect to local PC testing lab",()->{if(!busy)startActivity(new android.content.Intent(this,LocalLabActivity.class));});
   setup=button("1  •  Set / reset temporary test PIN",()->pinDialog(true,false));
   verify=button("2  •  Test PIN lock / unlock",()->pinDialog(false,false));
   pair=button("3  •  Pair an NFC test card",()->startNfc(1));

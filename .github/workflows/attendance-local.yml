@@ -1,0 +1,44 @@
+name: Attendance Local Windows
+on:
+  pull_request:
+    paths:
+      - 'attendance-local/**'
+      - '.github/workflows/attendance-local.yml'
+      - 'attendance-terminal/hasani_books_logo.webp.b64'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: attendance-local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build dependencies
+        run: python -m pip install "cryptography>=44,<47" "pyinstaller>=6.12,<7"
+      - name: Test isolated local lab
+        run: |
+          [IO.File]::WriteAllBytes("$PWD/logo.webp", [Convert]::FromBase64String((Get-Content ../attendance-terminal/hasani_books_logo.webp.b64 -Raw)))
+          python -m unittest -v test_lab.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build standalone Windows executable
+        run: python -m PyInstaller --clean --noconfirm --onefile --name Hasani-HQ-Local-V5.2-Windows --add-data "index.html:." --add-data "app.js:." --add-data "style.css:." --add-data "logo.webp:." local_hq.py
+      - name: Smoke test packaged runtime and checksums
+        run: |
+          $exe = Resolve-Path 'dist/Hasani-HQ-Local-V5.2-Windows.exe'
+          $p = Start-Process -FilePath $exe -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Packaged runtime self-test failed: $($p.ExitCode)" }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  Hasani-HQ-Local-V5.2-Windows.exe" | Set-Content 'dist/SHA256SUMS.txt' -Encoding ascii
+          Copy-Item README.md dist/README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hasani-HQ-Local-V5.2-Windows
+          path: attendance-local/dist/
+          if-no-files-found: error
+          retention-days: 14
