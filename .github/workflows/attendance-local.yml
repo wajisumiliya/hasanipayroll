@@ -27,18 +27,18 @@ jobs:
           python -m unittest -v test_lab.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build standalone Windows executable
-        run: python -m PyInstaller --clean --noconfirm --onefile --name Hasani-HQ-Local-V5.2-Windows --add-data "index.html:." --add-data "app.js:." --add-data "style.css:." --add-data "logo.webp:." local_hq.py
+        run: python -m PyInstaller --clean --noconfirm --onefile --name Hasani-HQ-Local-V5.3-Windows --add-data "index.html:." --add-data "app.js:." --add-data "style.css:." --add-data "logo.webp:." local_hq.py
       - name: Smoke test packaged runtime and checksums
         run: |
-          $exe = Resolve-Path 'dist/Hasani-HQ-Local-V5.2-Windows.exe'
+          $exe = Resolve-Path 'dist/Hasani-HQ-Local-V5.3-Windows.exe'
           $p = Start-Process -FilePath $exe -ArgumentList '--self-test' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Packaged runtime self-test failed: $($p.ExitCode)" }
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  Hasani-HQ-Local-V5.2-Windows.exe" | Set-Content 'dist/SHA256SUMS.txt' -Encoding ascii
+          "$hash  Hasani-HQ-Local-V5.3-Windows.exe" | Set-Content 'dist/SHA256SUMS.txt' -Encoding ascii
           Copy-Item README.md dist/README.md
       - uses: actions/upload-artifact@v4
         with:
-          name: Hasani-HQ-Local-V5.2-Windows
+          name: Hasani-HQ-Local-V5.3-Windows
           path: attendance-local/dist/
           if-no-files-found: error
           retention-days: 14

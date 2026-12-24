@@ -1,3 +1,4 @@
+import { installAttendancePayrollV53 } from './attendance-payroll-v53.js';
 import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHmac } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -28,6 +29,7 @@ export async function verifyPin(pin,record,key){
 }
 // Administrative acceptance only. No device tokens, biometric identity assertions or payroll writes.
 export function installAttendanceCredentialsV5(app,{authenticate,pool,env=process.env,now=()=>Date.now(),isScopedAdmin=()=>false}){
+ installAttendancePayrollV53(app,{authenticate,pool,env,now,admin:req=>unrestrictedAdmin(req)&&!isScopedAdmin(req.user),verifyPin,validCard,cardDigest});
  const prefix='/api/attendance-credentials-v5/';
  for(const [url,file] of [['/attendance-enrollment-v5','index.html'],['/attendance-enrollment-v5/style.css','style.css'],['/attendance-enrollment-v5/app.js','app.js']]){
   app.get(url,(_req,res)=>{

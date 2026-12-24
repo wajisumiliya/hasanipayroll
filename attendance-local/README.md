@@ -12,3 +12,6 @@ No staging account, Render, or live payroll database is required. This is a sepa
 No live payroll save is performed by the local lab. Face is readiness only; true external fingerprint recognition remains pending hardware/SDK. Windows and Android physical device verification is still required. The existing production pilot remains separate.
 
 Developer: decode the existing terminal logo into logo.webp, install cryptography and run `python -m unittest -v test_lab.py` followed by `python local_hq.py --self-test`.
+
+## V5.3 live payroll access
+The Windows build adds an explicit link to the authenticated production payroll enrollment console. The test database and LAN test endpoint are unchanged, and no local credentials are synchronized to payroll. The live console is available only after the V5.3 deployment and activation gates are approved. See backend/ATTENDANCE-V53-ROLLOUT.md.

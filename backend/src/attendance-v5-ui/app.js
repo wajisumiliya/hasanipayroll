@@ -10,7 +10,7 @@ async function api(path,body,auth=true){
  if(!res.ok||r.ok!==true){if(res.status===401&&auth)signout();throw Error(typeof r.message==='string'?r.message.slice(0,200):'Request not accepted.');}return r;
 }
 function admin(u){return u&&String(u.role).toLowerCase()==='admin'&&u.isActive===true&&!u.isReviewer&&!u.adminScoped&&!u.mustChangePassword&&u.staffScope==null;}
-function signout(){token='';branches=[];employees=[];selected=null;$('workspace').hidden=true;$('loginPanel').hidden=false;$('logout').hidden=true;$('employees').replaceChildren();$('branch').replaceChildren();$('detail').hidden=true;for(const n of ['password','pin','card','testPin','testCard'])$(n).value='';}
+function signout(){clearSensitive();token='';branches=[];employees=[];selected=null;$('workspace').hidden=true;$('loginPanel').hidden=false;$('logout').hidden=true;$('employees').replaceChildren();$('branch').replaceChildren();$('detail').hidden=true;for(const n of ['password','pin','card','testPin','testCard'])$(n).value='';}
 function working(v){busy=v;document.querySelectorAll('button,input,select').forEach(el=>{if(el.id!=='logout')el.disabled=v;});}
 async function op(fn){if(busy)return;working(true);try{await fn();}catch(e){message(e.message);}finally{working(false);}}
 $('logout').onclick=()=>{if(!busy){signout();message('Signed out.');}};
@@ -24,19 +24,53 @@ $('login').onsubmit=e=>{e.preventDefault();op(async()=>{
   if(!Array.isArray(b.branches)||!Array.isArray(d.employees))throw Error('Directory unavailable.');
   branches=b.branches.filter(b=>b.is_active===true);employees=d.employees.filter(e=>e.is_active===true);
   $('branch').replaceChildren(new Option('Choose a branch',''),...branches.map(b=>new Option(b.name||b.id,b.id)));
-  $('loginPanel').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;message('Live directory loaded. Acceptance only; no payroll punches.');render();
+  $('loginPanel').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;message('Live payroll directory loaded. Enrollment itself does not record attendance.');render();
  }catch(e){signout();throw e;}
 });};
 function render(){
+ clearSensitive();
  selected=null;$('detail').hidden=true;$('employeeTitle').textContent='Choose an employee';
  const q=$('search').value.trim().toLowerCase(),b=$('branch').value;
  const list=employees.filter(e=>String(e.branch_id)===b&&b&&[e.name,e.employee_id].some(v=>String(v??'').toLowerCase().includes(q)));
  $('count').textContent=list.length+' matching active employees (directory capped at 500)';
- $('employees').replaceChildren(...list.map(e=>{const btn=document.createElement('button');btn.textContent=(e.name||e.employee_id)+' · '+e.employee_id;btn.onclick=()=>op(async()=>{selected=e;$('employeeTitle').textContent=(e.name||e.employee_id)+' · '+e.employee_id;$('detail').hidden=false;await refresh();});return btn;}));
+ $('employees').replaceChildren(...list.map(e=>{const btn=document.createElement('button');btn.textContent=(e.name||e.employee_id)+' · '+e.employee_id;btn.onclick=()=>op(async()=>{clearQr();selected=e;$('employeeTitle').textContent=(e.name||e.employee_id)+' · '+e.employee_id;$('detail').hidden=false;await refresh();});return btn;}));
 }
 $('branch').onchange=render;$('search').oninput=render;
 function scope(){if(!selected||String(selected.branch_id)!==$('branch').value)throw Error('Select an active employee.');return {employeeId:String(selected.employee_id),branchId:String(selected.branch_id)};}
 async function refresh(){const r=await api('/api/attendance-credentials-v5/status',scope());$('credentials').textContent='PIN: '+(r.pinEnrolled?'registered':'pending')+' · NFC: '+(r.nfcEnrolled?'registered':'pending');}
-$('enroll').onsubmit=e=>{e.preventDefault();op(async()=>{const pin=$('pin').value,card=$('card').value.trim();$('pin').value='';$('card').value='';if(!confirm('Replace this employee’s acceptance credentials?'))return;await api('/api/attendance-credentials-v5/enroll',{...scope(),pin,...(card?{card}:{})});await refresh();message('Acceptance credentials saved. No payroll record changed.');});};
+$('enroll').onsubmit=e=>{e.preventDefault();op(async()=>{const pin=$('pin').value,card=$('card').value.trim();$('pin').value='';$('card').value='';if(!confirm('Replace this employee’s PIN and NFC credentials?'))return;await api('/api/attendance-credentials-v5/enroll',{...scope(),pin,...(card?{card}:{})});await refresh();message('Credentials saved. No payroll attendance record changed.');});};
 $('verify').onsubmit=e=>{e.preventDefault();op(async()=>{const pin=$('testPin').value,card=$('testCard').value.trim();$('testPin').value='';$('testCard').value='';const r=await api('/api/attendance-credentials-v5/verify',{...scope(),pin,method:card?'NFC_PIN':'PIN',...(card?{card}:{})});message(r.verified&&r.payrollSaved===false?'Credential verified. No payroll punch saved.':'Verification not confirmed.');});};
 $('revoke').onclick=()=>op(async()=>{if(!confirm('Revoke this employee’s PIN and NFC credentials?'))return;await api('/api/attendance-credentials-v5/revoke',scope());await refresh();message('Credentials revoked.');});
+
+const V53='/api/attendance-payroll-v53/';
+function clearQr(){$('qrPayload').textContent='';$('qrImage').hidden=true;$('qrImage').getContext('2d').clearRect(0,0,246,246);}
+function clearSensitive(){clearQr();$('deviceSecret').textContent='';$('devices').replaceChildren();}
+function branchScope(){const branchId=$('branch').value;if(!branchId)throw Error('Select a branch.');return {branchId};}
+async function listDevices(){const r=await api(V53+'devices',branchScope());$('devices').replaceChildren(...r.devices.map(d=>{const row=document.createElement('p'),btn=document.createElement('button');row.textContent=d.label+' · '+(d.revoked?'Revoked':'Expires '+String(d.expires_at).slice(0,10))+' ';btn.textContent='Revoke';btn.disabled=d.revoked;btn.onclick=()=>op(async()=>{if(!confirm('Revoke this branch terminal?'))return;await api(V53+'device-revoke',{...branchScope(),deviceId:d.id});await listDevices();message('Terminal revoked.');});row.append(btn);return row;}));}
+$('deviceCreate').onsubmit=e=>{e.preventDefault();op(async()=>{if(!confirm('Authorize a branch terminal for real payroll attendance?'))return;$('deviceSecret').textContent='';const r=await api(V53+'device-create',{...branchScope(),label:$('deviceLabel').value.trim()});$('deviceSecret').textContent='Copy privately to the authorized Android terminal (shown once): '+r.deviceToken;await listDevices();message('Terminal authorized.');});};
+$('deviceRefresh').onclick=()=>op(listDevices);
+$('qrIssue').onclick=()=>op(async()=>{if(!confirm('Replace this employee’s QR card?'))return;clearQr();const r=await api(V53+'qr-issue',scope());$('qrPayload').textContent=r.qrPayload;drawQr(r.qrPayload,$('qrImage'));$('qrImage').hidden=false;message('QR issued. Print or securely save this card; PIN is still mandatory.');});
+$('qrRevoke').onclick=()=>op(async()=>{if(!confirm('Revoke this employee’s QR card?'))return;await api(V53+'qr-revoke',scope());clearQr();message('QR revoked.');});
+// Fixed Version 4-L, byte mode, mask 0, 80 data + 20 RS codewords.
+// Payload is ASCII and <= 78 bytes. No external QR service sees the identifier.
+function qrMatrix(value){
+ const bytes=Array.from(new TextEncoder().encode(value));if(bytes.length>78)throw Error('QR payload too long.');
+ const bits=[];const push=(v,n)=>{for(let i=n-1;i>=0;i--)bits.push(v>>>i&1);};
+ push(4,4);push(bytes.length,8);bytes.forEach(v=>push(v,8));push(0,Math.min(4,640-bits.length));while(bits.length%8)bits.push(0);
+ const data=[];for(let i=0;i<bits.length;i+=8)data.push(bits.slice(i,i+8).reduce((s,b)=>s*2+b,0));for(let i=0;data.length<80;i++)data.push(i%2?17:236);
+ function mul(a,b){let r=0;while(b){if(b&1)r^=a;a=(a<<1)^((a&128)?285:0);b>>=1;}return r;}
+ let gen=[1],root=1;for(let i=0;i<20;i++){const g=new Array(gen.length+1).fill(0);gen.forEach((v,j)=>{g[j]^=v;g[j+1]^=mul(v,root);});gen=g;root=mul(root,2);}
+ const ecc=new Array(20).fill(0);for(const v of data){const f=v^ecc.shift();ecc.push(0);for(let i=0;i<20;i++)ecc[i]^=mul(gen[i+1],f);}
+ const stream=data.concat(ecc).flatMap(v=>Array.from({length:8},(_,i)=>v>>>(7-i)&1));
+ const n=33,m=Array.from({length:n},()=>Array(n).fill(null));function set(x,y,v){if(x>=0&&x<n&&y>=0&&y<n)m[y][x]=!!v;}
+ function finder(cx,cy){for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++){const d=Math.max(Math.abs(x),Math.abs(y));set(cx+x,cy+y,d!==2&&d!==4);}}
+ finder(3,3);finder(29,3);finder(3,29);
+ for(let i=8;i<25;i++){set(6,i,i%2===0);set(i,6,i%2===0);}
+ for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)set(26+x,26+y,Math.max(Math.abs(x),Math.abs(y))!==1);
+ const f=0x77c4,b=i=>(f>>>i)&1;
+ for(let i=0;i<=5;i++)set(8,i,b(i));set(8,7,b(6));set(8,8,b(7));set(7,8,b(8));for(let i=9;i<15;i++)set(14-i,8,b(i));
+ for(let i=0;i<8;i++)set(n-1-i,8,b(i));for(let i=8;i<15;i++)set(8,n-15+i,b(i));set(8,n-8,1);
+ let at=0;for(let right=n-1;right>=1;right-=2){if(right===6)right=5;for(let k=0;k<n;k++){const y=((right+1)&2)===0?n-1-k:k;for(let j=0;j<2;j++){const x=right-j;if(m[y][x]===null)set(x,y,(stream[at++]||0)^((x+y)%2===0));}}}
+ return m;
+}
+function drawQr(value,canvas){const matrix=qrMatrix(value),ctx=canvas.getContext('2d'),s=6;ctx.fillStyle='#fff';ctx.fillRect(0,0,246,246);ctx.fillStyle='#000';matrix.forEach((row,y)=>row.forEach((v,x)=>{if(v)ctx.fillRect((x+4)*s,(y+4)*s,s,s);}));}
