@@ -23,3 +23,8 @@ void Function() registerPayrollAutoReload(bool Function() canReload) {
     }
   };
 }
+
+@JS('window.location.assign')
+external void _openPayrollContact(JSString uri);
+
+void openPayrollContact(String uri) => _openPayrollContact(uri.toJS);
