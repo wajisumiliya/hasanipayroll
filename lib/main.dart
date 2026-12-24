@@ -125,6 +125,8 @@ class _AndroidStartupState extends State<_AndroidStartup> {
       );
 }
 
+final _payrollNavigatorKey = GlobalKey<NavigatorState>();
+
 class HasaniPayrollApp extends StatelessWidget {
   const HasaniPayrollApp({super.key});
 
@@ -148,6 +150,7 @@ class HasaniPayrollApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Hasani Books Payroll Portal',
+      navigatorKey: _payrollNavigatorKey,
       debugShowCheckedModeBanner: false,
       builder: (context, child) => PlayUpdateGate(
         child: kIsWeb
@@ -272,17 +275,24 @@ class _PayrollCorporateFooter extends StatelessWidget {
                 Text(
                   '© ${DateTime.now().toUtc().add(const Duration(hours: 8)).year} HASANI EDAR SDN. BHD. · 199801000949 (457075-U) · All Rights Reserved.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF475569),
+                  ),
                 ),
-                Builder(
-                  builder: (context) => InkWell(
-                    onTap: () => _showContact(context),
-                    child: const Padding(
-                      padding: EdgeInsets.all(5),
-                      child: Text('Contact Us', style: TextStyle(
-                        fontSize: 11, color: Color(0xFF233D75),
-                        decoration: TextDecoration.underline,
-                      )),
+                TextButton(
+                  onPressed: _showContact,
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF233D75),
+                    minimumSize: Size.zero,
+                    padding: const EdgeInsets.all(5),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    'Contact Us',
+                    style: TextStyle(
+                      fontSize: 11,
+                      decoration: TextDecoration.underline,
                     ),
                   ),
                 ),
@@ -294,34 +304,13 @@ class _PayrollCorporateFooter extends StatelessWidget {
     );
   }
 
-  void _showContact(BuildContext context) {
-    // The footer is outside the app navigator; use its overlay context.
-    final navigator = _findNavigator(context);
-    if (navigator == null || navigator.overlay == null) return;
+  void _showContact() {
+    final context = _payrollNavigatorKey.currentState?.overlay?.context;
+    if (context == null) return;
     showDialog<void>(
-      context: navigator.overlay!.context,
+      context: context,
       builder: (context) => const _ExecutiveContactDialog(),
     );
-  }
-
-  NavigatorState? _findNavigator(BuildContext context) {
-    NavigatorState? result;
-    void visit(Element element) {
-      if (result != null) return;
-      if (element is StatefulElement && element.state is NavigatorState) {
-        result = element.state as NavigatorState;
-        return;
-      }
-      element.visitChildren(visit);
-    }
-    context.visitAncestorElements((element) {
-      if (element.widget is _PayrollCorporateFooter) {
-        element.visitChildren(visit);
-        return false;
-      }
-      return true;
-    });
-    return result;
   }
 }
 
@@ -354,16 +343,31 @@ class _ExecutiveContactDialog extends StatelessWidget {
                 color: Colors.white.withAlpha(15),
                 border: Border.all(color: const Color(0xFF7894B6)),
               ),
-              child: Icon(Icons.support_agent,
-                size: compact ? 32 : 50, color: const Color(0xFFD8E5F4)),
+              child: Icon(
+                Icons.support_agent,
+                size: compact ? 32 : 50,
+                color: const Color(0xFFD8E5F4),
+              ),
             ),
           ),
           const SizedBox(height: 18),
-          const Text("Let's connect.", style: TextStyle(
-            fontSize: 23, fontWeight: FontWeight.w700, color: Colors.white)),
+          const Text(
+            "Let's connect.",
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
           const SizedBox(height: 6),
-          const Text('HASANI PAYROLL', style: TextStyle(
-            fontSize: 10, letterSpacing: 1.4, color: Color(0xFFA8BFDC))),
+          const Text(
+            'HASANI PAYROLL',
+            style: TextStyle(
+              fontSize: 10,
+              letterSpacing: 1.4,
+              color: Color(0xFFA8BFDC),
+            ),
+          ),
           const SizedBox(height: 14),
           Container(width: 32, height: 2, color: const Color(0xFFC9A76C)),
         ],
@@ -375,26 +379,52 @@ class _ExecutiveContactDialog extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            const Expanded(child: Text('Contact Us', style: TextStyle(
-              fontSize: 21, fontWeight: FontWeight.w700, color: Color(0xFF142D4E)))),
-            IconButton(
-              tooltip: 'Close',
-              onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(Icons.close, color: Color(0xFF64748B)),
-            ),
-          ]),
-          const Text('Corporate support', style: TextStyle(
-            fontSize: 12, color: Color(0xFF64748B))),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Contact Us',
+                  style: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF142D4E),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close, color: Color(0xFF64748B)),
+              ),
+            ],
+          ),
+          const Text(
+            'Corporate support',
+            style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+          ),
           const Divider(height: 28),
-          _contactRow(Icons.phone_outlined, 'TELEPHONE', '+60 19-475 7733',
-            'tel:+60194757733'),
+          _contactRow(
+            Icons.phone_outlined,
+            'TELEPHONE',
+            '+60 19-475 7733',
+            'tel:+60194757733',
+          ),
           const Divider(height: 24),
-          _contactRow(Icons.mail_outline, 'EMAIL ADDRESS',
-            'hasanibooks.acc@gmail.com', 'mailto:hasanibooks.acc@gmail.com'),
+          _contactRow(
+            Icons.mail_outline,
+            'EMAIL ADDRESS',
+            'hasanibooks.acc@gmail.com',
+            'mailto:hasanibooks.acc@gmail.com',
+          ),
           const Divider(height: 28),
-          const Text('HASANI EDAR SDN. BHD.', style: TextStyle(
-            fontSize: 10, letterSpacing: .6, color: Color(0xFF64748B))),
+          const Text(
+            'HASANI EDAR SDN. BHD.',
+            style: TextStyle(
+              fontSize: 10,
+              letterSpacing: .6,
+              color: Color(0xFF64748B),
+            ),
+          ),
         ],
       ),
     );
@@ -408,14 +438,20 @@ class _ExecutiveContactDialog extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 570),
         child: SingleChildScrollView(
           child: compact
-              ? Column(mainAxisSize: MainAxisSize.min, children: [identity, details])
-              : IntrinsicHeight(child: Row(
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(width: 190, child: identity),
-                    Expanded(child: details),
-                  ],
-                )),
+                  children: [identity, details],
+                )
+              : IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(width: 190, child: identity),
+                      Expanded(child: details),
+                    ],
+                  ),
+                ),
         ),
       ),
     );
@@ -427,20 +463,36 @@ class _ExecutiveContactDialog extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(children: [
-          Icon(icon, color: const Color(0xFF294B76), size: 22),
-          const SizedBox(width: 12),
-          Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: const TextStyle(
-                fontSize: 10, letterSpacing: .8, color: Color(0xFF64748B))),
-              const SizedBox(height: 5),
-              Text(value, style: const TextStyle(
-                fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF142D4E))),
-            ],
-          )),
-        ]),
+        child: Row(
+          children: [
+            Icon(icon, color: const Color(0xFF294B76), size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      letterSpacing: .8,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF142D4E),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
