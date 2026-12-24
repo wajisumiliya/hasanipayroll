@@ -17,6 +17,7 @@ import 'screens/supabase_service.dart';
 import 'services/app_service.dart';
 import 'services/notification_service.dart';
 import 'widgets/play_update_gate.dart';
+import 'utils/app_reload.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -149,7 +150,9 @@ class HasaniPayrollApp extends StatelessWidget {
       title: 'Hasani Books Payroll Portal',
       debugShowCheckedModeBanner: false,
       builder: (context, child) => PlayUpdateGate(
-        child: child ?? const SizedBox.shrink(),
+        child: kIsWeb
+            ? _PayrollCorporateFooter(child: child ?? const SizedBox.shrink())
+            : child ?? const SizedBox.shrink(),
       ),
       theme: ThemeData(
         useMaterial3: true,
@@ -240,5 +243,129 @@ class HasaniPayrollApp extends StatelessWidget {
       ),
       home: _homePage(),
     );
+  }
+}
+
+class _PayrollCorporateFooter extends StatelessWidget {
+  const _PayrollCorporateFooter({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Expanded(child: child),
+        Material(
+          color: Colors.white,
+          child: Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: Color(0xFFDCE3EC))),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                Text(
+                  '© ${DateTime.now().toUtc().add(const Duration(hours: 8)).year} HASANI EDAR SDN. BHD. · 199801000949 (457075-U) · All Rights Reserved.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                ),
+                Builder(
+                  builder: (context) => InkWell(
+                    onTap: () => _showContact(context),
+                    child: const Padding(
+                      padding: EdgeInsets.all(5),
+                      child: Text('Contact Us', style: TextStyle(
+                        fontSize: 11, color: Color(0xFF233D75),
+                        decoration: TextDecoration.underline,
+                      )),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _showContact(BuildContext context) {
+    // The footer is outside the app navigator; use its overlay context.
+    final navigator = _findNavigator(context);
+    if (navigator == null) return;
+    showDialog<void>(
+      context: navigator.context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF102544),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: Color(0xFFC6A66B)),
+        ),
+        title: Row(children: [
+          const Icon(Icons.support_agent, color: Color(0xFFE6C37C)),
+          const SizedBox(width: 12),
+          const Expanded(child: Text('Contact Us', style: TextStyle(color: Colors.white))),
+          IconButton(
+            tooltip: 'Close',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close, color: Colors.white),
+          ),
+        ]),
+        content: SizedBox(
+          width: 380,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('HASANI PAYROLL · CORPORATE SUPPORT',
+              style: TextStyle(color: Color(0xFFE6C37C), fontSize: 11)),
+            const Divider(color: Color(0xFFC6A66B)),
+            Card(
+              color: Colors.white,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ListTile(
+                  leading: const Icon(Icons.phone_outlined),
+                  title: const Text('+60 19-475 7733'),
+                  subtitle: const Text('Contact number'),
+                  onTap: () => openPayrollContact('tel:+60194757733'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.mail_outline),
+                  title: const Text('hasanibooks.acc@gmail.com'),
+                  subtitle: const Text('Email address'),
+                  onTap: () => openPayrollContact('mailto:hasanibooks.acc@gmail.com'),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            const Text('HASANI EDAR SDN. BHD.',
+              style: TextStyle(color: Color(0xFFE6C37C), fontSize: 11)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  NavigatorState? _findNavigator(BuildContext context) {
+    NavigatorState? result;
+    void visit(Element element) {
+      if (result != null) return;
+      if (element is StatefulElement && element.state is NavigatorState) {
+        result = element.state as NavigatorState;
+        return;
+      }
+      element.visitChildren(visit);
+    }
+    context.visitAncestorElements((element) {
+      if (element.widget is _PayrollCorporateFooter) {
+        element.visitChildren(visit);
+        return false;
+      }
+      return true;
+    });
+    return result;
   }
 }
