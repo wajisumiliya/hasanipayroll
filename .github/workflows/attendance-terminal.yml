@@ -15,13 +15,16 @@ jobs:
         working-directory: attendance-terminal
     steps:
       - uses: actions/checkout@v4
+      - name: V5 credential acceptance policy tests
+        run: node --test ../backend/test/attendance-credentials-v5.test.mjs
       - name: Presentation and existing punch-rule tests
         run: |
           mkdir -p build/test
-          javac -d build/test src/com/hasani/attendance/test/{PunchRules,TerminalPresentation,EnrollmentPolicy}.java test/{PunchRulesTest,TerminalPresentationTest,EnrollmentPolicyTest}.java
+          javac -d build/test src/com/hasani/attendance/test/{PunchRules,TerminalPresentation,EnrollmentPolicy,CredentialTrial}.java test/{PunchRulesTest,TerminalPresentationTest,EnrollmentPolicyTest,CredentialTrialTest}.java
           java -cp build/test com.hasani.attendance.test.PunchRulesTest
           java -cp build/test com.hasani.attendance.test.TerminalPresentationTest
           java -cp build/test com.hasani.attendance.test.EnrollmentPolicyTest
+          java -cp build/test com.hasani.attendance.test.CredentialTrialTest
       - name: Compile Android 35 unsigned pilot
         run: |
           SDKMANAGER="$(command -v sdkmanager || true)"
@@ -40,14 +43,14 @@ jobs:
           (cd build/dex && zip -q ../unsigned.apk classes.dex)
           "$BT/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
           "$BT/zipalign" -c -p 4 build/aligned.apk
-          "$BT/aapt" dump badging build/aligned.apk | grep -F "package: name='com.hasani.attendance.test' versionCode='24' versionName='4.4'"
+          "$BT/aapt" dump badging build/aligned.apk | grep -F "package: name='com.hasani.attendance.test' versionCode='25' versionName='5.0'"
           mkdir -p build/release-candidate
-          cp build/aligned.apk build/release-candidate/Hasani-Smart-Attendance-V4.4-UNSIGNED.apk
-          (cd build/release-candidate && sha256sum Hasani-Smart-Attendance-V4.4-UNSIGNED.apk > SHA256SUMS.txt)
+          cp build/aligned.apk build/release-candidate/Hasani-Smart-Attendance-V5.0-UNSIGNED.apk
+          (cd build/release-candidate && sha256sum Hasani-Smart-Attendance-V5.0-UNSIGNED.apk > SHA256SUMS.txt)
       - name: Upload unsigned release candidate (not installable)
         uses: actions/upload-artifact@v4
         with:
-          name: Hasani-Smart-Attendance-V4.4-UNSIGNED
+          name: Hasani-Smart-Attendance-V5.0-UNSIGNED
           path: attendance-terminal/build/release-candidate/
           if-no-files-found: error
           retention-days: 14
