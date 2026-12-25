@@ -20,7 +20,7 @@ async function api(path,body,auth=true){
 }
 function admin(u){return u&&String(u.role).toLowerCase()==='admin'&&u.isActive===true&&!u.isReviewer&&!u.adminScoped&&!u.mustChangePassword&&u.staffScope==null;}
 function signout(){clearSensitive();token='';branches=[];employees=[];selected=null;$('workspace').hidden=true;$('loginPanel').hidden=false;$('logout').hidden=true;$('employees').replaceChildren();$('branch').replaceChildren();$('detail').hidden=true;for(const n of ['password','pin','card','testPin','testCard'])$(n).value='';}
-function working(v){busy=v;document.querySelectorAll('button,input,select').forEach(el=>{if(el.id!=='logout')el.disabled=v;});}
+function working(v){busy=v;document.querySelectorAll('button,input,select').forEach(el=>{if(el.id==='logout')return;if(v){if(!el.disabled){el.dataset.busyDisabled='1';el.disabled=true;}}else if(el.dataset.busyDisabled==='1'){delete el.dataset.busyDisabled;el.disabled=false;}});}
 async function op(fn){if(busy)return;working(true);try{await fn();}catch(e){message(e.message);}finally{working(false);}}
 $('logout').onclick=()=>{if(!busy){signout();message('Signed out.');}};
 $('login').onsubmit=e=>{e.preventDefault();op(async()=>{
