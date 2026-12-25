@@ -119,7 +119,7 @@ export function installAttendancePayrollV53(app,{authenticate,pool,env,now,admin
   return d;
  };
  app.post(prefix+'device-status',run(async(c,req,k)=>{
-  const d=await device(c,req,k);return {body:{ok:true,branchId:d.branch_id,label:d.label,methods:METHODS.filter(m=>methodEnabled(env,m)),faceReady:false,externalFingerprintReady:false}};
+  const d=await device(c,req,k);return {body:{ok:true,branchId:d.branch_id,label:d.label,methods:METHODS.filter(m=>methodEnabled(env,m)),faceReady:false,externalFingerprintReady:false,deviceId:d.id,expires:new Date(d.expires_at).toISOString(),renewalDue:now()>=new Date(d.expires_at).getTime()-5*86400000}};
  }));
  // A single transaction verifies identity, enforces branch/day/repeat guards, writes
  // actual time to the same attendance table, and stores an idempotent receipt.
