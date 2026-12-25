@@ -118,6 +118,20 @@ export function installAttendancePayrollV53(app,{authenticate,pool,env,now,admin
   }
   return d;
  };
+ // Renewal is separately gated; the client persists its proposed random token before sending.
+ app.post(prefix+'device-renew',run(async(c,req,k)=>{
+  if(env.ATTENDANCE_TERMINAL_V56_RENEWAL_ENABLED!=='1')throw deny(503,'Terminal renewal disabled.');
+  const next=req.body?.nextToken;
+  if(!token(next))throw deny(400,'Invalid replacement token.');
+  const d=await device(c,req,k,true),t=now();
+  const expires=new Date(d.expires_at).getTime();
+  const nextDigest=digest(k,'device',next);
+  if(nextDigest===d.token_digest)throw deny(400,'Replacement must differ.');
+  if(t<expires-5*86400000)throw deny(409,'Renewal window not open.');
+  const until=new Date(t+30*86400000);
+  await c.query('UPDATE app_private.attendance_v53_devices SET token_digest=$2,expires_at=$3 WHERE id=$1',[d.id,nextDigest,until]);
+  return {body:{ok:true,deviceId:d.id,expires:until.toISOString()}};
+ }));
  app.post(prefix+'device-status',run(async(c,req,k)=>{
   const d=await device(c,req,k);return {body:{ok:true,branchId:d.branch_id,label:d.label,methods:METHODS.filter(m=>methodEnabled(env,m)),faceReady:false,externalFingerprintReady:false,deviceId:d.id,expires:new Date(d.expires_at).toISOString(),renewalDue:now()>=new Date(d.expires_at).getTime()-5*86400000}};
  }));
