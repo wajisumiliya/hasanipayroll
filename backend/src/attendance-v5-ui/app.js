@@ -1,5 +1,14 @@
 'use strict';
 const $=id=>document.getElementById(id);let token='',branches=[],employees=[],selected=null,busy=false;
+let privateDeviceToken='';
+const clockFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+function tickClock(){$('liveClock').textContent=clockFormat.format(new Date())+' MYT';}
+tickClock();setInterval(tickClock,1000);
+function hideDeviceToken(){ $('deviceSecret').textContent='';$('deviceSecret').hidden=true;$('toggleSecret').textContent='Show token';}
+function clearDeviceToken(){privateDeviceToken='';hideDeviceToken();$('secretActions').hidden=true;}
+$('toggleSecret').onclick=()=>{if(!privateDeviceToken)return;if(!$('deviceSecret').hidden){hideDeviceToken();return;}$('deviceSecret').textContent=privateDeviceToken;$('deviceSecret').hidden=false;$('toggleSecret').textContent='Hide token';};
+$('clearSecret').onclick=clearDeviceToken;
+$('copySecret').onclick=()=>op(async()=>{if(!privateDeviceToken)return;if(!navigator.clipboard)throw Error('Clipboard unavailable. Reveal token and copy privately.');await navigator.clipboard.writeText(privateDeviceToken);message('Token copied. Clear your clipboard after terminal setup.');});
 const message=s=>{$('status').textContent=s;};
 async function api(path,body,auth=true){
  const headers={Accept:'application/json'};
@@ -31,6 +40,8 @@ function render(){
  clearSensitive();
  selected=null;$('detail').hidden=true;$('employeeTitle').textContent='Choose an employee';
  const q=$('search').value.trim().toLowerCase(),b=$('branch').value;
+ $('branchMetric').textContent=String(branches.length);
+ $('employeeMetric').textContent=b?String(employees.filter(e=>String(e.branch_id)===b).length):'Select branch';
  const list=employees.filter(e=>String(e.branch_id)===b&&b&&[e.name,e.employee_id].some(v=>String(v??'').toLowerCase().includes(q)));
  $('count').textContent=list.length+' matching active employees (directory capped at 500)';
  $('employees').replaceChildren(...list.map(e=>{const btn=document.createElement('button');btn.textContent=(e.name||e.employee_id)+' · '+e.employee_id;btn.onclick=()=>op(async()=>{clearQr();selected=e;$('employeeTitle').textContent=(e.name||e.employee_id)+' · '+e.employee_id;$('detail').hidden=false;await refresh();});return btn;}));
@@ -44,10 +55,10 @@ $('revoke').onclick=()=>op(async()=>{if(!confirm('Revoke this employee’s PIN a
 
 const V53='/api/attendance-payroll-v53/';
 function clearQr(){$('qrPayload').textContent='';$('qrImage').hidden=true;$('qrImage').getContext('2d').clearRect(0,0,246,246);}
-function clearSensitive(){clearQr();$('deviceSecret').textContent='';$('devices').replaceChildren();}
+function clearSensitive(){clearQr();clearDeviceToken();$('devices').replaceChildren();$('terminalMetric').textContent='Not loaded';}
 function branchScope(){const branchId=$('branch').value;if(!branchId)throw Error('Select a branch.');return {branchId};}
-async function listDevices(){const r=await api(V53+'devices',branchScope());$('devices').replaceChildren(...r.devices.map(d=>{const row=document.createElement('p'),btn=document.createElement('button');row.textContent=d.label+' · '+(d.revoked?'Revoked':'Expires '+String(d.expires_at).slice(0,10))+' ';btn.textContent='Revoke';btn.disabled=d.revoked;btn.onclick=()=>op(async()=>{if(!confirm('Revoke this branch terminal?'))return;await api(V53+'device-revoke',{...branchScope(),deviceId:d.id});await listDevices();message('Terminal revoked.');});row.append(btn);return row;}));}
-$('deviceCreate').onsubmit=e=>{e.preventDefault();op(async()=>{if(!confirm('Authorize a branch terminal for real payroll attendance?'))return;$('deviceSecret').textContent='';const r=await api(V53+'device-create',{...branchScope(),label:$('deviceLabel').value.trim()});$('deviceSecret').textContent='Copy privately to the authorized Android terminal (shown once): '+r.deviceToken;await listDevices();message('Terminal authorized.');});};
+async function listDevices(){$('terminalMetric').textContent='Not loaded';const r=await api(V53+'devices',branchScope());$('terminalMetric').textContent=String(r.devices.filter(d=>!d.revoked&&Date.parse(d.expires_at)>Date.now()).length);$('devices').replaceChildren(...r.devices.map(d=>{const row=document.createElement('p'),btn=document.createElement('button');row.className='terminalRow';row.textContent=d.label+' · '+(d.revoked?'Revoked':'Expires '+String(d.expires_at).slice(0,10))+' ';btn.textContent='Revoke';btn.disabled=d.revoked;btn.onclick=()=>op(async()=>{if(!confirm('Revoke this branch terminal?'))return;await api(V53+'device-revoke',{...branchScope(),deviceId:d.id});await listDevices();message('Terminal revoked.');});row.append(btn);return row;}));}
+$('deviceCreate').onsubmit=e=>{e.preventDefault();op(async()=>{if(!confirm('Authorize a branch terminal for real payroll attendance?'))return;clearDeviceToken();const r=await api(V53+'device-create',{...branchScope(),label:$('deviceLabel').value.trim()});privateDeviceToken=r.deviceToken;$('secretActions').hidden=false;await listDevices();message('Terminal authorized.');});};
 $('deviceRefresh').onclick=()=>op(listDevices);
 $('qrIssue').onclick=()=>op(async()=>{if(!confirm('Replace this employee’s QR card?'))return;clearQr();const r=await api(V53+'qr-issue',scope());$('qrPayload').textContent=r.qrPayload;drawQr(r.qrPayload,$('qrImage'));$('qrImage').hidden=false;message('QR issued. Print or securely save this card; PIN is still mandatory.');});
 $('qrRevoke').onclick=()=>op(async()=>{if(!confirm('Revoke this employee’s QR card?'))return;await api(V53+'qr-revoke',scope());clearQr();message('QR revoked.');});
