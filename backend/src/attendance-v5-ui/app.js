@@ -36,8 +36,8 @@ $('login').onsubmit=e=>{e.preventDefault();op(async()=>{
   $('loginPanel').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;message('Live payroll directory loaded. Enrollment itself does not record attendance.');render();
  }catch(e){signout();throw e;}
 });};
-function render(){
- clearSensitive();
+function render(resetTerminals=true){
+ if(resetTerminals)clearSensitive();else clearQr();
  selected=null;$('detail').hidden=true;$('employeeTitle').textContent='Choose an employee';
  const q=$('search').value.trim().toLowerCase(),b=$('branch').value;
  $('branchMetric').textContent=String(branches.length);
@@ -46,7 +46,8 @@ function render(){
  $('count').textContent=list.length+' matching active employees (directory capped at 500)';
  $('employees').replaceChildren(...list.map(e=>{const btn=document.createElement('button');btn.textContent=(e.name||e.employee_id)+' · '+e.employee_id;btn.onclick=()=>op(async()=>{clearQr();selected=e;$('employeeTitle').textContent=(e.name||e.employee_id)+' · '+e.employee_id;$('detail').hidden=false;await refresh();});return btn;}));
 }
-$('branch').onchange=render;$('search').oninput=render;
+$('branch').onchange=()=>{render();if($('branch').value)op(listDevices);};$('search').oninput=()=>render(false);
+setInterval(()=>{if(!token||busy||document.hidden||!$('branch').value||privateDeviceToken)return;op(listDevices);},60000);
 function scope(){if(!selected||String(selected.branch_id)!==$('branch').value)throw Error('Select an active employee.');return {employeeId:String(selected.employee_id),branchId:String(selected.branch_id)};}
 async function refresh(){const r=await api('/api/attendance-credentials-v5/status',scope());$('credentials').textContent='PIN: '+(r.pinEnrolled?'registered':'pending')+' · NFC: '+(r.nfcEnrolled?'registered':'pending');}
 $('enroll').onsubmit=e=>{e.preventDefault();op(async()=>{const pin=$('pin').value,card=$('card').value.trim();$('pin').value='';$('card').value='';if(!confirm('Replace this employee’s PIN and NFC credentials?'))return;await api('/api/attendance-credentials-v5/enroll',{...scope(),pin,...(card?{card}:{})});await refresh();message('Credentials saved. No payroll attendance record changed.');});};
