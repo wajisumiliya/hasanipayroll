@@ -28,6 +28,7 @@ async function fixture(overrides={}){
   if(sql.startsWith('SELECT id,label'))return {rows:devices.filter(d=>d.branch_id===args[0])};
   if(sql.startsWith('UPDATE app_private.attendance_v53_devices SET revoked')){const d=devices.find(d=>d.id===args[0]&&d.branch_id===args[1]);if(d)d.revoked=true;return {rowCount:d?1:0};}
   if(sql.startsWith('SELECT * FROM app_private.attendance_v53_devices'))return {rows:devices.filter(d=>d.token_digest===args[0])};
+  if(sql.startsWith('UPDATE app_private.attendance_v53_devices SET token_digest')){const d=devices.find(d=>d.id===args[0]);d.token_digest=args[1];d.expires_at=args[2];return {rowCount:1};}
   if(sql.startsWith('UPDATE app_private.attendance_v53_devices SET window_start')){const d=devices.find(d=>d.id===args[0]);d.window_start=args[1];d.attempts=args[2];return {};}
   if(sql.startsWith('SELECT e.employee_id FROM public.employees'))return {rows:args[0]==='E1'&&args[1]==='B1'?[{employee_id:'E1'}]:[]};
   if(sql.startsWith('INSERT INTO app_private.attendance_v53_qr')){qr=args[2];return {};}
@@ -87,4 +88,37 @@ test('V5.4 enrollment-only switch permits device/QR enrollment and rejects all l
  const off=await fixture({ATTENDANCE_ENROLLMENT_V54_ENABLED:'0'});
  assert.equal((await off.call('device-create',{branchId:'B1',label:'Disabled'})).code,503);
  assert.equal(off.queries.length,0);
+});
+
+test('V6.1 rotation stays disabled unless all renewal gates permit it; punch gate remains independent',async()=>{
+ const off=await fixture(),d=(await off.call('device-create',{branchId:'B1',label:'Tablet'})).body;
+ const next=randomBytes(32).toString('base64url');
+ assert.equal((await off.call('device-renew',{nextToken:next},d.deviceToken)).code,503);
+ assert.equal((await off.call('devices',{branchId:'B1'})).body.renewalEnabled,false);
+ const f=await fixture({ATTENDANCE_TERMINAL_V61_RENEWAL_ENABLED:'1',ATTENDANCE_PAYROLL_V53_ENABLED:'0',ATTENDANCE_PAYROLL_V53_METHODS:''});
+ const dev=(await f.call('device-create',{branchId:'B1',label:'Tablet'})).body;
+ assert.equal((await f.call('devices',{branchId:'B1'})).body.renewalEnabled,true);
+ const status=(await f.call('device-status',{},dev.deviceToken)).body;
+ assert.equal(status.renewalEnabled,true);assert.equal(status.renewalDue,false);assert.deepEqual(status.methods,[]);
+ assert.equal((await f.call('device-renew',{nextToken:next},dev.deviceToken)).code,409);
+ f.advance(25*86400000);
+ assert.equal((await f.call('device-status',{},dev.deviceToken)).body.renewalDue,true);
+ assert.equal((await f.call('device-renew',{nextToken:dev.deviceToken},dev.deviceToken)).code,400);
+ const rotated=await f.call('device-renew',{nextToken:next},dev.deviceToken);
+ assert.equal(rotated.code,200);assert.equal(rotated.body.deviceId,dev.deviceId);
+ assert.equal(Date.parse(rotated.body.expires),base+55*86400000);
+ assert.equal((await f.call('device-status',{},dev.deviceToken)).code,401);
+ const recovery=(await f.call('device-status',{},next)).body;
+ assert.equal(recovery.deviceId,dev.deviceId);assert.equal(recovery.renewalDue,false);assert.equal(f.devices[0].branch_id,'B1');assert.equal(f.devices[0].label,'Tablet');
+ assert.equal((await f.call('device-renew',{nextToken:next},dev.deviceToken)).code,401);
+ assert.equal((await f.call('punch',{method:'PIN',employeeId:'E1',pin:'792461',mode:'MAIN',requestId:randomUUID()},next)).code,503);
+ await f.call('device-revoke',{branchId:'B1',deviceId:dev.deviceId});
+ assert.equal((await f.call('device-status',{},next)).code,401);
+ assert.equal((await f.call('device-renew',{nextToken:randomBytes(32).toString('base64url')},next)).code,401);
+ assert.equal(f.writes(),0);
+});
+test('V6.1 cannot renew past expiry',async()=>{
+ const f=await fixture({ATTENDANCE_TERMINAL_V61_RENEWAL_ENABLED:'1'});
+ const d=(await f.call('device-create',{branchId:'B1',label:'Tablet'})).body;f.advance(30*86400000);
+ assert.equal((await f.call('device-renew',{nextToken:randomBytes(32).toString('base64url')},d.deviceToken)).code,401);assert.equal(f.writes(),0);
 });

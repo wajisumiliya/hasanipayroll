@@ -44,9 +44,9 @@ async function rosterFor(c,employee,date,branch){
 /** No enrollment or punch routes activate unless explicitly configured. Reuse existing PIN verifier and admin guard. */
 export function installAttendancePayrollV53(app,{authenticate,pool,env,now,admin,verifyPin,validCard,cardDigest}){
  const prefix='/api/attendance-payroll-v53/';
+ const renewalEnabled=()=>env.ATTENDANCE_TERMINAL_V61_RENEWAL_ENABLED==='1'&&env.ATTENDANCE_CREDENTIALS_V5_ENABLED==='1'&&env.ATTENDANCE_ENROLLMENT_V54_ENABLED==='1';
  const key=(enrollment=false,terminal=false)=>{
-  if(terminal&&env.ATTENDANCE_TERMINAL_V61_RENEWAL_ENABLED==='1'){
-   if(env.ATTENDANCE_CREDENTIALS_V5_ENABLED!=='1'||env.ATTENDANCE_ENROLLMENT_V54_ENABLED!=='1')throw deny(503,'Terminal renewal unavailable.');
+  if(terminal&&renewalEnabled()){
    if(!/^[0-9a-fA-F]{64}$/.test(env.ATTENDANCE_CREDENTIALS_V5_SECRET??''))throw deny(503,'Credential configuration unavailable.');
    return Buffer.from(env.ATTENDANCE_CREDENTIALS_V5_SECRET,'hex');
   }
@@ -86,7 +86,7 @@ export function installAttendancePayrollV53(app,{authenticate,pool,env,now,admin
  app.post(prefix+'devices',authenticate,run(async(c,req)=>{
   const branch=req.body?.branchId;await activeBranch(c,branch);
   const q=await c.query('SELECT id,label,expires_at,revoked FROM app_private.attendance_v53_devices WHERE branch_id=$1 ORDER BY expires_at DESC LIMIT 100',[branch]);
-  return {body:{ok:true,devices:q.rows}};
+  return {body:{ok:true,devices:q.rows,renewalEnabled:renewalEnabled()}};
  },true));
  app.post(prefix+'device-revoke',authenticate,run(async(c,req)=>{
   const {branchId,deviceId}=req.body??{};await activeBranch(c,branchId);
@@ -124,7 +124,7 @@ export function installAttendancePayrollV53(app,{authenticate,pool,env,now,admin
   return d;
  };
  app.post(prefix+'device-renew',run(async(c,req,k)=>{
-  if(env.ATTENDANCE_TERMINAL_V61_RENEWAL_ENABLED!=='1')throw deny(503,'Terminal renewal disabled.');
+  if(!renewalEnabled())throw deny(503,'Terminal renewal disabled.');
   const next=req.body?.nextToken;
   if(!token(next))throw deny(400,'Invalid replacement token.');
   const d=await device(c,req,k,true),t=now(),expires=new Date(d.expires_at).getTime();
@@ -138,8 +138,8 @@ export function installAttendancePayrollV53(app,{authenticate,pool,env,now,admin
  },false,true));
  app.post(prefix+'device-status',run(async(c,req,k)=>{
   const d=await device(c,req,k),expires=new Date(d.expires_at).getTime();
-  const renewalEnabled=env.ATTENDANCE_TERMINAL_V61_RENEWAL_ENABLED==='1';
-  return {body:{ok:true,branchId:d.branch_id,label:d.label,deviceId:d.id,expires:new Date(expires).toISOString(),renewalEnabled,renewalDue:renewalEnabled&&now()>=expires-5*86400000,methods:METHODS.filter(m=>methodEnabled(env,m)),faceReady:false,externalFingerprintReady:false}};
+  const enabled=renewalEnabled();
+  return {body:{ok:true,branchId:d.branch_id,label:d.label,deviceId:d.id,expires:new Date(expires).toISOString(),renewalEnabled:enabled,renewalDue:enabled&&now()>=expires-5*86400000,methods:METHODS.filter(m=>methodEnabled(env,m)),faceReady:false,externalFingerprintReady:false}};
  },false,true));
  // A single transaction verifies identity, enforces branch/day/repeat guards, writes
  // actual time to the same attendance table, and stores an idempotent receipt.

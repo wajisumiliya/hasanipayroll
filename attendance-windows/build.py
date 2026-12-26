@@ -30,7 +30,7 @@ s+=['.section .rodata,"a"','.balign 16','.global welcome_img','welcome_img: .inc
 (root/'imports.s').write_text('\n'.join(s)+'\n')
 run('gcc','-c','-Os','-mabi=ms','-mno-red-zone','-fpie','-ffreestanding','-fno-builtin','-fno-stack-protector','-fno-asynchronous-unwind-tables','-fno-ident','-o','terminal.o','terminal.c')
 run('as','--64','-o','imports.o','imports.s')
-exe='Hasani-HQ-Enrollment-V5.1-Windows.exe'
+exe='Hasani-HQ-Enrollment-V6.1-Windows.exe'
 run('ld','-m','i386pep','--subsystem','windows','--major-os-version','6','--minor-os-version','0','--major-subsystem-version','6','--minor-subsystem-version','0','--image-base','0x140000000','-e','start','-o',exe,'terminal.o','imports.o')
 syms={}
 for l in run('nm','-n',exe).splitlines():

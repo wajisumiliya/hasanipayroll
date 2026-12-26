@@ -24,13 +24,13 @@ def frame(img,box,r=24,top=(44,51,63),bottom=(15,23,37),border='#ad874b'):
 def common():
  im=bg.copy();d=ImageDraw.Draw(im);d.rounded_rectangle((69,51,321,113),radius=10, fill='#ffffff')
  im.paste(logo,(69+(252-logo.width)//2,51+(62-logo.height)//2))
- d=ImageDraw.Draw(im);text(d,(1210,58),'SMART ATTENDANCE',16,gold,True,'ra');text(d,(1210,86),'V5.1  |  HQ ENROLLMENT COMPANION',13,muted,False,'ra')
+ d=ImageDraw.Draw(im);text(d,(1210,58),'SMART ATTENDANCE',16,gold,True,'ra');text(d,(1210,86),'V6.1  |  ULTIMATE EXECUTIVE EDITION',13,muted,False,'ra')
  d.line((70,133,1210,133),fill='#73613d',width=1)
  return im
 
 im=common();d=ImageDraw.Draw(im)
-text(d,(70,164),'Central employee registration',36,white,True)
-text(d,(70,214),'Open your approved staging console to manage employee credentials.',18,muted)
+text(d,(70,164),'Employee registration studio',34,white,True)
+text(d,(70,214),'Access official Hasani enrollment or your isolated staging console.',17,muted)
 frame(im,(70,263,1210,455),20);d=ImageDraw.Draw(im)
 text(d,(96,284),'STAGING SERVER',16,gold,True)
 text(d,(96,315),'Enter the isolated staging HTTPS origin. Do not use your production server.',15,muted)
@@ -39,6 +39,6 @@ for x,title,desc in [(70,'PIN','Enrollment & lockout'),(361,'NFC + PIN','Card as
  frame(im,(x,476,x+267,583),16);d=ImageDraw.Draw(im)
  text(d,(x+20,497),title,17,gold,True);text(d,(x+20,538),desc,14,white)
 text(d,(70,630),'No passwords, card UIDs or biometric templates are stored by this companion.',14,muted)
-text(d,(1210,665),'ROYAL GOLD  /  STAGING ONLY',13,gold,True,'ra')
+text(d,(1210,665),'ULTIMATE EXECUTIVE  /  SECURE BROWSER',13,gold,True,'ra')
 im.save(root/'welcome.png')
 (root/'welcome.bgrx').write_bytes(im.tobytes('raw','BGRX'))

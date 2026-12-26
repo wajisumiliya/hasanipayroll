@@ -1,6 +1,6 @@
-# Hasani HQ Enrollment V5.1 — Windows companion
+# Hasani HQ Enrollment V6.1 — Ultimate Executive Windows companion
 
-Portable 64-bit Windows GUI application using the approved Royal Gold artwork. It accepts a staging HTTPS **origin**, appends /attendance-enrollment-v5, requests explicit confirmation, and opens the user's default browser. Login, directory, and PIN/NFC enrollment remain in the V5.0 server console. It does not collect or store passwords, employee credentials, card UIDs or biometric templates. Browser session/auth is managed by the existing server. It is not a standalone biometric engine.
+Portable 64-bit Windows GUI application using the approved Royal Gold artwork. It offers a separate, confirmed fixed official Hasani production portal and a staging HTTPS origin validator. Both open the default browser. The staging input still blocks production origins. Login, directory, and PIN/NFC enrollment remain in the V5.0 server console. It does not collect or store passwords, employee credentials, card UIDs or biometric templates. Browser session/auth is managed by the existing server. It is not a standalone biometric engine.
 
 ## Staging only
 Use a separately deployed staging service and isolated database with synthetic employees. Known production hosts are blocked, but host validation cannot establish database isolation or certify the site's trustworthiness. Verify the staging service and its DB configuration independently. Enter only the HTTPS origin (no path, query, credentials, or port). The console must be deployed and enabled in staging; a successful browser launch does not establish service availability. Do not enter live payroll secrets in acceptance.
@@ -16,7 +16,7 @@ gcc -O2 -Wall -Wextra attendance-windows/endpoint_test.c -o /tmp/hasani-endpoint
 python3 attendance-windows/art.py
 python3 attendance-windows/build.py
 ```
-The output is attendance-windows/Hasani-HQ-Enrollment-V5.1-Windows.exe. Use Windows x64 for runtime testing; no Windows signing certificate was supplied.
+The output is attendance-windows/Hasani-HQ-Enrollment-V6.1-Windows.exe. Use Windows x64 for runtime testing; no Windows signing certificate was supplied.
 
 ## Staging setup checklist
 1. Configure a separate Render or other HTTPS staging service from the V5.0/V5.1 draft branch. Confirm the DB and authentication accounts are test-only; do not copy production biometric data, actual employee PINs or production credentials.
