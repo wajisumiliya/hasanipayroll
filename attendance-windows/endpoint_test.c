@@ -2,6 +2,7 @@
 #include <assert.h>
 #include "endpoint.h"
 int main(void){
+ assert(eq(HASANI_PRODUCTION_URL,"https://hasaniworkhub.onrender.com/attendance-enrollment-v5"));
  char out[320];const char *ok[]={"https://attendance-staging.example.com","HTTPS://ATTENDANCE-STAGING.EXAMPLE.COM/","https://staging.onrender.com"};
  for(int i=0;i<3;i++)assert(endpoint(ok[i],out,sizeof out));
  assert(endpoint(ok[1],out,sizeof out)&&eq(out,"https://attendance-staging.example.com/attendance-enrollment-v5"));

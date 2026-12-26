@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 : "${SIGNING_KEYSTORE:?Set path to existing permanent attendance signing keystore}"
 : "${PREVIOUS_SIGNED_APK:?Set absolute path to the trusted installed attendance APK}"
 input="${1:?Usage: bash sign-release.sh /absolute/path/to/aligned-unsigned.apk}"
-output="Hasani-Smart-Attendance-V4.4-HED2073.apk"
+output="Hasani-Smart-Attendance-V6.1-HED2073.apk"
 test -f "$input"
 test -f "$PREVIOUS_SIGNED_APK"
 test ! -e "$output" || { echo "Remove or archive the existing output first." >&2; exit 1; }
@@ -16,7 +16,7 @@ signer() {
 old="$(signer "$PREVIOUS_SIGNED_APK")"
 [[ "$old" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "Expected exactly one trusted APK signer." >&2; exit 1; }
 "$BUILD_TOOLS/aapt" dump badging "$PREVIOUS_SIGNED_APK" | grep -F "package: name='com.hasani.attendance.test'" >/dev/null
-"$BUILD_TOOLS/aapt" dump badging "$input" | grep -F "package: name='com.hasani.attendance.test' versionCode='24' versionName='4.4'" >/dev/null
+"$BUILD_TOOLS/aapt" dump badging "$input" | grep -F "package: name='com.hasani.attendance.test' versionCode='29' versionName='6.1'" >/dev/null
 "$BUILD_TOOLS/zipalign" -c -p 4 "$input"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

@@ -1,5 +1,6 @@
 #ifndef ENDPOINT_H
 #define ENDPOINT_H
+#define HASANI_PRODUCTION_URL "https://hasaniworkhub.onrender.com/attendance-enrollment-v5"
 /* Staging origin supplied by administrator. This validator cannot prove DB isolation. */
 static int eq(const char *a,const char *b){while(*a&&*b&&*a==*b){a++;b++;}return *a==*b;}
 static int len(const char *s){int n=0;while(s[n])n++;return n;}

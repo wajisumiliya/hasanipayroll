@@ -66,7 +66,7 @@ $('revoke').onclick=()=>op(async()=>{if(!confirm('Revoke this employee’s PIN a
 
 const V53='/api/attendance-payroll-v53/';
 function clearQr(){$('qrPayload').textContent='';$('qrImage').hidden=true;$('qrImage').getContext('2d').clearRect(0,0,246,246);}
-function resetTerminalRows(){terminalRows=null;$('devices').replaceChildren();$('terminalMetric').textContent='Not loaded';for(const id of ['terminalTotal','terminalValid','terminalDue','terminalInactive'])$(id).textContent='—';$('terminalListStatus').textContent='Choose a branch or refresh authorizations.';}
+function resetTerminalRows(){terminalRows=null;$('devices').replaceChildren();$('terminalMetric').textContent='Not loaded';$('renewalMetric').textContent='Not checked';for(const id of ['terminalTotal','terminalValid','terminalDue','terminalInactive'])$(id).textContent='—';$('terminalListStatus').textContent='Choose a branch or refresh authorizations.';}
 function clearSensitive(){clearQr();clearDeviceToken();resetTerminalRows();$('terminalSearch').value='';$('terminalFilter').value='';}
 function branchScope(){const branchId=$('branch').value;if(!branchId)throw Error('Select a branch.');return {branchId};}
 function terminalState(d,now=Date.now()){
@@ -93,7 +93,7 @@ async function listDevices(){
  try{
   const r=await api(V53+'devices',branchScope());
   terminalRows=r.devices;const now=Date.now(),valid=terminalRows.filter(d=>['Valid','Expiring soon'].includes(terminalState(d,now))).length,due=terminalRows.filter(d=>terminalState(d,now)==='Expiring soon').length;
-  $('terminalMetric').textContent=String(valid);$('terminalTotal').textContent=String(terminalRows.length);$('terminalValid').textContent=String(valid);$('terminalDue').textContent=String(due);$('terminalInactive').textContent=String(terminalRows.length-valid);
+  $('terminalMetric').textContent=String(valid);$('renewalMetric').textContent=r.renewalEnabled===true?'Auto · 30 days':r.renewalEnabled===false?'Manual · 30 days':'Policy unknown';$('terminalTotal').textContent=String(terminalRows.length);$('terminalValid').textContent=String(valid);$('terminalDue').textContent=String(due);$('terminalInactive').textContent=String(terminalRows.length-valid);
   renderTerminals();
  }catch(e){$('terminalListStatus').textContent='Authorizations unavailable. Refresh to retry.';throw e;}
 }

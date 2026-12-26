@@ -44,5 +44,5 @@ test('enrollment panels retain all sensitive controls and label unsupported meth
   assert.equal([...html.matchAll(new RegExp('id="'+id+'"','g'))].length,1,id);
  }
  assert.match(html,/External SDK required/);assert.match(html,/Matching and liveness SDK pending/);
- assert.match(html,/Manual · 30 days/);assert.match(html,/does not confirm online connectivity/);
+ assert.match(html,/id="renewalMetric">Not checked/);assert.match(source,/r\.renewalEnabled===true\?'Auto · 30 days':r\.renewalEnabled===false\?'Manual · 30 days':'Policy unknown'/);assert.match(html,/does not confirm online connectivity/);
 });
