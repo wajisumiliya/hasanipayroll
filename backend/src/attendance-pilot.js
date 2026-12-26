@@ -177,27 +177,31 @@ function decodeDevice(secret,t,kind,time){
  if(p.kind!==kind||p.employee!==EMPLOYEE||!Number.isSafeInteger(p.exp)||p.exp<time||typeof p.branch!=='string'||!p.branch||typeof p.key!=='string')throw fail(403,'Device registration expired or invalid.');
  return p;
 }
+const tokenFingerprint=token=>createHash('sha256').update(token).digest('hex');
 const fingerprintKey=key=>createHash('sha256').update(key.export({format:'der',type:'spki'})).digest('hex');
 function requireAdminSetup(req){
  const u=req.user??{},m=req.auth?.app_metadata??{};
  if(String(u.role).toUpperCase()!=='ADMIN'||u.isActive!==true||u.admin_scope!=null||u.adminScoped===true||u.mustChangePassword===true||u.must_change_password===true||m.is_reviewer||m.staff_scope!=null)throw fail(403,'Unrestricted active payroll administrator required.');
 }
 export function installAttendancePilot(app,{authenticate,pool,challengeSecret,env=process.env,now=()=>new Date(),devicePolicy=async()=>{}}){
- const run=(handler,kind='employee')=>async(req,res)=>{
+ const run=(handler,kind='employee',transactionChecks=false)=>async(req,res)=>{
   res.set('Cache-Control','no-store');
   try{
    if(!challengeSecret)throw fail(503,'Pilot challenge unavailable.');
    const key=kind==='employee'?requireScope(req,env):pinnedKey(env);
    let device=null;
+   // Fast ACK performs the same branch and HQ checks in the locked transaction.
+   // Do not make redundant pre-transaction database round trips for this route.
+   const lockedChecks=transactionChecks&&req.body?.fastAck===true;
    if(kind==='admin')requireAdminSetup(req);
    if(kind==='device'){
     const bearer=req.headers?.authorization??'';
     if(!bearer.startsWith('Bearer '))throw fail(401,'Device registration required.');
     device=decodeDevice(challengeSecret,bearer.slice(7),'terminal',now().getTime());
     if(device.key!==fingerprintKey(key))throw fail(403,'Device key changed; register again.');
-    await activeBranch(pool,device.branch);
+    if(!lockedChecks)await activeBranch(pool,device.branch);
    }
-   await devicePolicy(pool,{heartbeat:kind==='device'&&req.path==='/api/attendance-pilot/device/status'});
+   if(!lockedChecks)await devicePolicy(pool,{heartbeat:kind==='device'&&req.path==='/api/attendance-pilot/device/status'});
    return res.json({ok:true,...await handler(req,key,device)});
   }
   catch(e){return res.status(e.status??503).json({ok:false,message:e.status?e.message:'Pilot unavailable; check payroll before retrying.'});}
@@ -213,8 +217,9 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   return q.rows[0]?.branch_id??null;
  }
  async function activeBranch(client,branch,lock=false){
-  const q=await client.query('SELECT e.branch_id FROM public.employees e JOIN public.branches b ON b.id=e.branch_id AND b.is_active=true WHERE e.employee_id=$1 AND e.is_active=true AND e.branch_id=$2'+(lock?' FOR UPDATE OF e,b':''),[EMPLOYEE,branch]);
+  const q=await client.query('SELECT e.branch_id, e.name FROM public.employees e JOIN public.branches b ON b.id=e.branch_id AND b.is_active=true WHERE e.employee_id=$1 AND e.is_active=true AND e.branch_id=$2'+(lock?' FOR UPDATE OF e,b':''),[EMPLOYEE,branch]);
   if(q.rows.length!==1)throw fail(403,'Employee or registered branch is no longer active.');
+  return q.rows[0];
  }
  const prefix='/api/attendance-pilot/';
  const header=(_req,res,next)=>{res.set('X-Hasani-Attendance-Pilot','2.2');next();};
@@ -306,7 +311,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   try{
    await client.query('BEGIN');
    await devicePolicy(client,{lock:true});
-   if(device)await activeBranch(client,device.branch,true);
+   const employee=device?await activeBranch(client,device.branch,true):null;
    const row=await rowFor(client,p.date,true);
    const branchId=row?row.branch_id:await creationBranch(client,p.date,true);
    const instant=now(),s=clock(instant);
@@ -323,6 +328,16 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
     :await client.query("INSERT INTO public.attendance (employee_id,branch_id,attendance_date,check_in,status,is_submitted) VALUES ($1,$2,$3::date,$4,'Present',false) ON CONFLICT (employee_id,attendance_date) DO NOTHING RETURNING check_in AS saved_time",[EMPLOYEE,branchId,s.date,s.time]);
    if(result.rowCount!==1)throw fail(409,'Attendance changed; no punch saved.');
    await client.query('COMMIT');
+   // V6.2 automatic terminals receive a small ACK only after COMMIT.
+   // The optional photo is retrieved separately using a short-lived capability
+   // bound to this exact authenticated terminal token. No schema change.
+   if(device&&p.automatic===true&&req.body?.fastAck===true){
+    const name=typeof employee?.name==='string'&&employee.name.trim()?employee.name.trim().slice(0,200):EMPLOYEE;
+    const time=String(result.rows[0].saved_time);
+    const profileTicket=encodeDevice(challengeSecret,{kind:'punch-profile-v62',employee:EMPLOYEE,branch:device.branch,key:device.key,
+     tokenHash:tokenFingerprint(req.headers.authorization.slice(7)),date:s.date,action:p.action,time,exp:now().getTime()+60000,nonce:randomBytes(24).toString('base64url')});
+    return {profile:{name,photo:null},profileTicket,employeeId:EMPLOYEE,date:s.date,action:p.action,time,rawTimeOnly:true,created:!row,testWindow:testWindow(device,s.date),insights:null};
+   }
    // Only a successful, biometrically signed device punch may return the profile.
    // Photo/name lookup failure must never obscure a committed attendance punch.
    let profile=null;
@@ -343,5 +358,21 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
  };
  app.post(prefix+'punch',authenticate,run(punchHandler));
- app.post(prefix+'device/punch',run(punchHandler,'device'));
+ app.post(prefix+'device/punch',run(punchHandler,'device',true));
+ // Read only, never a punch. A challenge or registration credential cannot
+ // authorize employee photo access; only a committed signed punch can mint this ticket.
+ app.post(prefix+'device/punch-profile',run(async(req,key,device)=>{
+  const at=now();
+  const ticket=decodeDevice(challengeSecret,req.body?.profileTicket,'punch-profile-v62',at.getTime());
+  if(ticket.key!==device.key||ticket.branch!==device.branch||ticket.tokenHash!==tokenFingerprint(req.headers.authorization.slice(7))||
+     ticket.date!==clock(at).date||ticket.exp>at.getTime()+60000||!Object.hasOwn(ACTION_FIELDS,ticket.action)||clockSeconds(ticket.time)===null)throw fail(403,'Profile receipt invalid.');
+  const profile={name:EMPLOYEE,photo:null};
+  // Only the active employee in the authorized branch can be disclosed.
+  const q=await pool.query("SELECT e.name, p.photo_bytes FROM public.employees e JOIN public.branches b ON b.id=e.branch_id AND b.is_active=true LEFT JOIN app_private.employee_photos p ON p.employee_id=e.employee_id AND octet_length(p.photo_bytes)<=524288 AND p.content_type IN ('image/jpeg','image/png','image/webp') WHERE e.employee_id=$1 AND e.branch_id=$2 AND e.is_active=true",[EMPLOYEE,device.branch]);
+  if(q.rows.length!==1)throw fail(403,'Employee or registered branch is no longer active.');
+  const employee=q.rows[0];
+  if(typeof employee.name==='string'&&employee.name.trim())profile.name=employee.name.trim().slice(0,200);
+  if(Buffer.isBuffer(employee.photo_bytes)&&employee.photo_bytes.length>0&&employee.photo_bytes.length<=524288)profile.photo=employee.photo_bytes.toString('base64');
+  return {profile,employeeId:EMPLOYEE,date:ticket.date,action:ticket.action,time:ticket.time};
+ },'device'));
 }

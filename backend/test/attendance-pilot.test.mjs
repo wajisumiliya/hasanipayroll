@@ -269,3 +269,63 @@ test('late first MAIN IN auto-selects actual time without bypassing record prote
  assert.match(automaticPunch({...row,status:'OFF'},s,false,false,null).message,/OFF/);
  assert.equal(automaticPunch(null,{time:'04:59:59',minute:299},true,false,null).action,null);
 });
+
+test('V6.2 fast ACK: commit before response, photo isolated by short-lived exact-token receipt, duplicate protection retained',async()=>{
+ let fixed=new Date('2026-12-22T00:15:00Z'),saved=null,writes=0,commits=0,photos=0,releases=0,active=true,failCommit=false,paused=false,lockedPolicyChecks=0;
+ const routes={};const app={get:(p,...h)=>routes[p]=h.at(-1),post:(p,...h)=>routes[p]=h.at(-1)};
+ const photo=Buffer.from([255,216,255,217]);
+ const query=async(sql,params)=>{
+  if(sql.startsWith('SELECT to_jsonb'))return {rows:saved?[{row:saved}]:[]};
+  if(sql.startsWith('SELECT e.branch_id'))return {rows:active?[{branch_id:'B',name:'Pilot Employee'}]:[]};
+  if(sql.includes('FROM public.daily_rosters')||sql.includes('FROM public.monthly_rosters'))return {rows:[]};
+  if(sql.startsWith('SELECT e.name, p.photo_bytes')){photos++;assert.ok(commits>0);assert.deepEqual(params,['HED2073','B']);return {rows:[{name:'Pilot Employee',photo_bytes:photo}]};}
+  if(sql.startsWith('SELECT name')||sql.startsWith('SELECT content_type'))throw Error('Fast ACK must not read the profile on its critical path.');
+  if(sql.startsWith('INSERT')){writes++;return {rowCount:1,rows:[{saved_time:params[3]}]};}
+  if(sql==='COMMIT'){if(failCommit)throw Error('commit failed');commits++;saved={...row,check_in:'08:15:00'};}
+  return {rows:[]};
+ };
+ const config={...env};
+ installAttendancePilot(app,{authenticate(){},pool:{query,connect:async()=>({query,release(){releases++;}})},challengeSecret:'secret',env:config,now:()=>fixed,devicePolicy:async(db,{lock=false}={})=>{if(lock)lockedPolicyChecks++;if(paused)throw Object.assign(Error('paused'),{status:503});}});
+ const call=async(path,body,identity={})=>{let status=200,payload;await routes['/api/attendance-pilot/'+path]({...identity,body},{set(){},status(n){status=n;return this;},json(p){payload=p;return this;}});return {status,payload};};
+ const admin={user:{role:'admin',isActive:true}};
+ const register=async()=>{
+  const c=(await call('register-challenge',{employeeId:'HED2073',branchId:'B',publicKey:env.ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY},admin)).payload.challenge;
+  const r=await call('register',{challenge:c,signature:sign('sha256',Buffer.from(c),privateKey).toString('base64')},admin);
+  return {headers:{authorization:'Bearer '+r.payload.deviceToken}};
+ };
+ const device=await register();
+ let ch=(await call('device/challenge',{automatic:true},device)).payload.challenge;
+ const proof=sign('sha256',Buffer.from(ch),privateKey).toString('base64');
+ const body={challenge:ch,signature:proof,fastAck:true};
+ assert.equal((await call('device/punch-profile',{profileTicket:ch},device)).status,403);
+ assert.equal((await call('device/punch',{...body,signature:'AA=='},device)).status,403);
+ assert.equal(writes,0);assert.equal(photos,0);
+ paused=true;assert.equal((await call('device/punch',body,device)).status,503);paused=false;
+ active=false;assert.equal((await call('device/punch',body,device)).status,403);active=true;
+ assert.equal(writes,0);assert.equal(lockedPolicyChecks,2);
+ failCommit=true;
+ const failed=await call('device/punch',body,device);
+ assert.equal(failed.status,503);assert.equal(failed.payload.profileTicket,undefined);assert.equal(commits,0);
+ failCommit=false;
+ const ack=await call('device/punch',body,device);
+ assert.equal(ack.status,200);assert.equal(commits,1);assert.equal(releases,4);assert.equal(lockedPolicyChecks,4);assert.equal(photos,0);
+ assert.equal(ack.payload.profile.name,'Pilot Employee');assert.equal(ack.payload.profile.photo,null);
+ assert.ok(ack.payload.profileTicket);
+ assert.equal((await call('device/punch',body,device)).status,409);
+ const receipt={profileTicket:ack.payload.profileTicket};
+ assert.equal((await call('device/punch-profile',receipt)).status,401);
+ assert.equal((await call('device/punch-profile',{profileTicket:receipt.profileTicket+'x'},device)).status,403);
+ fixed=new Date(fixed.getTime()+1000);
+ const secondDevice=await register();
+ assert.notEqual(secondDevice.headers.authorization,device.headers.authorization);
+ assert.equal((await call('device/punch-profile',receipt,secondDevice)).status,403);
+ assert.equal(photos,0);
+ const profile=await call('device/punch-profile',receipt,device);
+ assert.equal(profile.status,200);assert.equal(profile.payload.profile.photo,photo.toString('base64'));
+ assert.equal(profile.payload.time,ack.payload.time);assert.equal(profile.payload.action,ack.payload.action);
+ active=false;assert.equal((await call('device/punch-profile',receipt,device)).status,403);active=true;
+ config.ATTENDANCE_PILOT_ENABLED='0';assert.equal((await call('device/punch-profile',receipt,device)).status,503);config.ATTENDANCE_PILOT_ENABLED='1';
+ fixed=new Date(fixed.getTime()+60000);
+ assert.equal((await call('device/punch-profile',receipt,device)).status,403);
+ assert.equal(photos,1);assert.equal(commits,1);
+});
