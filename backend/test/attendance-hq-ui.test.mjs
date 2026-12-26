@@ -110,3 +110,23 @@ test('reconciliation KPI, employee drilldown, filters and logout preserve premiu
  e.reconReset.onclick();e.reconBranch.value='J';e.reconBranch.onchange();assert.match(e.reconRows.text,/Two/);assert.equal(e.reconDetail.hidden,true);
  ui.signOut();assert.equal(e.reconRows.children.length,0);assert.equal(e.reconExcel.disabled,true);
 });
+
+
+test('V6 command centre uses recorded data and clears private presentation on sign out',()=>{
+ const {elements:e,ui}=fixture();ui.set(data);
+ assert.equal(e.v60Rate.textContent,'50.0% recorded present');
+ assert.equal(e.v60Branches.children.length,branches.length);
+ assert.equal(e.v60Breaks.children.length,2);
+ assert.match(e.v60Activity.text,/Amin Test.*EVENING IN/s);
+ e.v60Breaks.children[0].onclick();
+ assert.equal(e.detailDialog.open,true);
+ assert.equal(e.punchDetail.hidden,false);
+ assert.match(e.v60ProfileMeta.textContent,/ALOR SETAR.*On break/);
+ assert.equal(e.v60ProfileMetrics.children.length,4);
+ assert.match(e.v60ProfileMetrics.text,/Assigned net.*Recorded net.*Break used.*Duration compliance/s);
+ e.navBreaks.onclick();assert.equal(e.detailCount.textContent,'2 of 2 employees');
+ e.navEmployees.onclick();assert.equal(e.detailCount.textContent,'8 of 8 employees');
+ e.navToggle.onclick();assert.equal(e.app.dataset.compact,'true');e.navToggle.onclick();assert.equal(e.app.dataset.compact,'false');
+ ui.signOut();for(const id of ['v60Activity','v60Overview','v60Branches','v60Trend','v60Breaks','v60ProfileMetrics'])assert.equal(e[id].children.length,0);
+ assert.equal(e.v60ProfileMeta.textContent,'');
+});

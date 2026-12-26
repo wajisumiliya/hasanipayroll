@@ -46,8 +46,8 @@ public final class AdminActivity extends Activity {
     if(android.os.Build.VERSION.SDK_INT>=35)outer.setOnApplyWindowInsetsListener((v,w)->{android.graphics.Insets x=w.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());v.setPadding(dp(18)+x.left,dp(24)+x.top,dp(18)+x.right,dp(24)+x.bottom);return w;});
     root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);outer.addView(root,new LinearLayout.LayoutParams(Math.min(dp(600),getResources().getDisplayMetrics().widthPixels-dp(36)),-2));
     ImageView logo=new ImageView(this);logo.setImageResource(getResources().getIdentifier("hasani_books_logo","drawable",getPackageName()));logo.setContentDescription("Hasani Books");logo.setScaleType(ImageView.ScaleType.FIT_CENTER);logo.setPadding(dp(12),dp(8),dp(12),dp(8));logo.setBackground(background(Color.WHITE,12));root.addView(logo,new LinearLayout.LayoutParams(-1,dp(70)));
-    gap(root,txt("Administrator setup • V5.0",24,INK,true),14);
-    gap(root,txt("Live payroll directory • Multi-method enrollment",13,MUTED,false),5);
+    gap(root,txt("Employee Registration Studio • V6.0",24,INK,true),14);
+    gap(root,txt("Enterprise Ultra • Live payroll directory",13,MUTED,false),5);
     Button back=button("Return to attendance",0xff293f57,INK);gap(root,back,12);back.setOnClickListener(v->finish());
     status=txt("Sign in using your existing payroll administrator account.",14,MUTED,false);gap(root,status,12);
     loginPanel=panel();gap(root,loginPanel,12);
@@ -103,7 +103,7 @@ public final class AdminActivity extends Activity {
   GradientDrawable background(int c,int r){GradientDrawable g=new GradientDrawable();g.setColor(c);g.setCornerRadius(dp(r));return g;}
   TextView txt(String s,int size,int c,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(c);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
   void gap(LinearLayout l,View v,int top){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(top);l.addView(v,p);}
-  LinearLayout panel(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(14),dp(14),dp(14),dp(14));l.setBackground(background(PANEL,16));return l;}
+  LinearLayout panel(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(14),dp(14),dp(14),dp(14));l.setBackground(RoyalGoldArt.metalCard(getResources().getDisplayMetrics().density));return l;}
   Button button(String label,int c,int fg){Button b=new Button(this);b.setText(label);b.setTextColor(fg);b.setAllCaps(false);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setTextSize(14);b.setMinimumHeight(dp(48));b.setMinHeight(dp(48));b.setBackground(background(c,10));return b;}
   EditText field(String hint,boolean secret){EditText e=new EditText(this);e.setSingleLine();e.setTextColor(INK);e.setHintTextColor(MUTED);e.setHint(hint);e.setInputType(InputType.TYPE_CLASS_TEXT|(secret?InputType.TYPE_TEXT_VARIATION_PASSWORD:0));e.setSaveEnabled(false);e.setPadding(dp(12),dp(12),dp(12),dp(12));e.setBackground(background(BG,9));return e;}
   void enable(View v,boolean e){v.setEnabled(e);v.setAlpha(e?1f:.5f);}
@@ -267,3 +267,4 @@ public final class AdminActivity extends Activity {
   @Override public void onStop(){super.onStop();signOut("Administrator locked. Sign in again.");}
   @Override public void onDestroy(){generation++;session=null;roster=null;worker.shutdownNow();super.onDestroy();}
 }
+
