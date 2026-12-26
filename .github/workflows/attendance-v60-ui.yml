@@ -1,0 +1,35 @@
+name: Attendance V6 presentation browser checks
+on:
+  pull_request:
+    paths:
+      - 'backend/src/attendance-hq-ui.js'
+      - 'backend/src/attendance-v5-ui/**'
+      - 'backend/scripts/attendance-v60-browser.cjs'
+      - '.github/workflows/attendance-v60-ui.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install isolated Playwright runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/hasani-v60-browser" --no-audit --no-fund playwright@1.62.1
+          "$RUNNER_TEMP/hasani-v60-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise interfaces against an isolated synthetic fixture
+        env:
+          HASANI_SCREENSHOT_DIR: v60-screenshots
+        run: |
+          NODE_PATH="$RUNNER_TEMP/hasani-v60-browser/node_modules" node backend/scripts/attendance-v60-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hasani-v60-ui-synthetic-screenshots
+          path: v60-screenshots
+          if-no-files-found: ignore
+          retention-days: 14

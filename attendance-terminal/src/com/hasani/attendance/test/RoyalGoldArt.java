@@ -16,6 +16,7 @@ import android.graphics.drawable.Drawable;
 final class RoyalGoldArt {
     private RoyalGoldArt() {}
     static Drawable metalCard(float density) { return new Surface(false,false,density); }
+    static Drawable successCard(float density) { return new Surface(false,true,density); }
     static Drawable roundControl(boolean verified,float density) { return new Surface(true,verified,density); }
 
     private static final class Surface extends Drawable {
@@ -32,7 +33,7 @@ final class RoyalGoldArt {
         }
         private LinearGradient gold(RectF r) {
             return new LinearGradient(r.left,r.top,r.right,r.bottom,
-                    new int[]{0xff6c451f,0xfff9d58a,0xffffedba,0xff98703a,0xfff5c46a,0xff805426},
+                    new int[]{0xff735432,0xffefd28c,0xffffebbf,0xff9b794b,0xffe1ba72,0xff735432},
                     new float[]{0f,.18f,.34f,.52f,.79f,1f},Shader.TileMode.CLAMP);
         }
         @Override public void draw(Canvas c) {
@@ -53,7 +54,7 @@ final class RoyalGoldArt {
                         new float[]{0,.53f,1},Shader.TileMode.CLAMP));
             }else{
                 fill(c,r,radius,new LinearGradient(r.left,r.top,r.right,r.bottom,
-                        new int[]{0xff303a48,0xff111b25,0xff1e2832,0xff070e18},null,Shader.TileMode.CLAMP));
+                        verified?new int[]{0xff254739,0xff102d25,0xff1b3c31,0xff0a1b1a}:new int[]{0xff2d415a,0xff132439,0xff1b2b40,0xff0a1423},null,Shader.TileMode.CLAMP));
                 int save=c.save();Path clip=new Path();clip.addRoundRect(r,radius,radius,Path.Direction.CW);c.clipPath(clip);
                 paint.setStyle(Paint.Style.STROKE);paint.setColor(0x09ffffff);paint.setStrokeWidth(.6f*dp);
                 for(float y=r.top-r.width();y<r.bottom;y+=4*dp)c.drawLine(r.left,y+r.width(),r.right,y,paint);
@@ -65,3 +66,4 @@ final class RoyalGoldArt {
         @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
     }
 }
+
