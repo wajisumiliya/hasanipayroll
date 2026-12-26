@@ -44,18 +44,23 @@ async function rosterFor(c,employee,date,branch){
 /** No enrollment or punch routes activate unless explicitly configured. Reuse existing PIN verifier and admin guard. */
 export function installAttendancePayrollV53(app,{authenticate,pool,env,now,admin,verifyPin,validCard,cardDigest}){
  const prefix='/api/attendance-payroll-v53/';
- const key=(enrollment=false)=>{
+ const key=(enrollment=false,terminal=false)=>{
+  if(terminal&&env.ATTENDANCE_TERMINAL_V61_RENEWAL_ENABLED==='1'){
+   if(env.ATTENDANCE_CREDENTIALS_V5_ENABLED!=='1'||env.ATTENDANCE_ENROLLMENT_V54_ENABLED!=='1')throw deny(503,'Terminal renewal unavailable.');
+   if(!/^[0-9a-fA-F]{64}$/.test(env.ATTENDANCE_CREDENTIALS_V5_SECRET??''))throw deny(503,'Credential configuration unavailable.');
+   return Buffer.from(env.ATTENDANCE_CREDENTIALS_V5_SECRET,'hex');
+  }
   if(enrollment){
    if(env.ATTENDANCE_ENROLLMENT_V54_ENABLED!=='1'||env.ATTENDANCE_CREDENTIALS_V5_ENABLED!=='1')throw deny(503,'V5.4 terminal and QR enrollment is disabled.');
   }else if(env.ATTENDANCE_PAYROLL_V53_ENABLED!=='1'||env.ATTENDANCE_CREDENTIALS_V5_ENABLED!=='1')throw deny(503,'Payroll multi-method attendance is disabled.');
   if(!/^[0-9a-fA-F]{64}$/.test(env.ATTENDANCE_CREDENTIALS_V5_SECRET??''))throw deny(503,'Credential configuration unavailable.');
   return Buffer.from(env.ATTENDANCE_CREDENTIALS_V5_SECRET,'hex');
  };
- const run=(fn,authorize=false)=>async(req,res)=>{
+ const run=(fn,authorize=false,terminal=false)=>async(req,res)=>{
   res.set('Cache-Control','no-store');
   try{
    if(authorize&&!admin(req))throw deny(403,'Unrestricted active payroll administrator required.');
-   const k=key(authorize);const c=await pool.connect();
+   const k=key(authorize,terminal);const c=await pool.connect();
    try{
     await c.query('BEGIN');const out=await fn(c,req,k);await c.query('COMMIT');
     // A missing photo must not obscure a committed punch.
@@ -118,9 +123,24 @@ export function installAttendancePayrollV53(app,{authenticate,pool,env,now,admin
   }
   return d;
  };
+ app.post(prefix+'device-renew',run(async(c,req,k)=>{
+  if(env.ATTENDANCE_TERMINAL_V61_RENEWAL_ENABLED!=='1')throw deny(503,'Terminal renewal disabled.');
+  const next=req.body?.nextToken;
+  if(!token(next))throw deny(400,'Invalid replacement token.');
+  const d=await device(c,req,k,true),t=now(),expires=new Date(d.expires_at).getTime();
+  if(t>=expires)throw deny(401,'Terminal registration expired.');
+  if(t<expires-5*86400000)throw deny(409,'Renewal window not open.');
+  const nextDigest=digest(k,'device',next);
+  if(nextDigest===d.token_digest)throw deny(400,'Replacement must differ.');
+  const until=new Date(t+30*86400000);
+  await c.query('UPDATE app_private.attendance_v53_devices SET token_digest=$2,expires_at=$3 WHERE id=$1',[d.id,nextDigest,until]);
+  return {body:{ok:true,deviceId:d.id,expires:until.toISOString()}};
+ },false,true));
  app.post(prefix+'device-status',run(async(c,req,k)=>{
-  const d=await device(c,req,k);return {body:{ok:true,branchId:d.branch_id,label:d.label,methods:METHODS.filter(m=>methodEnabled(env,m)),faceReady:false,externalFingerprintReady:false}};
- }));
+  const d=await device(c,req,k),expires=new Date(d.expires_at).getTime();
+  const renewalEnabled=env.ATTENDANCE_TERMINAL_V61_RENEWAL_ENABLED==='1';
+  return {body:{ok:true,branchId:d.branch_id,label:d.label,deviceId:d.id,expires:new Date(expires).toISOString(),renewalEnabled,renewalDue:renewalEnabled&&now()>=expires-5*86400000,methods:METHODS.filter(m=>methodEnabled(env,m)),faceReady:false,externalFingerprintReady:false}};
+ },false,true));
  // A single transaction verifies identity, enforces branch/day/repeat guards, writes
  // actual time to the same attendance table, and stores an idempotent receipt.
  app.post(prefix+'punch',run(async(c,req,k)=>{
