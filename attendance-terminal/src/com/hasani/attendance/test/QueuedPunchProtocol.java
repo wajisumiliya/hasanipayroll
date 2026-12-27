@@ -14,7 +14,12 @@ final class QueuedPunchProtocol {
     static final long PROMPT_RESERVE_MS=10000L;
     static final long PREFETCH_REFRESH_MS=15000L;
     static final long PREFETCH_RETRY_MS=5000L;
-    static final long POST_PUNCH_PREFETCH_MS=25000L;
+    static final long POST_PUNCH_PREFETCH_MS=30000L;
+    static int cooldownSeconds(long deadline,long now){
+        if(now<0||deadline<=now)return 0;
+        long remaining=Math.min(POST_PUNCH_PREFETCH_MS,deadline-now);
+        return (int)((remaining+999L)/1000L);
+    }
     /** A scan may start only with enough time left in a received, same-day grant. */
     static boolean readyForPrompt(String grant,long serverAt,long requestedAt,long receivedAt,long now,String day,String today){
         if(grant==null||grant.isEmpty()||grant.length()>4096||requestedAt<0||receivedAt<requestedAt||
@@ -56,4 +61,5 @@ final class QueuedPunchProtocol {
     }
     static boolean needsReview(int status){return status==400||status==401||status==403||status==409;}
 }
+
 
