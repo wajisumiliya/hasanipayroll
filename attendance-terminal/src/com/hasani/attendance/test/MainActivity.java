@@ -66,6 +66,15 @@ public final class MainActivity extends Activity {
     private LinearLayout balanceCard;
     private android.widget.ProgressBar balanceProgress;
     private android.animation.ObjectAnimator sensorPulse;
+    private static final long BREAK_BALANCE_VISIBLE_MS=1000L;
+    private android.view.ViewTreeObserver.OnPreDrawListener balanceDrawListener;
+    private void cancelBalanceDraw(){
+      if(balanceDrawListener!=null&&balanceCard!=null){
+        android.view.ViewTreeObserver observer=balanceCard.getViewTreeObserver();
+        if(observer.isAlive())observer.removeOnPreDrawListener(balanceDrawListener);
+      }
+      balanceDrawListener=null;
+    }
     private final Runnable hideBreakBalance=()->{
       if(balanceCard!=null)balanceCard.setVisibility(View.GONE);
       if(matchBreakBalance!=null)matchBreakBalance.setText("");
@@ -582,7 +591,7 @@ public final class MainActivity extends Activity {
         if(group.getChildCount()>0&&group.getChildAt(0) instanceof ScrollView)((ScrollView)group.getChildAt(0)).smoothScrollTo(0,0);
       }
     }
-    private void clearMatch(){handler.removeCallbacks(hideBreakBalance);hideBreakBalance.run();if(matchNet!=null){matchNet.setText("");matchNet.setVisibility(View.GONE);}matchVisible=false;pendingMatchId="";if(matchPhoto!=null)matchPhoto.setImageDrawable(null);if(matchName!=null)matchName.setText("");if(matchDetails!=null)matchDetails.setText("");if(matchId!=null)matchId.setText("");if(matchAction!=null)matchAction.setText("");if(matchIdentity!=null)matchIdentity.setVisibility(View.GONE);if(returnHint!=null)returnHint.setVisibility(View.GONE);}
+    private void clearMatch(){cancelBalanceDraw();handler.removeCallbacks(hideBreakBalance);hideBreakBalance.run();if(matchNet!=null){matchNet.setText("");matchNet.setVisibility(View.GONE);}matchVisible=false;pendingMatchId="";if(matchPhoto!=null)matchPhoto.setImageDrawable(null);if(matchName!=null)matchName.setText("");if(matchDetails!=null)matchDetails.setText("");if(matchId!=null)matchId.setText("");if(matchAction!=null)matchAction.setText("");if(matchIdentity!=null)matchIdentity.setVisibility(View.GONE);if(returnHint!=null)returnHint.setVisibility(View.GONE);}
     private android.graphics.Bitmap decodePhoto(JSONObject profile){
       if(profile==null)return null;
       try{
@@ -649,7 +658,7 @@ public final class MainActivity extends Activity {
     // A one-second informational balance, only during this employee's return receipt.
     private void showBreakBalance(String action,String stamp,JSONObject snapshot){
       if(!BreakBalance.isReturn(action)||!matchVisible||!foreground||matchBreakBalance==null)return;
-      handler.removeCallbacks(hideBreakBalance);
+      cancelBalanceDraw();handler.removeCallbacks(hideBreakBalance);
       BreakBalance.Result balance=snapshot==null?null:BreakBalance.calculate(
         snapshot.optLong("allowanceSeconds",-1),snapshot.optLong("previousUsedSeconds",-1),
         snapshot.optLong("breakStartSeconds",-1),snapshot.optString("source",""),stamp);
@@ -659,15 +668,25 @@ public final class MainActivity extends Activity {
         matchBalanceDetails.setText("");matchBalanceSource.setText("Check assigned allowance");balanceProgress.setVisibility(View.GONE);
       }else{
         boolean exceeded=balance.remainingSeconds<0;int color=exceeded?red:TEAL;
-        matchBalanceTitle.setText(exceeded?"BREAK ALLOWANCE EXCEEDED":"DAILY BREAK BALANCE");
+        matchBalanceTitle.setText(exceeded?"BREAK ALLOWANCE EXCEEDED":"REMAINING BREAK BALANCE");
         matchBreakBalance.setText(UltraReceipt.duration(Math.abs(balance.remainingSeconds)));matchBreakBalance.setTextColor(color);
-        matchBalanceDetails.setText("Used "+UltraReceipt.duration(balance.usedSeconds)+"  /  "+UltraReceipt.duration(balance.allowanceSeconds));
+        matchBalanceDetails.setText("Used "+UltraReceipt.duration(balance.usedSeconds)+"  •  Allowance "+UltraReceipt.duration(balance.allowanceSeconds));
         matchBalanceSource.setText(balance.provisional?"Provisional branch allowance":"Estimated · assigned allowance");
         balanceProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(color));
         balanceProgress.setProgress(balance.remainingPercent());balanceProgress.setVisibility(View.VISIBLE);
       }
       balanceCard.setVisibility(View.VISIBLE);
-      handler.postDelayed(hideBreakBalance,1000);
+      // Start the display interval only when the receipt participates in a visible frame.
+      balanceDrawListener=()->{
+        if(!foreground||!matchVisible){cancelBalanceDraw();return true;}
+        if(!balanceCard.isShown()||balanceCard.getWidth()==0||balanceCard.getHeight()==0)return true;
+        cancelBalanceDraw();
+        handler.removeCallbacks(returnToClock);
+        handler.postDelayed(hideBreakBalance,BREAK_BALANCE_VISIBLE_MS);
+        handler.postDelayed(returnToClock,BREAK_BALANCE_VISIBLE_MS);
+        return true;
+      };
+      balanceCard.getViewTreeObserver().addOnPreDrawListener(balanceDrawListener);
     }
     private void showDepartureNet(String action,String stamp,JSONObject snapshot){
       if(!"MAIN OUT".equals(action)||!matchVisible||!foreground||matchNet==null)return;
@@ -1377,7 +1396,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onResume(){super.onResume();foreground=true;queuePending=queueStore.hasPending();if(!queuePending&&queueMessage.startsWith("Pending"))queueMessage="";handler.removeCallbacks(ticker);handler.post(ticker);refresh();restoreDevice();if(queuePending)syncPendingPunch();}
     @Override public void onPause(){foreground=false;clearProfileCache();invalidatePreparedChallenge();setSensorPulse(false);nextWarmAt=0;handler.removeCallbacks(ticker);clearMatch();if(matchCard!=null)matchCard.setVisibility(View.GONE);super.onPause();}
-    @Override public void onDestroy(){setSensorPulse(false);payrollEpoch++;payrollSession=null;payrollWorker.shutdownNow();statusWorker.shutdownNow();challengeWorker.shutdownNow();profileWorker.shutdownNow();queueWorker.shutdownNow();telemetryWorker.shutdownNow();captureWorker.shutdown();handler.removeCallbacks(queueTicker);invalidatePreparedChallenge();handler.removeCallbacks(deferredRefresh);generation++;busy=false;if(cancellation!=null)cancellation.cancel();handler.removeCallbacks(ticker);handler.removeCallbacks(returnToClock);if(speech!=null)speech.shutdown();super.onDestroy();}
+    @Override public void onDestroy(){cancelBalanceDraw();handler.removeCallbacks(hideBreakBalance);setSensorPulse(false);payrollEpoch++;payrollSession=null;payrollWorker.shutdownNow();statusWorker.shutdownNow();challengeWorker.shutdownNow();profileWorker.shutdownNow();queueWorker.shutdownNow();telemetryWorker.shutdownNow();captureWorker.shutdown();handler.removeCallbacks(queueTicker);invalidatePreparedChallenge();handler.removeCallbacks(deferredRefresh);generation++;busy=false;if(cancellation!=null)cancellation.cancel();handler.removeCallbacks(ticker);handler.removeCallbacks(returnToClock);if(speech!=null)speech.shutdown();super.onDestroy();}
 }
 
 

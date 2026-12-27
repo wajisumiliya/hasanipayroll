@@ -108,9 +108,13 @@ test('daily break balance is a one-second read-only receipt after durable captur
  const balance=between('private void showBreakBalance(','private void animateReceiptConfirmation()');
  assert.ok(local.indexOf('queueStore.save(entry)')<local.indexOf('showBreakBalance(entry.action,entry.time,prepared.breakSnapshot)'));
  assert.match(balance,/!BreakBalance.isReturn\(action\)/);
- assert.match(balance,/handler.postDelayed\(hideBreakBalance,1000\)/);
+ assert.match(source,/BREAK_BALANCE_VISIBLE_MS=1000L/);
+ assert.match(balance,/addOnPreDrawListener\(balanceDrawListener\)/);
+ assert.match(balance,/!balanceCard.isShown\(\)/);
+ assert.match(balance,/handler.postDelayed\(hideBreakBalance,BREAK_BALANCE_VISIBLE_MS\)/);
+ assert.match(balance,/handler.postDelayed\(returnToClock,BREAK_BALANCE_VISIBLE_MS\)/);
  assert.doesNotMatch(balance,/\.https\(|queueStore|loadPayroll\(/);
- assert.match(source,/clearMatch\(\)\{handler.removeCallbacks\(hideBreakBalance\);hideBreakBalance.run\(\)/);
+ assert.match(source,/clearMatch\(\)\{cancelBalanceDraw\(\);handler.removeCallbacks\(hideBreakBalance\);hideBreakBalance.run\(\)/);
 });
 
 test('Ultra design distinguishes pending from committed and never enables a scanner via animation',()=>{
