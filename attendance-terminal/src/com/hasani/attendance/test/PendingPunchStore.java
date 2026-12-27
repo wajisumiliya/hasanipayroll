@@ -18,7 +18,14 @@ final class PendingPunchStore {
     private static final String ALIAS="hasani_pilot_queue_aes_v63";
     private static final Object LOCK=new Object();
     private final AtomicFile file;
-    PendingPunchStore(Context context){file=new AtomicFile(new File(context.getNoBackupFilesDir(),"hasani-pending-punch-v63.bin"));}
+    private final File base;
+    PendingPunchStore(Context context){base=new File(context.getNoBackupFilesDir(),"hasani-pending-punch-v63.bin");file=new AtomicFile(base);}
+    // AtomicFile.exists() is hidden from the public SDK. Treat a legacy backup
+    // or interrupted new-file write as pending too, so recovery never silently
+    // overwrites a possibly durable proof.
+    private boolean existsOnDisk(){
+        return base.exists()||new File(base.getPath()+".bak").exists()||new File(base.getPath()+".new").exists();
+    }
     static final class Entry {
         final String grant,id,signature,tokenHash,day,action,time;
         final long captureMs;
@@ -41,7 +48,7 @@ final class PendingPunchStore {
                 receipt.optString("date"),receipt.optString("action"),receipt.optString("time"));
         }
     }
-    boolean hasPending(){synchronized(LOCK){return file.exists();}}
+    boolean hasPending(){synchronized(LOCK){return existsOnDisk();}}
     private SecretKey key(boolean create)throws Exception{
         KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);
         java.security.Key existing=store.getKey(ALIAS,null);
@@ -53,10 +60,10 @@ final class PendingPunchStore {
             .setKeySize(256).setRandomizedEncryptionRequired(true).setUserAuthenticationRequired(false).build());
         return generator.generateKey();
     }
-    void prepare()throws Exception{synchronized(LOCK){key(!file.exists());}}
+    void prepare()throws Exception{synchronized(LOCK){key(!existsOnDisk());}}
     Entry read()throws Exception{
         synchronized(LOCK){
-            if(!file.exists())return null;
+            if(!existsOnDisk())return null;
             byte[] plaintext=QueueCipher.open(key(false),file.readFully());
             try{
                 JSONObject j=new JSONObject(new String(plaintext,StandardCharsets.UTF_8));
@@ -74,7 +81,7 @@ final class PendingPunchStore {
         catch(Exception ex){file.failWrite(stream);throw ex;}
         if(!MessageDigest.isEqual(encrypted,file.readFully()))throw new java.io.IOException("Pending queue write not verified");
     }
-    void save(Entry entry)throws Exception{synchronized(LOCK){if(file.exists())throw new SecurityException("One punch is already pending");write(entry,true);}}
+    void save(Entry entry)throws Exception{synchronized(LOCK){if(existsOnDisk())throw new SecurityException("One punch is already pending");write(entry,true);}}
     void markReview(Entry expected)throws Exception{
         synchronized(LOCK){Entry current=read();if(current!=null&&current.id.equals(expected.id)&&!current.review)write(current.reviewed(),false);}
     }
@@ -84,7 +91,7 @@ final class PendingPunchStore {
             Entry current=read();
             if(current==null)return; // another authenticated consumer already cleared it
             if(!current.id.equals(expected.id)||current.captureMs!=expected.captureMs||!current.grant.equals(expected.grant))throw new SecurityException("Pending record changed");
-            file.delete();if(file.exists())throw new java.io.IOException("Could not clear confirmed queue");
+            file.delete();if(existsOnDisk())throw new java.io.IOException("Could not clear confirmed queue");
         }
     }
 }

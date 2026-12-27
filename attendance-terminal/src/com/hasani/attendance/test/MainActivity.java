@@ -105,6 +105,7 @@ public final class MainActivity extends Activity {
     private PendingPunchStore queueStore;
     private final ExecutorService queueWorker=Executors.newSingleThreadExecutor();
     private boolean queuePending,queueSyncBusy,queueGrantReady;
+    private volatile boolean queueEncryptionReady=false;
     private String queueMessage="",pendingMatchId="";
     private JSONObject cachedProfile;
     private android.graphics.Bitmap cachedPhoto;
@@ -146,7 +147,7 @@ public final class MainActivity extends Activity {
       queueStore=new PendingPunchStore(this);
       queuePending=queueStore.hasPending();
       queueMessage=queuePending?"Pending attendance • automatic sync":"";
-      queueWorker.execute(()->{try{queueStore.prepare();}catch(Exception ignored){}});
+      queueWorker.execute(()->{try{queueStore.prepare();queueEncryptionReady=true;}catch(Exception ignored){queueEncryptionReady=false;}});
       migrateLegacy();
       ScrollView scroll=new ScrollView(this);
       scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
@@ -794,7 +795,7 @@ public final class MainActivity extends Activity {
           if(warmingFuture==task){warmingFuture=null;warmingSession=null;}
           if(!isDestroyed()&&foreground&&!busy&&!managementOpen&&!matchVisible&&epoch==warmEpoch&&session==payrollSession){
             // A failed refresh must not erase a still-usable prefetched challenge.
-            if(candidate!=null){preparedChallenge=candidate;queueGrantReady=candidate.queueUsable(android.os.SystemClock.elapsedRealtime());if(!queuePending){queueMessage="";showTab();}}
+            if(candidate!=null){preparedChallenge=candidate;queueGrantReady=queueEncryptionReady&&candidate.queueUsable(android.os.SystemClock.elapsedRealtime());if(!queuePending){queueMessage="";showTab();}}
           }
         });
       });
@@ -863,7 +864,7 @@ public final class MainActivity extends Activity {
                 // With a fresh server grant, sign the estimated scan instant
                 // and durably encrypt it BEFORE any success feedback. Do not
                 // submit it on this worker or wait for the payroll network.
-                if(automatic&&prepared.queueUsable(verifiedAt)){
+                if(automatic&&queueEncryptionReady&&prepared.queueUsable(verifiedAt)){
                   final long captureMs=QueuedPunchProtocol.captureMillis(prepared.serverAt,prepared.receivedAt,verifiedAt,day);
                   sig.update(QueuedPunchProtocol.payload(prepared.grant,captureMs));
                   String proof=android.util.Base64.encodeToString(sig.sign(),android.util.Base64.NO_WRAP);
