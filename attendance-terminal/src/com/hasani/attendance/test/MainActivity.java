@@ -140,6 +140,8 @@ public final class MainActivity extends Activity {
     }
     private PayrollApi.Session payrollSession;
     private boolean payrollBusy=false;
+    private static final long STATUS_REFRESH_MS=60000, STATUS_RETRY_MS=30000;
+    private long nextStatusAttemptAt;
     private long payrollEpoch=0;
     private YearMonth payrollMonth=YearMonth.now(PunchRules.ZONE);
     private TextView payrollStatus,payrollPeriod;
@@ -152,7 +154,7 @@ public final class MainActivity extends Activity {
     private boolean busy=false, foreground=false;
     private CancellationSignal cancellation;
     private long generation=0;
-    private final Runnable ticker=new Runnable(){public void run(){if(foreground){updateClock();updateInsights();ZonedDateTime n=now();String minute=n.toLocalDate()+" "+n.getHour()+":"+n.getMinute();if(!minute.equals(lastMinute)){lastMinute=minute;refresh();if(managementOpen&&payrollSession!=null&&!payrollBusy&&!busy)loadPayroll();}warmChallenge();warmProfile();updateCapturePanel();handler.postDelayed(this,1000);}}};
+    private final Runnable ticker=new Runnable(){public void run(){if(foreground){updateClock();updateInsights();ZonedDateTime n=now();String minute=n.toLocalDate()+" "+n.getHour()+":"+n.getMinute();if(!minute.equals(lastMinute)){lastMinute=minute;refresh();}warmChallenge();warmProfile();maybeRefreshPayrollStatus();updateCapturePanel();handler.postDelayed(this,1000);}}};
     @Override public void onCreate(Bundle b){
       super.onCreate(b);
       getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|android.view.WindowManager.LayoutParams.FLAG_SECURE);
@@ -245,7 +247,7 @@ public final class MainActivity extends Activity {
       state=text("",15,TEAL,true);gap(profilePanel,state,5);
       modeStatus=text("",12,GOLD,true);gap(profilePanel,modeStatus,5);
       managementPanel=new LinearLayout(this);managementPanel.setOrientation(LinearLayout.VERTICAL);
-      gap(managementPanel,text("V6.6.2  •  HED2073 PILOT",12,GOLD,true),8);
+      gap(managementPanel,text("V6.6.3  •  HED2073 PILOT",12,GOLD,true),8);
       gap(managementPanel,text("Register the device through Administrator setup. No employee login required.",14,MUTED,false),8);
       Button adminSetup=button("ADMIN LOGIN • Employee setup",Color.rgb(44,67,91),INK);gap(managementPanel,adminSetup,12);
       adminSetup.setOnClickListener(v->startActivity(new Intent(this,AdminActivity.class)));
@@ -423,7 +425,7 @@ public final class MainActivity extends Activity {
       View footerRule=new View(this);footerRule.setBackgroundColor(0x6685b4e7);kioskFooter.addView(footerRule,new LinearLayout.LayoutParams(-1,dp(1)));
       LinearLayout footerRow=new LinearLayout(this);footerRow.setGravity(Gravity.CENTER_VERTICAL);gap(kioskFooter,footerRow,4);
       TextView footerText=text("Secure capture • Auto sync",wide?12:11,MUTED,false);footerRow.addView(footerText,new LinearLayout.LayoutParams(0,-2,1));
-      footerRow.addView(text("MYT  |  V6.6.2",wide?12:11,MUTED,false));
+      footerRow.addView(text("MYT  |  V6.6.3",wide?12:11,MUTED,false));
       methods.setTextSize(11);methods.setMinHeight(dp(48));methods.setMinimumHeight(dp(48));
       methods.setBackground(raised(0xff0b2344,0xff07172e,0xff31517a,8));methods.setTextColor(INK);
       LinearLayout.LayoutParams methodsParams=new LinearLayout.LayoutParams(-2,dp(48));methodsParams.gravity=Gravity.CENTER_HORIZONTAL;methodsParams.topMargin=dp(4);kioskFooter.addView(methods,methodsParams);
@@ -443,23 +445,38 @@ public final class MainActivity extends Activity {
       if(token.isEmpty()||prefs.getLong("device_expires_v19",0)<=System.currentTimeMillis()||!linked()){
         clearProfileCache();payrollSession=null;liveRow=null;liveCanCreate=false;confirmedStatus=false;smartChoices=null;acceptInsights(null);payrollStatus.setText("Registration required. Open Administrator setup.");refresh();return;
       }
-      if(payrollSession==null||!token.equals(payrollSession.token)){clearProfileCache();payrollSession=new PayrollApi.Session(token,EMPLOYEE);}
-      refresh();if(managementOpen)loadPayroll();
+      if(payrollSession==null||!token.equals(payrollSession.token)){
+        clearProfileCache();payrollSession=new PayrollApi.Session(token,EMPLOYEE);
+        confirmedStatus=false;nextStatusAttemptAt=0;liveMode=true;
+      }
+      refresh();maybeRefreshPayrollStatus();
+    }
+    // Read-only status check independently of MAIN/BREAK selection.
+    // Keep calls bounded and never compete with an active biometric, local queue, or grant request.
+    private void maybeRefreshPayrollStatus(){
+      if(!foreground||!liveMode||payrollSession==null||payrollBusy||busy||queuePending||queueSyncBusy||warmingChallenge||matchVisible)return;
+      if(prefs.getLong("device_expires_v19",0)<=System.currentTimeMillis())return;
+      final long at=android.os.SystemClock.elapsedRealtime();
+      if(at<nextStatusAttemptAt)return;
+      if(freshStatus()&&at-statusReceived<STATUS_REFRESH_MS)return;
+      loadPayroll();
     }
     private void loadPayroll(){
       if(payrollSession==null||payrollBusy||busy)return;
+      nextStatusAttemptAt=android.os.SystemClock.elapsedRealtime()+STATUS_RETRY_MS;
       if(liveMode)payrollMonth=YearMonth.now(PunchRules.ZONE);
       PayrollApi.Session session=payrollSession;YearMonth period=payrollMonth;long epoch=++payrollEpoch;final boolean readingLive=liveMode;
       payrollBusy=true;if(liveMode){liveRow=null;liveCanCreate=false;serverActions=null;testWindow=false;confirmedStatus=false;smartChoices=null;}payrollRows.removeAllViews();payrollStatus.setText("Loading "+period+" from payroll…");updatePayrollControls();refresh();
       statusWorker.execute(()->{try{
          JSONObject pilot=readingLive?verifiedPilotStatus(session):null;
          JSONArray rows=new JSONArray();if(pilot!=null&&pilot.optJSONObject("row")!=null){JSONObject row=pilot.optJSONObject("row");row.put("employee_id",EMPLOYEE);rows.put(row);}
-         runOnUiThread(()->{if(isDestroyed()||epoch!=payrollEpoch)return;payrollBusy=false;payrollStatus.setText("Connected • "+session.name+(liveMode?" • LIVE PILOT • ":" • VIEW ONLY • ")+now().format(DateTimeFormatter.ofPattern("HH:mm:ss",Locale.ENGLISH))+" MYT");renderPayrollRows(rows);if(liveMode)captureLiveRow(rows,pilot);updatePayrollControls();refresh();});
+         runOnUiThread(()->{if(isDestroyed()||epoch!=payrollEpoch)return;payrollBusy=false;payrollStatus.setText("Connected • "+session.name+(liveMode?" • LIVE PILOT • ":" • VIEW ONLY • ")+now().format(DateTimeFormatter.ofPattern("HH:mm:ss",Locale.ENGLISH))+" MYT");renderPayrollRows(rows);if(liveMode)captureLiveRow(rows,pilot);android.util.Log.i("HasaniPayrollStatus","status_check="+(freshStatus()?"VERIFIED":"UNVERIFIED"));updatePayrollControls();refresh();});
       }catch(Exception ex){runOnUiThread(()->payrollFailure(epoch,ex));}});
     }
     private void payrollFailure(long epoch,Exception ex){
       if(isDestroyed()||epoch!=payrollEpoch)return;
       payrollBusy=false;liveRow=null;liveCanCreate=false;confirmedStatus=false;smartChoices=null;acceptInsights(null);payrollRows.removeAllViews();
+      android.util.Log.i("HasaniPayrollStatus","status_check="+(ex instanceof PayrollApi.Failure?"HTTP_"+((PayrollApi.Failure)ex).code:ex instanceof SecurityException?"IDENTITY_CHECK_FAILED":"NETWORK_ERROR"));
       if(ex instanceof PayrollApi.Failure){PayrollApi.Failure f=(PayrollApi.Failure)ex;if(f.code==401||f.code==403){clearProfileCache();payrollSession=null;prefs.edit().remove("device_token_v19").remove("device_expires_v19").apply();}payrollStatus.setText(f.getMessage());}
       else payrollStatus.setText(liveMode?pilotError(ex):"Connection failed. Check internet and try again.");
       updatePayrollControls();refresh();
@@ -783,7 +800,7 @@ public final class MainActivity extends Activity {
     private void renderTerminal(){
       if(terminalConnection==null||timelineText==null||terminalActions[7]==null)return;
       boolean fresh=freshStatus();
-      terminalConnection.setText(payrollSession==null?"Registration required":payrollBusy?"Checking payroll…":fresh?"● Payroll verified":"Payroll status unavailable");
+      terminalConnection.setText(payrollSession==null?"Registration required":prefs.getLong("device_expires_v19",0)<=System.currentTimeMillis()?"Registration expired":payrollBusy?"Checking payroll…":fresh?"● Payroll verified":"Payroll status unverified · retrying");
       terminalConnection.setTextColor(fresh?TEAL:GOLD);
       boolean actionable=!busy&&!queuePending&&!choosingAction&&!actionSelected&&!managementOpen&&fresh&&ready()&&linked();
       LocalDate day=now().toLocalDate();

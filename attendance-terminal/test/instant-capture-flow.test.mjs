@@ -71,7 +71,7 @@ test('Sapphire Executive preserves functional controls and verified status',()=>
  assert.match(source,/gap\(clock,intentRow/);
  assert.match(source,/styleIntent\(intentMain,"MAIN","Arrival \/ Departure","MAIN".equals\(selectedIntent\)\)/);
  assert.match(source,/styleIntent\(intentBreak,"BREAK","Start \/ Return","BREAK".equals\(selectedIntent\)\)/);
- assert.match(source,/terminalConnection.setText\(payrollSession==null\?"Registration required":payrollBusy\?"Checking payroll…":fresh\?"● Payroll verified":"Payroll status unavailable"\)/);
+ assert.match(source,/fresh\?"● Payroll verified":"Payroll status unverified · retrying"/);
  assert.match(source,/enable\(scanButton,eligible&&queueGrantReady\)/);
  assert.match(source,/getIdentifier\("hasani_books_logo","drawable",getPackageName\(\)\)/);
 });
@@ -88,4 +88,17 @@ test('Sapphire Executive separates pending and confirmed visual states',()=>{
  assert.match(sync,/Not posted to payroll/);
  assert.match(source,/royalClock.setVisibility\(home\?View.VISIBLE:View.GONE\)/);
  assert.match(source,/kioskFooter.setVisibility\(home\?View.VISIBLE:View.GONE\)/);
+});
+
+test('V6.6.3 status refresh works on kiosk without selection or admin access, is bounded and does not authorize attendance',()=>{
+ const poll=between('private void maybeRefreshPayrollStatus()','private void loadPayroll()');
+ assert.match(source,/warmChallenge\(\);warmProfile\(\);maybeRefreshPayrollStatus\(\);updateCapturePanel\(\)/);
+ assert.match(poll,/payrollBusy\|\|busy\|\|queuePending\|\|queueSyncBusy\|\|warmingChallenge\|\|matchVisible/);
+ assert.match(poll,/if\(at<nextStatusAttemptAt\)return/);
+ assert.match(poll,/freshStatus\(\)&&at-statusReceived<STATUS_REFRESH_MS/);
+ assert.match(poll,/loadPayroll\(\)/);
+ assert.doesNotMatch(poll,/managementOpen|selectedIntent|signature\(|\.https\(|queueStore.save|showLiveBiometric/);
+ assert.match(source,/STATUS_REFRESH_MS=60000, STATUS_RETRY_MS=30000/);
+ assert.match(source,/nextStatusAttemptAt=android.os.SystemClock.elapsedRealtime\(\)\+STATUS_RETRY_MS/);
+ assert.match(source,/verifiedPilotStatus\(session\)/);
 });
