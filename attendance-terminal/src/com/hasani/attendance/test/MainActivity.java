@@ -51,8 +51,8 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 
 public final class MainActivity extends Activity {
-    private final int BG=0xffd9f8ff, PANEL=0xffe6faff, INK=0xff072a52,
-      MUTED=0xff305774, TEAL=0xff075e48, GOLD=0xff0756a8; // legacy accent identifier: now sapphire blue
+    private final int BG=0xff03142d, PANEL=0xff102b52, INK=0xfff5f8ff,
+      MUTED=0xffbacce5, TEAL=0xff39e992, GOLD=0xff36e8f4; // legacy accent identifier: electric cyan
     private final Handler handler=new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
     private TextView time, date, device, feedback, state, history, linkStatus;
@@ -65,6 +65,8 @@ public final class MainActivity extends Activity {
     private LinearLayout royalClock, matchIdentity, dualThumbGuide;
     private TextView captureState, lastCaptureStatus, matchSymbol;
     private Button intentMain,intentBreak;
+    private View heroDivider;
+    private LinearLayout kioskFooter;
     private String selectedIntent="";
     private android.widget.ProgressBar captureProgress;
     private android.widget.FrameLayout matchPhotoFrame;
@@ -165,14 +167,16 @@ public final class MainActivity extends Activity {
       });
       migrateLegacy();
       ScrollView scroll=new ScrollView(this);
-      scroll.setFillViewport(true);scroll.setBackground(new AquaTerminalArt());
+      scroll.setFillViewport(true);scroll.setBackground(new SapphireTerminalArt());scroll.setVerticalScrollBarEnabled(false);
+      getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
+      getWindow().getDecorView().setSystemUiVisibility(0);
       LinearLayout outer=new LinearLayout(this);outer.setGravity(Gravity.CENTER);outer.setOrientation(LinearLayout.VERTICAL);
       android.content.res.Configuration cfg=getResources().getConfiguration();
       final boolean wide=TerminalPresentation.tabletLayout(cfg.screenWidthDp,cfg.screenHeightDp);
       final int heroHeight=TerminalPresentation.tabletHeroHeight(cfg.screenHeightDp);
       royalWide=wide;
       final float density=getResources().getDisplayMetrics().density;
-      final int side=dp(wide?32:20);
+      final int side=dp(wide?24:18);
       int top=dp(wide?12:12), bottom=dp(wide?12:16);
       if(Build.VERSION.SDK_INT>=35){
         outer.setOnApplyWindowInsetsListener((v,w)->{
@@ -191,49 +195,57 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)root.getLayoutParams();
         if(params.width!=target){params.width=target;root.setLayoutParams(params);}
       });
-      LinearLayout header=panel();header.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+      LinearLayout header=new LinearLayout(this);header.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
       header.setGravity(Gravity.CENTER_VERTICAL);root.addView(header,new LinearLayout.LayoutParams(-1,-2));
+      LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.HORIZONTAL);brand.setGravity(Gravity.CENTER_VERTICAL);
+      header.addView(brand,new LinearLayout.LayoutParams(wide?0:-1,-2,wide?1f:0f));
       ImageView logo=new ImageView(this);
       logo.setContentDescription("Hasani Books");
       logo.setImageResource(getResources().getIdentifier("hasani_books_logo","drawable",getPackageName()));
       logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-      logo.setPadding(dp(10),dp(6),dp(10),dp(6));logo.setBackground(bg(Color.WHITE,8));
-      header.addView(logo,new LinearLayout.LayoutParams(wide?dp(Math.max(124,Math.min(210,cfg.screenWidthDp/6))):-1,dp(wide?Math.max(42,Math.min(72,heroHeight/6)):54)));logo.setVisibility(View.VISIBLE);
-      LinearLayout heading=new LinearLayout(this);heading.setOrientation(LinearLayout.VERTICAL);heading.setPadding(dp(wide?18:0),dp(8),dp(8),dp(6));
-      heading.addView(text("Hasani Smart Attendance",wide?22:19,INK,true));
-      gap(heading,text("V6.6.1 • Aqua Sapphire",wide?14:12,GOLD,true),3);
-      header.addView(heading,new LinearLayout.LayoutParams(wide?0:-1,-2,wide?1f:0f));
-      header.setBackgroundColor(Color.TRANSPARENT);header.setElevation(0);header.setPadding(0,0,0,0);
-      LinearLayout clock=new LinearLayout(this);royalClock=clock;clock.setOrientation(LinearLayout.VERTICAL);clock.setGravity(wide?Gravity.CENTER_VERTICAL:Gravity.CENTER);
-      if(wide){
-        clock.setPadding(dp(12),dp(8),dp(12),dp(8));
-        
-      }else header.addView(clock,new LinearLayout.LayoutParams(-1,-2));
-      time=text("",wide?116:48,INK,true);time.setGravity(wide?Gravity.CENTER_VERTICAL:Gravity.CENTER);time.setSingleLine(true);
-      time.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-      time.setAutoSizeTextTypeUniformWithConfiguration(22,wide?116:48,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-      clock.addView(time,new LinearLayout.LayoutParams(-1,dp(wide?heroHeight*0.37f:70)));
-      date=text("",wide?Math.max(13,Math.min(21,cfg.screenWidthDp/48)):12,INK,false);date.setGravity(wide?Gravity.START:Gravity.CENTER);clock.addView(date);
-      dualThumbGuide=DualThumbGuide.create(this,false);
-      gap(clock,dualThumbGuide,wide?10:8);
-      terminalConnection=text("Checking payroll…",12,GOLD,true);terminalConnection.setGravity(Gravity.CENTER);terminalConnection.setPadding(dp(12),dp(7),dp(12),dp(7));terminalConnection.setBackground(raised(0xffe7fdff,0xffc6f1fa,0xfff5ffff,18));
-      header.addView(terminalConnection,new LinearLayout.LayoutParams(wide?-2:-1,-2));
+      logo.setPadding(dp(4),dp(3),dp(4),dp(3));logo.setBackground(bg(Color.WHITE,5));
+      brand.addView(logo,new LinearLayout.LayoutParams(dp(wide?Math.max(66,Math.min(112,cfg.screenWidthDp/10)):76),dp(wide?42:46)));
+      LinearLayout heading=new LinearLayout(this);heading.setOrientation(LinearLayout.VERTICAL);heading.setPadding(dp(12),0,dp(6),0);
+      TextView brandName=text("HASANI",wide?Math.max(18,Math.min(28,cfg.screenWidthDp/39)):23,INK,true);
+      brandName.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));brandName.setLetterSpacing(.12f);
+      heading.addView(brandName);
+      TextView subtitle=text("SMART ATTENDANCE",wide?11:10,INK,true);subtitle.setLetterSpacing(.09f);heading.addView(subtitle);
+      brand.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+      LinearLayout headerActions=new LinearLayout(this);headerActions.setOrientation(LinearLayout.HORIZONTAL);headerActions.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
+      LinearLayout.LayoutParams headerParams=new LinearLayout.LayoutParams(wide?-2:-1,-2);headerParams.topMargin=dp(wide?0:8);header.addView(headerActions,headerParams);
+      terminalConnection=text("Checking payroll…",wide?12:11,GOLD,true);terminalConnection.setGravity(Gravity.CENTER);terminalConnection.setPadding(dp(6),dp(6),dp(6),dp(6));
+      terminalConnection.setMaxWidth(dp(wide?154:170));
+      headerActions.addView(terminalConnection,new LinearLayout.LayoutParams(wide?-2:0,-2,wide?0f:1f));
+      LinearLayout clock=new LinearLayout(this);royalClock=clock;clock.setOrientation(LinearLayout.VERTICAL);clock.setGravity(Gravity.CENTER_VERTICAL);
+      clock.setPadding(dp(wide?16:0),dp(6),dp(wide?16:0),dp(6));
+      time=text("",wide?116:54,INK,true);time.setGravity(wide?Gravity.START|Gravity.CENTER_VERTICAL:Gravity.CENTER);time.setSingleLine(true);
+      time.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));time.setFontFeatureSettings("tnum");
+      time.setAutoSizeTextTypeUniformWithConfiguration(22,wide?116:54,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+      clock.addView(time,new LinearLayout.LayoutParams(-1,dp(wide?Math.max(82,heroHeight*.39f):77)));
+      date=text("",wide?Math.max(13,Math.min(22,cfg.screenWidthDp/47)):14,INK,false);date.setGravity(wide?Gravity.START:Gravity.CENTER);clock.addView(date);
+      dualThumbGuide=DualThumbGuide.create(this,false);gap(clock,dualThumbGuide,0);
       time.setOnLongClickListener(v->{if(!busy){clearMatch();handler.removeCallbacks(returnToClock);managementOpen=true;actionSelected=false;feedback.setText("");showTab();loadPayroll();}return true;});
       LinearLayout body=new LinearLayout(this);body.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
       gap(root,body,wide?12:12);
       LinearLayout left=new LinearLayout(this);left.setOrientation(LinearLayout.VERTICAL);
       LinearLayout right=new LinearLayout(this);right.setOrientation(LinearLayout.VERTICAL);
       LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(wide?0:-1,-2,wide?0.55f:0);
-      if(wide)lp.rightMargin=dp(18);body.addView(left,lp);
-      body.addView(right,new LinearLayout.LayoutParams(wide?0:-1,-2,wide?0.45f:0));
-      if(wide){clock.setMinimumHeight(dp(heroHeight));left.addView(clock,new LinearLayout.LayoutParams(-1,-2));}
+      if(wide)lp.rightMargin=dp(10);body.addView(left,lp);
+      if(wide){
+        heroDivider=new View(this);heroDivider.setBackgroundColor(0x6685b4e7);
+        LinearLayout.LayoutParams dividerParams=new LinearLayout.LayoutParams(dp(1),dp(heroHeight));dividerParams.gravity=Gravity.CENTER_VERTICAL;
+        body.addView(heroDivider,dividerParams);
+      }
+      LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(wide?0:-1,-2,wide?0.45f:0);if(wide)rp.leftMargin=dp(10);body.addView(right,rp);
+      if(wide)clock.setMinimumHeight(dp(heroHeight));
+      left.addView(clock,new LinearLayout.LayoutParams(-1,-2));
       profilePanel=panel();gap(left,profilePanel,0);
       profilePanel.addView(text("EMPLOYEE ATTENDANCE",13,GOLD,true));
       profileSummary=text("Personal pilot  •  "+EMPLOYEE,17,INK,true);gap(profilePanel,profileSummary,8);
       state=text("",15,TEAL,true);gap(profilePanel,state,5);
       modeStatus=text("",12,GOLD,true);gap(profilePanel,modeStatus,5);
       managementPanel=new LinearLayout(this);managementPanel.setOrientation(LinearLayout.VERTICAL);
-      gap(managementPanel,text("V6.6.1  •  HED2073 PILOT",12,GOLD,true),8);
+      gap(managementPanel,text("V6.6.2  •  HED2073 PILOT",12,GOLD,true),8);
       gap(managementPanel,text("Register the device through Administrator setup. No employee login required.",14,MUTED,false),8);
       Button adminSetup=button("ADMIN LOGIN • Employee setup",Color.rgb(44,67,91),INK);gap(managementPanel,adminSetup,12);
       adminSetup.setOnClickListener(v->startActivity(new Intent(this,AdminActivity.class)));
@@ -241,40 +253,42 @@ public final class MainActivity extends Activity {
       hq.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://hasaniworkhub.onrender.com/attendance-hq")));}catch(Exception e){android.widget.Toast.makeText(this,"Open the HQ page in your browser.",android.widget.Toast.LENGTH_LONG).show();}});
 
       tabs=panel();gap(right,tabs,0);
-      tabs.setBackground(raised(0xbff1fdff,0x85d9f8ff,0xd9ffffff,24));tabs.setElevation(dp(2));tabs.setGravity(Gravity.CENTER);
-      tabs.setPadding(dp(12),dp(12),dp(12),dp(12));if(wide)tabs.setMinimumHeight(dp(heroHeight));
+      tabs.setBackgroundColor(Color.TRANSPARENT);tabs.setElevation(0);tabs.setGravity(Gravity.CENTER);
+      tabs.setPadding(dp(8),dp(6),dp(8),dp(6));if(wide)tabs.setMinimumHeight(dp(heroHeight));
       mainTab=button("MAIN",GOLD,BG);breakTab=button("BREAK",GOLD,BG);
-      final int circle=Math.max(144,Math.min(heroHeight-95,Math.min(350,(int)(Math.min(cfg.screenWidthDp,1280)*.39f)-46)));
-      scanButton=button("TOUCH TO SCAN",GOLD,BG);scanButton.setTextSize(wide?Math.max(12,Math.min(23,circle/14)):19);
-      scanButton.setMinHeight(dp(wide?circle:150));scanButton.setMinimumHeight(dp(wide?circle:150));
-      scanButton.setBackground(wide?AquaTerminalArt.sensor(density):raised(0xff087fda,0xff0645a3,0xffa9faff,24));scanButton.setTextColor(Color.WHITE);
-      if(wide){scanButton.setElevation(0);scanButton.setGravity(Gravity.CENTER);scanButton.setPadding(dp(8),dp(8),dp(8),dp(8));scanButton.setSingleLine(true);}
+      final int circle=wide?Math.max(144,Math.min(heroHeight-80,Math.min(330,(int)(Math.min(cfg.screenWidthDp,1280)*.39f)-46))):Math.max(160,Math.min(226,cfg.screenWidthDp-90));
+      scanButton=button("SCAN\nFINGERPRINT",GOLD,BG);scanButton.setTextSize(Math.max(12,Math.min(20,circle/14)));
+      scanButton.setMinHeight(dp(circle));scanButton.setMinimumHeight(dp(circle));
+      scanButton.setBackground(SapphireTerminalArt.sensor(density));scanButton.setTextColor(INK);
+      scanButton.setElevation(0);scanButton.setGravity(Gravity.CENTER);scanButton.setPadding(dp(12),dp(10),dp(12),dp(10));scanButton.setSingleLine(false);scanButton.setMaxLines(2);
       android.graphics.drawable.Drawable finger=getDrawable(getResources().getIdentifier("fingerprint","drawable",getPackageName()));
-      if(finger!=null){int icon=dp(wide?Math.min(140,circle/2):68);finger.setBounds(0,0,icon,icon);finger.setTint(Color.WHITE);scanButton.setCompoundDrawables(null,finger,null,null);scanButton.setCompoundDrawablePadding(dp(wide?12:10));}
+      if(finger!=null){int icon=dp(Math.min(116,circle/2-10));finger.setBounds(0,0,icon,icon);finger.setTint(Color.WHITE);scanButton.setCompoundDrawables(null,finger,null,null);scanButton.setCompoundDrawablePadding(dp(5));}
       captureState=text("SECURE CAPTURE",wide?15:14,GOLD,true);captureState.setGravity(Gravity.CENTER);
-      captureState.setPadding(dp(12),dp(5),dp(12),dp(5));captureState.setBackground(raised(0xffefffff,0xffccf3ff,0xfff7ffff,18));gap(tabs,captureState,4);
+      captureState.setPadding(dp(4),dp(2),dp(4),dp(2));
       LinearLayout intentRow=new LinearLayout(this);intentRow.setOrientation(LinearLayout.HORIZONTAL);
       intentMain=button("MAIN",PANEL,INK);intentBreak=button("BREAK",PANEL,INK);
-      int intentHeight=dp(wide?Math.max(64,Math.min(116,heroHeight/3)):70);
+      int intentHeight=dp(wide?Math.max(84,Math.min(132,heroHeight/3)):94);
       LinearLayout.LayoutParams mainParams=new LinearLayout.LayoutParams(0,intentHeight,1);mainParams.rightMargin=dp(7);
       intentRow.addView(intentMain,mainParams);
       intentRow.addView(intentBreak,new LinearLayout.LayoutParams(0,intentHeight,1));
-      intentMain.setTextSize(wide?17:14);intentBreak.setTextSize(wide?17:14);
-      gap(wide?clock:tabs,intentRow,wide?16:8);
+      intentMain.setTextSize(wide?18:15);intentBreak.setTextSize(wide?18:15);
+      intentMain.setSingleLine(false);intentBreak.setSingleLine(false);intentMain.setMaxLines(2);intentBreak.setMaxLines(2);
+      intentMain.setPadding(dp(4),dp(3),dp(4),dp(3));intentBreak.setPadding(dp(4),dp(3),dp(4),dp(3));
+      gap(clock,intentRow,wide?18:10);
       intentMain.setOnClickListener(v->selectIntent("MAIN"));intentBreak.setOnClickListener(v->selectIntent("BREAK"));
-      if(wide)tabs.addView(scanButton,new LinearLayout.LayoutParams(dp(circle),dp(circle)));else gap(tabs,scanButton,10);scanButton.setOnClickListener(v->startSmartScan());
-      TextView pilotLabel=text("Android pilot • HED2073\nChoose MAIN or BREAK, then verify",wide?12:13,MUTED,false);pilotLabel.setGravity(Gravity.CENTER);gap(tabs,pilotLabel,6);
+      tabs.addView(scanButton,new LinearLayout.LayoutParams(dp(circle),dp(circle)));scanButton.setOnClickListener(v->startSmartScan());
+      gap(tabs,captureState,6);
       queueStatus=text("",14,GOLD,true);queueStatus.setGravity(Gravity.CENTER);gap(tabs,queueStatus,8);
       captureProgress=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);captureProgress.setMax(30);
       captureProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(GOLD));
-      captureProgress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffb7e7f8));
+      captureProgress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff254060));
       tabs.addView(captureProgress,new LinearLayout.LayoutParams(wide?dp(Math.min(circle,240)):-1,dp(8)));captureProgress.setVisibility(View.GONE);
       lastCaptureStatus=text("",wide?12:13,MUTED,false);lastCaptureStatus.setGravity(Gravity.CENTER);gap(tabs,lastCaptureStatus,6);lastCaptureStatus.setVisibility(View.GONE);
       onlineFallback=button("USE ONLINE SAVE (SLOWER)",0xff293f57,GOLD);gap(tabs,onlineFallback,6);
       onlineFallback.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Online payroll save")
         .setMessage("Instant capture is not ready. This explicitly uses the slower live payroll connection and waits for confirmation.")
         .setNegativeButton("Wait for instant capture",null).setPositiveButton("Use online save",(d,w)->startOnlineScan()).show());
-      Button methods=button("PIN • NFC • QR ATTENDANCE",0xff293f57,GOLD);gap(tabs,methods,8);methods.setOnClickListener(v->{if(!busy&&!choosingAction)startActivity(new Intent(this,PayrollMethodsActivity.class));});
+      Button methods=button("PIN • NFC • QR",PANEL,INK);methods.setOnClickListener(v->{if(!busy&&!choosingAction)startActivity(new Intent(this,PayrollMethodsActivity.class));});
       Button testMethods=button("METHOD TEST / LOCAL PC",0xff293f57,GOLD);gap(managementPanel,testMethods,8);testMethods.setOnClickListener(v->{if(!busy)startActivity(new Intent(this,MethodsActivity.class));});
       mainTab.setOnClickListener(v->selectAction(false));breakTab.setOnClickListener(v->selectAction(true));
       terminalPanel=panel();gap(right,terminalPanel,12);
@@ -306,39 +320,39 @@ public final class MainActivity extends Activity {
       timelineText=text("Awaiting payroll status.",14,MUTED,false);gap(timelinePanel,timelineText,8);
       homeButton=button("‹  Back to clock",Color.rgb(44,67,91),INK);gap(root,homeButton,12);
       homeButton.setOnClickListener(v->showHome());
-      managementButton=button("⚙  Setup / Management • V6.6.1",BG,MUTED);gap(root,managementButton,24);
+      managementButton=button("Administrator",PANEL,INK);managementButton.setTextSize(wide?12:11);
+      managementButton.setPadding(dp(8),dp(3),dp(8),dp(3));
+      managementButton.setBackground(raised(0xff0a2144,0xff08172d,0xff34557e,8));
+      headerActions.addView(managementButton,new LinearLayout.LayoutParams(-2,dp(48)));
       managementButton.setOnClickListener(v->{if(!busy&&!choosingAction){clearMatch();handler.removeCallbacks(returnToClock);managementOpen=true;actionSelected=false;feedback.setText("");showTab();loadPayroll();}});
       feedback=text("",wide?17:16,TEAL,true);if(wide)feedback.setGravity(Gravity.CENTER);gap(right,feedback,10);
       matchCard=panel();gap(wide?right:left,matchCard,wide?0:12);matchCard.setVisibility(View.GONE);
       LinearLayout identity=matchCard;
       if(wide){
         matchIdentity=new LinearLayout(this);matchIdentity.setOrientation(LinearLayout.VERTICAL);matchIdentity.setGravity(Gravity.CENTER);matchIdentity.setMinimumHeight(dp(heroHeight));gap(left,matchIdentity,0);matchIdentity.setVisibility(View.GONE);identity=matchIdentity;
-        matchCard.setBackground(raised(0xfff0fffb,0xffc6f1e9,0xffefffff,24));matchCard.setGravity(Gravity.CENTER);matchCard.setElevation(0);matchCard.setPadding(dp(12),dp(10),dp(12),dp(10));matchCard.setMinimumHeight(dp(heroHeight));
+        matchCard.setBackgroundColor(Color.TRANSPARENT);matchCard.setGravity(Gravity.CENTER);matchCard.setElevation(0);matchCard.setPadding(dp(12),dp(10),dp(12),dp(10));matchCard.setMinimumHeight(dp(heroHeight));
       }
-      TextView matched=matchHeadline=text("ATTENDANCE RECORDED",wide?Math.max(14,Math.min(26,cfg.screenWidthDp/44)):15,wide?INK:TEAL,true);matched.setGravity(Gravity.CENTER);
-      if(!wide)matchCard.addView(matched);
+      TextView matched=matchHeadline=text("ATTENDANCE RECORDED",wide?Math.max(15,Math.min(30,cfg.screenWidthDp/39)):19,INK,true);matched.setGravity(Gravity.CENTER);
       matchPhoto=new ImageView(this);matchPhoto.setContentDescription("Payroll employee photo");matchPhoto.setScaleType(wide?ImageView.ScaleType.CENTER_CROP:ImageView.ScaleType.FIT_CENTER);
-      int photoSize=wide?Math.min(270,(int)(heroHeight*.58f)):132;
-      LinearLayout.LayoutParams photoParams=new LinearLayout.LayoutParams(dp(photoSize),dp(photoSize));photoParams.gravity=Gravity.CENTER;photoParams.topMargin=dp(wide?0:14);
+      int photoSize=wide?Math.min(300,(int)(heroHeight*.68f)):150;
+      LinearLayout.LayoutParams photoParams=new LinearLayout.LayoutParams(dp(photoSize),dp(wide?photoSize:165));photoParams.gravity=Gravity.CENTER;photoParams.topMargin=dp(wide?0:14);
       if(wide){
-        matchPhotoFrame=new android.widget.FrameLayout(this);matchPhotoFrame.setBackground(AquaTerminalArt.sensor(density));matchPhotoFrame.setPadding(dp(5),dp(5),dp(5),dp(5));
-        GradientDrawable oval=new GradientDrawable();oval.setShape(GradientDrawable.OVAL);oval.setColor(0xff142332);
-        matchPhoto.setBackground(oval);matchPhoto.setClipToOutline(true);matchPhotoFrame.addView(matchPhoto,new android.widget.FrameLayout.LayoutParams(-1,-1));identity.addView(matchPhotoFrame,photoParams);
+        matchPhotoFrame=new android.widget.FrameLayout(this);matchPhotoFrame.setBackground(raised(0xff173b65,0xff0a203f,0xff4274a4,16));matchPhotoFrame.setPadding(dp(2),dp(2),dp(2),dp(2));
+        matchPhoto.setBackground(bg(0xff0b2246,14));matchPhoto.setClipToOutline(true);matchPhotoFrame.addView(matchPhoto,new android.widget.FrameLayout.LayoutParams(-1,-1));identity.addView(matchPhotoFrame,photoParams);
       }else identity.addView(matchPhoto,photoParams);
       photoNotice=text("Payroll photo unavailable",13,MUTED,false);photoNotice.setGravity(Gravity.CENTER);gap(identity,photoNotice,8);
       matchName=text("",wide?Math.max(19,Math.min(34,cfg.screenWidthDp/35)):23,INK,true);matchName.setGravity(Gravity.CENTER);gap(identity,matchName,wide?12:10);
       matchId=text("",wide?Math.max(14,Math.min(22,cfg.screenWidthDp/55)):15,GOLD,true);matchId.setGravity(Gravity.CENTER);gap(identity,matchId,3);
-      if(wide){
-        int checkSize=Math.min(105,(int)(heroHeight*.23f));
-        TextView check=matchSymbol=text("✓",Math.max(27,checkSize/2),INK,true);check.setGravity(Gravity.CENTER);check.setBackground(AquaTerminalArt.success(density));
-        matchCard.addView(check,new LinearLayout.LayoutParams(dp(checkSize),dp(checkSize)));
-        gap(matchCard,matched,6);
-      }
+      int checkSize=wide?Math.max(48,Math.min(105,(int)(heroHeight*.23f))):58;
+      TextView check=matchSymbol=text("✓",Math.max(27,checkSize/2),INK,true);check.setGravity(Gravity.CENTER);check.setBackground(SapphireTerminalArt.success(density));
+      LinearLayout.LayoutParams checkParams=new LinearLayout.LayoutParams(dp(checkSize),dp(checkSize));checkParams.gravity=Gravity.CENTER;checkParams.topMargin=dp(wide?0:10);
+      matchCard.addView(check,checkParams);
+      gap(matchCard,matched,6);
       TextView saved=matchSaveStatus=text("Saved to payroll",wide?Math.max(14,Math.min(22,cfg.screenWidthDp/55)):15,TEAL,true);saved.setGravity(Gravity.CENTER);gap(matchCard,saved,2);
       goldDivider(matchCard,Math.min(160,cfg.screenWidthDp/5),wide?8:7,true);
-      matchAction=text("",wide?Math.max(19,Math.min(38,cfg.screenWidthDp/37)):19,GOLD,true);matchAction.setGravity(Gravity.CENTER);matchAction.setBackground(raised(0xfff0ffff,0xffc5f5ee,0xff9edcce,12));matchAction.setPadding(dp(12),dp(8),dp(12),dp(8));gap(matchCard,matchAction,wide?8:6);
+      matchAction=text("",wide?Math.max(19,Math.min(38,cfg.screenWidthDp/37)):19,BG,true);matchAction.setGravity(Gravity.CENTER);matchAction.setBackground(raised(0xff6af5ff,0xff26dbe9,0xffb3fcff,10));matchAction.setPadding(dp(12),dp(8),dp(12),dp(8));gap(matchCard,matchAction,wide?8:6);
       matchDetails=text("",wide?Math.max(22,Math.min(47,cfg.screenWidthDp/29)):18,INK,true);matchDetails.setGravity(Gravity.CENTER);gap(matchCard,matchDetails,3);
-      returnHint=text("Returning to clock…",13,MUTED,false);returnHint.setGravity(Gravity.CENTER);gap(root,returnHint,8);returnHint.setVisibility(View.GONE);
+      returnHint=text("Returning to clock…",13,MUTED,false);returnHint.setGravity(Gravity.CENTER);gap(matchCard,returnHint,8);returnHint.setVisibility(View.GONE);
       mainPanel=panel();gap(root,mainPanel,12);
       mainPanel.addView(text("MAIN  •  "+EMPLOYEE,19,INK,true));
       mainStatus=text("",14,MUTED,false);gap(mainPanel,mainStatus,8);
@@ -405,6 +419,14 @@ public final class MainActivity extends Activity {
       reset=button("Clear demo history",Color.rgb(44,67,91),INK);gap(log,reset,14);
       reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Clear local test history?").setMessage("This affects only this test app.").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{clearTestHistory();feedback.setText("Local pilot history cleared.");refresh();}).show());
       gap(managementPanel,text("No fingerprint images stored · Live punches require verified device signatures",12,MUTED,false),18);
+      kioskFooter=new LinearLayout(this);kioskFooter.setOrientation(LinearLayout.VERTICAL);gap(root,kioskFooter,wide?10:8);
+      View footerRule=new View(this);footerRule.setBackgroundColor(0x6685b4e7);kioskFooter.addView(footerRule,new LinearLayout.LayoutParams(-1,dp(1)));
+      LinearLayout footerRow=new LinearLayout(this);footerRow.setGravity(Gravity.CENTER_VERTICAL);gap(kioskFooter,footerRow,4);
+      TextView footerText=text("Secure capture • Auto sync",wide?12:11,MUTED,false);footerRow.addView(footerText,new LinearLayout.LayoutParams(0,-2,1));
+      footerRow.addView(text("MYT  |  V6.6.2",wide?12:11,MUTED,false));
+      methods.setTextSize(11);methods.setMinHeight(dp(48));methods.setMinimumHeight(dp(48));
+      methods.setBackground(raised(0xff0b2344,0xff07172e,0xff31517a,8));methods.setTextColor(INK);
+      LinearLayout.LayoutParams methodsParams=new LinearLayout.LayoutParams(-2,dp(48));methodsParams.gravity=Gravity.CENTER_HORIZONTAL;methodsParams.topMargin=dp(4);kioskFooter.addView(methods,methodsParams);
       setContentView(scroll);speech=new android.speech.tts.TextToSpeech(this,status->{speechReady=status==android.speech.tts.TextToSpeech.SUCCESS;});updateClock();refresh();restoreDevice();handler.post(queueTicker);
     }
     private void updatePayrollControls(){
@@ -465,16 +487,16 @@ public final class MainActivity extends Activity {
       GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{top,bottom});
       g.setCornerRadius(dp(radius));g.setStroke(dp(1),stroke);return g;
     }
-    private LinearLayout panel(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(14),dp(12),dp(14),dp(12));l.setBackground(raised(0xfff1fcff,0xffd8f4ff,0xfff8ffff,18));l.setElevation(dp(3));return l;}
-    private Button button(String label,int c,int fg){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(13);b.setTextColor(c==GOLD||c==TEAL||Color.red(c)>Color.blue(c)?Color.WHITE:INK);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));b.setPadding(dp(8),dp(10),dp(8),dp(10));b.setBackground(c==GOLD?raised(0xff087fda,0xff0645a3,0xffa7f7ff,14):c==TEAL?raised(0xff187e63,0xff075e48,0xffc0f5e7,14):Color.red(c)>Color.blue(c)?raised(0xffb04a53,0xff81303b,0xfff5b6bc,14):raised(0xfff3fdff,0xffc4ebfa,0xfff8ffff,14));b.setElevation(dp(2));return b;}
-    private void goldDivider(LinearLayout l,int width,int margin,boolean center){View line=new View(this);line.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xff13b7eb,0xffc5f8ff,0xff0876c3}));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(width),dp(2));p.topMargin=dp(margin);p.gravity=center?Gravity.CENTER_HORIZONTAL:Gravity.START;l.addView(line,p);}
+    private LinearLayout panel(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(14),dp(12),dp(14),dp(12));l.setBackground(raised(0xff102d53,0xff071a35,0xff33567d,14));l.setElevation(dp(3));return l;}
+    private Button button(String label,int c,int fg){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(13);b.setTextColor(c==GOLD||c==TEAL?BG:INK);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));b.setPadding(dp(8),dp(10),dp(8),dp(10));b.setBackground(c==GOLD?raised(0xff6af5ff,0xff26dbe9,0xffa6faff,10):c==TEAL?raised(0xff78f1be,0xff39e992,0xffa2f9d8,10):Color.red(c)>Color.blue(c)?raised(0xffa03e4b,0xff642936,0xffc77a86,10):raised(0xff15365e,0xff0a2040,0xff5482ad,10));b.setElevation(dp(2));return b;}
+    private void goldDivider(LinearLayout l,int width,int margin,boolean center){View line=new View(this);line.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xff345277,0xffb8d4ec,0xff345277}));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(width),dp(2));p.topMargin=dp(margin);p.gravity=center?Gravity.CENTER_HORIZONTAL:Gravity.START;l.addView(line,p);}
     private void gap(LinearLayout l,View v,int top){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(top);l.addView(v,p);}
     private void pair(LinearLayout l,Button a,Button b){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.rightMargin=dp(4);l.addView(a,p);LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(0,-2,1);q.leftMargin=dp(4);l.addView(b,q);}
     private ZonedDateTime now(){return ZonedDateTime.now(PunchRules.ZONE);}
     private String dayKey(LocalDate d){return DAILY_PREFIX+d;}
     private int mask(LocalDate d){return prefs.getInt(dayKey(d),0);}
     private String punchTime(LocalDate d,String a){return prefs.getString(dayKey(d)+"_"+a,"—");}
-    private void updateClock(){ZonedDateTime n=now();date.setText(n.format(DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy",Locale.ENGLISH))+"  •  MYT");String shown=TerminalPresentation.displayClock(n.toLocalTime());if(royalWide){android.text.SpannableString styled=new android.text.SpannableString(shown);styled.setSpan(new android.text.style.RelativeSizeSpan(.65f),5,8,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);time.setText(styled);}else time.setText(shown);if(terminalConnection!=null&&!freshStatus())renderTerminal();}
+    private void updateClock(){ZonedDateTime n=now();date.setText(n.format(DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy",Locale.ENGLISH))+"  •  MYT");String shown=TerminalPresentation.displayClock(n.toLocalTime());time.setText(shown);if(terminalConnection!=null&&!freshStatus())renderTerminal();}
     private int viewMask(LocalDate d){if(!liveMode)return mask(d);int m=0;if(liveRow!=null&&d.equals(liveDate))for(int i=0;i<8;i++)if(!"—".equals(val(liveRow,LIVE_FIELDS[i])))m|=1<<i;return m;}
     private String viewTime(LocalDate d,String action){if(!liveMode)return punchTime(d,action);int i=Integer.numberOfTrailingZeros(PunchRules.bit(action));return liveRow!=null&&d.equals(liveDate)&&i<8?val(liveRow,LIVE_FIELDS[i]):"—";}
     private boolean rule(String a,LocalDate d){
@@ -561,10 +583,18 @@ public final class MainActivity extends Activity {
       warningsInfo.setVisibility(warnings.length()>0?View.VISIBLE:View.GONE);
     }
     private void displayMatch(JSONObject profile,android.graphics.Bitmap bitmap,String action,String stamp){
+      renderMatchIdentity(profile,bitmap,action,stamp);
+      matchHeadline.setText("ATTENDANCE RECORDED");matchSaveStatus.setText("Saved to payroll");matchSaveStatus.setTextColor(TEAL);if(matchSymbol!=null){matchSymbol.setText("✓");matchSymbol.setTextColor(TEAL);matchSymbol.setBackground(SapphireTerminalArt.success(getResources().getDisplayMetrics().density));}
+    }
+    private void animateReceiptConfirmation(){
+      if(matchSymbol==null)return;
+      matchSymbol.animate().cancel();matchSymbol.setScaleX(.86f);matchSymbol.setScaleY(.86f);
+      matchSymbol.animate().scaleX(1f).scaleY(1f).setDuration(180).start();
+    }
+    private void renderMatchIdentity(JSONObject profile,android.graphics.Bitmap bitmap,String action,String stamp){
       matchVisible=true;
-      matchHeadline.setText("ATTENDANCE RECORDED");matchSaveStatus.setText("Saved to payroll");matchSaveStatus.setTextColor(TEAL);if(matchSymbol!=null){matchSymbol.setText("✓");matchSymbol.setTextColor(TEAL);matchSymbol.setBackground(AquaTerminalArt.success(getResources().getDisplayMetrics().density));}
       String name=profile==null?EMPLOYEE:profile.optString("name",EMPLOYEE);
-      matchName.setText(name);matchId.setText(EMPLOYEE);matchAction.setText(displayAction(action));matchDetails.setText(TerminalPresentation.recordedClock(stamp)+" MYT");
+      matchName.setText(name);matchId.setText("Employee ID · "+EMPLOYEE);matchAction.setText(displayAction(action));matchDetails.setText(TerminalPresentation.recordedClock(stamp)+" MYT");
       matchPhoto.setImageBitmap(bitmap);matchPhoto.setVisibility(bitmap==null?View.GONE:View.VISIBLE);
       if(matchPhotoFrame!=null)matchPhotoFrame.setVisibility(bitmap==null?View.GONE:View.VISIBLE);
       photoNotice.setText("Payroll photo unavailable");photoNotice.setVisibility(bitmap==null?View.VISIBLE:View.GONE);
@@ -574,7 +604,9 @@ public final class MainActivity extends Activity {
     private void showTab(){
       boolean home=!managementOpen&&!matchVisible;
       tabs.setVisibility(home?View.VISIBLE:View.GONE);
-      if(royalWide)royalClock.setVisibility(home?View.VISIBLE:View.GONE);
+      royalClock.setVisibility(home?View.VISIBLE:View.GONE);
+      if(heroDivider!=null)heroDivider.setVisibility(managementOpen?View.GONE:View.VISIBLE);
+      if(kioskFooter!=null)kioskFooter.setVisibility(home?View.VISIBLE:View.GONE);
       if(dualThumbGuide!=null)dualThumbGuide.setVisibility(View.GONE); // AS608 thumb guidance remains in its lab; pilot does not identify thumbs
       if(matchIdentity!=null)matchIdentity.setVisibility(matchVisible?View.VISIBLE:View.GONE);
       if(returnHint!=null)returnHint.setVisibility(matchVisible?View.VISIBLE:View.GONE);
@@ -583,12 +615,13 @@ public final class MainActivity extends Activity {
       mainPanel.setVisibility(View.GONE);breakPanel.setVisibility(View.GONE);
       managementPanel.setVisibility(managementOpen?View.VISIBLE:View.GONE);
       boolean registered=payrollSession!=null&&linked();
-      managementButton.setText(queuePending?"Administrator • pending attendance review":registered?"⚙  Administrator":"Administrator registration");
-      managementButton.setVisibility(home?View.VISIBLE:View.GONE);
+      managementButton.setText("Administrator");
+      managementButton.setContentDescription(queuePending?"Administrator • pending attendance review":registered?"Administrator":"Administrator registration");
+      managementButton.setVisibility(managementOpen?View.GONE:View.VISIBLE);
       homeButton.setVisibility(managementOpen?View.VISIBLE:View.GONE);
       feedback.setVisibility(!matchVisible&&feedback.length()>0?View.VISIBLE:View.GONE);
       matchCard.setVisibility(matchVisible?View.VISIBLE:View.GONE);
-      enable(homeButton,!busy);enable(managementButton,!busy);
+      enable(homeButton,!busy);enable(managementButton,home&&!busy);
       updateCapturePanel();
     }
     // Monotonic local countdown only; a valid server grant is still mandatory.
@@ -615,11 +648,11 @@ public final class MainActivity extends Activity {
       else if(queueEncryptionFailed){label="STORAGE ERROR";status="Secure local storage unavailable • administrator review";buttonText="NOT READY";}
       else if(seconds>0){label="DUPLICATE PROTECTION";status="Secure authorization follows cooldown";buttonText=seconds+"s";}
       else if(selectedIntent.isEmpty()){label="CHOOSE PUNCH TYPE";status="MAIN for arrival / departure · BREAK for start / return";buttonText="SELECT ABOVE";}
-      else if(queueGrantReady){label="READY TO SCAN";status=displayAction(preparedChallenge.action)+" • automatic sync";buttonText="TOUCH TO SCAN";}
+      else if(queueGrantReady){label="READY TO SCAN";status=displayAction(preparedChallenge.action)+" · Ready to scan";buttonText="SCAN\nFINGERPRINT";}
       else{label="SECURE AUTHORIZATION";status=!queueEncryptionReady?"Preparing encrypted local storage…":warmStatus;buttonText="PREPARING";}
       boolean green=queueGrantReady&&!queuePending;
       if(queuePending&&seconds>0)status+="\nCooldown: "+seconds+"s";
-      captureState.setText(label);captureState.setTextColor(green?TEAL:GOLD);
+      captureState.setText(label);captureState.setTextColor(green?TEAL:GOLD);captureState.setVisibility(green?View.GONE:View.VISIBLE);
       queueStatus.setText(status);queueStatus.setTextColor(green?TEAL:GOLD);
       captureProgress.setVisibility(seconds>0?View.VISIBLE:View.GONE);captureProgress.setProgress(30-seconds);
       boolean lastSaved=!queuePending&&(queueMessage.startsWith("Last punch synchronized")||queueMessage.startsWith("Punch saved for administrator review")||queueMessage.startsWith("Pending punch reviewed"));
@@ -637,9 +670,14 @@ public final class MainActivity extends Activity {
     }
     private void styleIntent(Button b,String title,String subtitle,boolean selected){
       if(!b.getText().toString().equals(title+(selected?" ✓":"")+"\n"+subtitle)){
-        b.setText(title+(selected?" ✓":"")+"\n"+subtitle);
-        b.setTextColor(selected?Color.WHITE:INK);
-        b.setBackground(selected?raised(0xff087fda,0xff0645a3,0xffd0ffff,20):raised(0xffeffdff,0xffbcecf9,0xfff5ffff,20));
+        String line=title+(selected?" ✓":"")+"\n"+subtitle;
+        android.text.SpannableString styled=new android.text.SpannableString(line);
+        styled.setSpan(new android.text.style.RelativeSizeSpan(.67f),line.indexOf('\n')+1,line.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.setText(styled);
+        b.setTextColor(selected?BG:INK);
+        b.setBackground(selected?raised(0xff65f7ff,0xff24dce9,0xffaefbff,12):raised(0xff133963,0xff092344,0xff70a0cd,12));
+        android.graphics.drawable.Drawable icon=SapphireTerminalArt.intentIcon("MAIN".equals(title),selected?BG:INK);
+        int iconSize=dp(royalWide?28:22);icon.setBounds(0,0,iconSize,iconSize);b.setCompoundDrawables(null,icon,null,null);b.setCompoundDrawablePadding(dp(2));
         b.setSelected(selected);
       }
     }
@@ -745,7 +783,7 @@ public final class MainActivity extends Activity {
     private void renderTerminal(){
       if(terminalConnection==null||timelineText==null||terminalActions[7]==null)return;
       boolean fresh=freshStatus();
-      terminalConnection.setText(payrollSession==null?"Registration required":payrollBusy?"Checking payroll…":fresh?"Payroll status verified":"Payroll status unavailable");
+      terminalConnection.setText(payrollSession==null?"Registration required":payrollBusy?"Checking payroll…":fresh?"● Payroll verified":"Payroll status unavailable");
       terminalConnection.setTextColor(fresh?TEAL:GOLD);
       boolean actionable=!busy&&!queuePending&&!choosingAction&&!actionSelected&&!managementOpen&&fresh&&ready()&&linked();
       LocalDate day=now().toLocalDate();
@@ -1027,7 +1065,7 @@ public final class MainActivity extends Activity {
                   acceptInsights(result.optJSONObject("insights"));
                   if(foreground&&payrollSession==session){
                     boolean cached=profileFresh(session);
-                    displayMatch(cached?cachedProfile:profile,cached?cachedPhoto:null,action,t);
+                    displayMatch(cached?cachedProfile:profile,cached?cachedPhoto:null,action,t);animateReceiptConfirmation();
                     if((!cached||cachedPhoto==null)&&(!ticket.isEmpty()||(profile!=null&&!profile.isNull("photo"))))photoNotice.setText("Loading payroll photo…");
                   }
                   if(speechReady&&speech!=null)speech.speak(action+" successful",android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"attendance-"+token);
@@ -1123,9 +1161,9 @@ public final class MainActivity extends Activity {
     }
     private void displayPending(PendingPunchStore.Entry entry,PayrollApi.Session session){
       final boolean cached=profileFresh(session)&&entry.day.equals(cachedProfileDay);
-      displayMatch(cached?cachedProfile:null,cached?cachedPhoto:null,entry.action,entry.time);
+      renderMatchIdentity(cached?cachedProfile:null,cached?cachedPhoto:null,entry.action,entry.time);
       pendingMatchId=entry.id;
-      if(matchSymbol!=null){matchSymbol.setText("…");matchSymbol.setTextColor(GOLD);matchSymbol.setBackground(AquaTerminalArt.waiting(getResources().getDisplayMetrics().density));}
+      if(matchSymbol!=null){matchSymbol.setText("…");matchSymbol.setTextColor(GOLD);matchSymbol.setBackground(SapphireTerminalArt.waiting(getResources().getDisplayMetrics().density));}
       matchHeadline.setText("ATTENDANCE CAPTURED");matchSaveStatus.setText(QueuedPunchProtocol.reviewAction(entry.action)?"Saved on device • Admin review sync pending":"Saved on device • Payroll sync pending");matchSaveStatus.setTextColor(GOLD);
       if(!cached||cachedPhoto==null)photoNotice.setText("Payroll photo not ready or unavailable");
     }
@@ -1165,15 +1203,15 @@ public final class MainActivity extends Activity {
       if(entry!=null&&receipt!=null&&QueuedPunchProtocol.reviewAction(entry.action)&&payrollSession==session&&matchVisible&&entry.id.equals(pendingMatchId)){
         pendingMatchId="";
         boolean cached=profileFresh(session)&&entry.day.equals(cachedProfileDay);
-        displayMatch(cached?cachedProfile:receipt.optJSONObject("profile"),cached?cachedPhoto:null,entry.action,entry.time);
-        if(matchSymbol!=null){matchSymbol.setText("!");matchSymbol.setTextColor(GOLD);matchSymbol.setBackground(AquaTerminalArt.waiting(getResources().getDisplayMetrics().density));}
+        renderMatchIdentity(cached?cachedProfile:receipt.optJSONObject("profile"),cached?cachedPhoto:null,entry.action,entry.time);
+        if(matchSymbol!=null){matchSymbol.setText("!");matchSymbol.setTextColor(GOLD);matchSymbol.setBackground(SapphireTerminalArt.waiting(getResources().getDisplayMetrics().density));}
         matchHeadline.setText("ADMIN REVIEW REQUIRED");
         matchSaveStatus.setText("PENDING_REVIEW".equals(receipt.optString("outcome"))?"Saved for administrator review • Not posted to payroll":"Administrator reviewed • Check payroll separately");
         matchSaveStatus.setTextColor(GOLD);
       }
       if(entry!=null&&receipt!=null&&"COMMITTED".equals(receipt.optString("outcome"))&&payrollSession==session){
         if(matchVisible&&entry.id.equals(pendingMatchId)){
-          pendingMatchId="";boolean cached=profileFresh(session)&&entry.day.equals(cachedProfileDay);displayMatch(cached?cachedProfile:receipt.optJSONObject("profile"),cached?cachedPhoto:null,entry.action,entry.time);
+          pendingMatchId="";boolean cached=profileFresh(session)&&entry.day.equals(cachedProfileDay);displayMatch(cached?cachedProfile:receipt.optJSONObject("profile"),cached?cachedPhoto:null,entry.action,entry.time);animateReceiptConfirmation();
         }
         // Never fabricate a local payroll row; refresh the committed record
         // separately. Preloaded identity never confirms a payroll write.
