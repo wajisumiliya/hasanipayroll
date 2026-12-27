@@ -168,13 +168,19 @@ public final class As608LabActivity extends Activity {
             if(!active||busy||autoScan||info==null)return;
             UsbDevice d=sameReader();if(d==null)return;
             final int capacity=info.capacity;
-            identity.clear();v90Running=true;
+            v90Running=true;
             operation(d,(device,reader,g)->{
                 if(reader.probe().capacity!=capacity)throw new IOException("Reader capacity changed.");
                 V90As608Enrollment.Result result=new V90As608Enrollment().run(reader,msg->progress(g,msg));
                 runOnUiThread(()->{if(valid(g)){
-                    info=null;readerName="";identity.clear();
-                    summary.setText("V9.0 synthetic verification complete. Recheck reader before further operations.");
+                    int right=result.rightSlot-(capacity-4),left=result.leftSlot-(capacity-4);
+                    if(right<0||right>2||right%2!=0||left!=right+1){
+                        info=null;readerName="";identity.clear();
+                        summary.setText("Unexpected test slot pair. Recheck reader; no capture enabled.");update();return;
+                    }
+                    identity.verifiedEnrollment(capacity,right);
+                    identity.verifiedEnrollment(capacity,left);
+                    summary.setText("V9.0 synthetic pair verified. Enroll second volunteer or start automatic dual-thumb test.");
                     status.setText("RIGHT verified: slot "+result.rightSlot+"\\nLEFT verified: slot "+result.leftSlot+"\\nNo production enrollment or payroll write.");
                     update();
                 }});
