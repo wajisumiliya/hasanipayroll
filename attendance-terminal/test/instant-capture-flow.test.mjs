@@ -102,3 +102,13 @@ test('V6.6.3 status refresh works on kiosk without selection or admin access, is
  assert.match(source,/nextStatusAttemptAt=android.os.SystemClock.elapsedRealtime\(\)\+STATUS_RETRY_MS/);
  assert.match(source,/verifiedPilotStatus\(session\)/);
 });
+
+test('daily break balance is a one-second read-only receipt after durable capture',()=>{
+ const local=between('private void persistInstant(','private void requestLivePunch(String action)');
+ const balance=between('private void showBreakBalance(','private void animateReceiptConfirmation()');
+ assert.ok(local.indexOf('queueStore.save(entry)')<local.indexOf('showBreakBalance(entry.action,entry.time,prepared.breakSnapshot)'));
+ assert.match(balance,/!BreakBalance.isReturn\(action\)/);
+ assert.match(balance,/handler.postDelayed\(hideBreakBalance,1000\)/);
+ assert.doesNotMatch(balance,/\.https\(|queueStore|loadPayroll\(/);
+ assert.match(source,/clearMatch\(\)\{handler.removeCallbacks\(hideBreakBalance\);hideBreakBalance.run\(\)/);
+});

@@ -61,6 +61,8 @@ public final class MainActivity extends Activity {
     private final TextView[] breakTimes=new TextView[3];
     private LinearLayout mainPanel, breakPanel, managementPanel, tabs, matchCard;
     private ImageView matchPhoto;
+    private TextView matchBreakBalance;
+    private final Runnable hideBreakBalance=()->{if(matchBreakBalance!=null){matchBreakBalance.setVisibility(View.GONE);matchBreakBalance.setText("");}};
     private TextView matchName, matchDetails, photoNotice, matchId, matchAction, returnHint, matchHeadline, matchSaveStatus, queueStatus;
     private LinearLayout royalClock, matchIdentity, dualThumbGuide;
     private TextView captureState, lastCaptureStatus, matchSymbol;
@@ -132,9 +134,10 @@ public final class MainActivity extends Activity {
     private long nextWarmAt, warmEpoch, cooldownUntil;
     private static final class PreparedChallenge {
       final PayrollApi.Session session; final String action,challenge,day,grant,grantId; final long requestedAt,receivedAt,serverAt;
-      PreparedChallenge(PayrollApi.Session s,String a,String c,String d,long at){this(s,a,c,d,at,0,0,"","");}
-      PreparedChallenge(PayrollApi.Session s,String a,String c,String d,long at,long received,long server,String g,String id){
-        session=s;action=a;challenge=c;day=d;requestedAt=at;receivedAt=received;serverAt=server;grant=g;grantId=id;
+      final JSONObject breakSnapshot;
+      PreparedChallenge(PayrollApi.Session s,String a,String c,String d,long at){this(s,a,c,d,at,0,0,"","",null);}
+      PreparedChallenge(PayrollApi.Session s,String a,String c,String d,long at,long received,long server,String g,String id,JSONObject snapshot){
+        session=s;action=a;challenge=c;day=d;requestedAt=at;receivedAt=received;serverAt=server;grant=g;grantId=id;breakSnapshot=snapshot;
       }
       boolean queueUsable(long verifiedAt){return !grant.isEmpty()&&QueuedPunchProtocol.captureMillis(serverAt,receivedAt,verifiedAt,day)>0;}
     }
@@ -247,7 +250,7 @@ public final class MainActivity extends Activity {
       state=text("",15,TEAL,true);gap(profilePanel,state,5);
       modeStatus=text("",12,GOLD,true);gap(profilePanel,modeStatus,5);
       managementPanel=new LinearLayout(this);managementPanel.setOrientation(LinearLayout.VERTICAL);
-      gap(managementPanel,text("V7.0  •  HED2073 PILOT",12,GOLD,true),8);
+      gap(managementPanel,text("V7.1  •  HED2073 PILOT",12,GOLD,true),8);
       gap(managementPanel,text("Register the device through Administrator setup. No employee login required.",14,MUTED,false),8);
       Button adminSetup=button("ADMIN LOGIN • Employee setup",Color.rgb(44,67,91),INK);gap(managementPanel,adminSetup,12);
       adminSetup.setOnClickListener(v->startActivity(new Intent(this,AdminActivity.class)));
@@ -329,6 +332,10 @@ public final class MainActivity extends Activity {
       managementButton.setOnClickListener(v->{if(!busy&&!choosingAction){clearMatch();handler.removeCallbacks(returnToClock);managementOpen=true;actionSelected=false;feedback.setText("");showTab();loadPayroll();}});
       feedback=text("",wide?17:16,TEAL,true);if(wide)feedback.setGravity(Gravity.CENTER);gap(right,feedback,10);
       matchCard=panel();gap(wide?right:left,matchCard,wide?0:12);matchCard.setVisibility(View.GONE);
+      matchBreakBalance=text("",wide?Math.max(19,Math.min(38,cfg.screenWidthDp/37)):21,TEAL,true);
+      matchBreakBalance.setGravity(Gravity.CENTER);matchBreakBalance.setPadding(dp(12),dp(6),dp(12),dp(6));
+      matchBreakBalance.setBackground(raised(0xff173b65,0xff0a203f,0xff4274a4,12));gap(matchCard,matchBreakBalance,6);
+      matchBreakBalance.setVisibility(View.GONE);
       LinearLayout identity=matchCard;
       if(wide){
         matchIdentity=new LinearLayout(this);matchIdentity.setOrientation(LinearLayout.VERTICAL);matchIdentity.setGravity(Gravity.CENTER);matchIdentity.setMinimumHeight(dp(heroHeight));gap(left,matchIdentity,0);matchIdentity.setVisibility(View.GONE);identity=matchIdentity;
@@ -425,7 +432,7 @@ public final class MainActivity extends Activity {
       View footerRule=new View(this);footerRule.setBackgroundColor(0x6685b4e7);kioskFooter.addView(footerRule,new LinearLayout.LayoutParams(-1,dp(1)));
       LinearLayout footerRow=new LinearLayout(this);footerRow.setGravity(Gravity.CENTER_VERTICAL);gap(kioskFooter,footerRow,4);
       TextView footerText=text("Secure capture • Auto sync",wide?12:11,MUTED,false);footerRow.addView(footerText,new LinearLayout.LayoutParams(0,-2,1));
-      footerRow.addView(text("MYT  |  V7.0",wide?12:11,MUTED,false));
+      footerRow.addView(text("MYT  |  V7.1",wide?12:11,MUTED,false));
       methods.setTextSize(11);methods.setMinHeight(dp(48));methods.setMinimumHeight(dp(48));
       methods.setBackground(raised(0xff0b2344,0xff07172e,0xff31517a,8));methods.setTextColor(INK);
       LinearLayout.LayoutParams methodsParams=new LinearLayout.LayoutParams(-2,dp(48));methodsParams.gravity=Gravity.CENTER_HORIZONTAL;methodsParams.topMargin=dp(4);kioskFooter.addView(methods,methodsParams);
@@ -539,7 +546,7 @@ public final class MainActivity extends Activity {
         if(group.getChildCount()>0&&group.getChildAt(0) instanceof ScrollView)((ScrollView)group.getChildAt(0)).smoothScrollTo(0,0);
       }
     }
-    private void clearMatch(){matchVisible=false;pendingMatchId="";if(matchPhoto!=null)matchPhoto.setImageDrawable(null);if(matchName!=null)matchName.setText("");if(matchDetails!=null)matchDetails.setText("");if(matchId!=null)matchId.setText("");if(matchAction!=null)matchAction.setText("");if(matchIdentity!=null)matchIdentity.setVisibility(View.GONE);if(returnHint!=null)returnHint.setVisibility(View.GONE);}
+    private void clearMatch(){handler.removeCallbacks(hideBreakBalance);hideBreakBalance.run();matchVisible=false;pendingMatchId="";if(matchPhoto!=null)matchPhoto.setImageDrawable(null);if(matchName!=null)matchName.setText("");if(matchDetails!=null)matchDetails.setText("");if(matchId!=null)matchId.setText("");if(matchAction!=null)matchAction.setText("");if(matchIdentity!=null)matchIdentity.setVisibility(View.GONE);if(returnHint!=null)returnHint.setVisibility(View.GONE);}
     private android.graphics.Bitmap decodePhoto(JSONObject profile){
       if(profile==null)return null;
       try{
@@ -602,6 +609,21 @@ public final class MainActivity extends Activity {
     private void displayMatch(JSONObject profile,android.graphics.Bitmap bitmap,String action,String stamp){
       renderMatchIdentity(profile,bitmap,action,stamp);
       matchHeadline.setText("ATTENDANCE RECORDED");matchSaveStatus.setText("Saved to payroll");matchSaveStatus.setTextColor(TEAL);if(matchSymbol!=null){matchSymbol.setText("✓");matchSymbol.setTextColor(TEAL);matchSymbol.setBackground(SapphireTerminalArt.success(getResources().getDisplayMetrics().density));}
+    }
+    // A one-second informational balance, only during this employee's return receipt.
+    private void showBreakBalance(String action,String stamp,JSONObject snapshot){
+      if(!BreakBalance.isReturn(action)||!matchVisible||!foreground||matchBreakBalance==null)return;
+      handler.removeCallbacks(hideBreakBalance);
+      BreakBalance.Result balance=snapshot==null?null:BreakBalance.calculate(
+        snapshot.optLong("allowanceSeconds",-1),snapshot.optLong("previousUsedSeconds",-1),
+        snapshot.optLong("breakStartSeconds",-1),snapshot.optString("source",""),stamp);
+      if(balance==null){matchBreakBalance.setText("Break balance unavailable");matchBreakBalance.setTextColor(GOLD);}
+      else{
+        matchBreakBalance.setText(balance.label());
+        matchBreakBalance.setTextColor(balance.remainingSeconds<0?GOLD:TEAL);
+      }
+      matchBreakBalance.setVisibility(View.VISIBLE);
+      handler.postDelayed(hideBreakBalance,1000);
     }
     private void animateReceiptConfirmation(){
       if(matchSymbol==null)return;
@@ -914,7 +936,7 @@ public final class MainActivity extends Activity {
       if(grant.length()>4096||!grantId.matches("[-_a-zA-Z0-9]{32}")||server<=0||result.optLong("captureWindowMs",0)!=QueuedPunchProtocol.CAPTURE_WINDOW_MS||
          received<requestedAt||received-requestedAt>20000){grant="";grantId="";server=0;}
       if((!intent.isEmpty()||QueuedPunchProtocol.reviewAction(action))&&(!queued||grant.isEmpty()))throw new SecurityException("Review capture authorization unavailable");
-      return new PreparedChallenge(session,action,challenge,day,requestedAt,received,server,grant,grantId);
+      return new PreparedChallenge(session,action,challenge,day,requestedAt,received,server,grant,grantId,result.optJSONObject("breakReturnSnapshot"));
     }
     private boolean instantReady(long at){
       PreparedChallenge c=preparedChallenge;
@@ -1009,7 +1031,7 @@ public final class MainActivity extends Activity {
           if(isDestroyed())return;
           queuePending=queueStore.hasPending();queueMessage=QueuedPunchProtocol.reviewAction(entry.action)?"Saved on device • admin review sync pending":"Saved on device • payroll sync pending";
           if(!active(token)){refresh();return;}
-          if(foreground&&payrollSession==session)displayPending(entry,session);
+          if(foreground&&payrollSession==session){displayPending(entry,session);showBreakBalance(entry.action,entry.time,prepared.breakSnapshot);}
           if(speechReady&&speech!=null)speech.speak(QueuedPunchProtocol.reviewAction(entry.action)?"Punch captured. Administrator review pending.":"Attendance captured. Payroll sync pending.",android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"attendance-"+token);
           finishAttempt(token,"PENDING LOCAL • "+entry.action+" • "+entry.time+" MYT");
         });
@@ -1034,12 +1056,12 @@ public final class MainActivity extends Activity {
         JSONObject response=PayrollApi.https("/api/attendance-pilot/device/challenge",session.token,body);
         String challenge=response.optString("challenge"),day=response.optString("date");
         if(!response.optBoolean("ok")||challenge.isEmpty()||!day.equals(now().toLocalDate().toString()))throw new SecurityException("Invalid pilot challenge");
-        runOnUiThread(()->{if(active(token)&&foreground)showLiveBiometric(token,session,action,challenge,day);else if(active(token))finishAttempt(token,"Live verification cancelled. Nothing submitted.");});
+        runOnUiThread(()->{if(active(token)&&foreground)showLiveBiometric(token,session,action,challenge,day,response.optJSONObject("breakReturnSnapshot"));else if(active(token))finishAttempt(token,"Live verification cancelled. Nothing submitted.");});
       }catch(Exception e){runOnUiThread(()->finishAttempt(token,"Live punch not permitted: "+pilotError(e)+". No local punch saved. Refresh payroll."));}});
     }
-    private void showLiveBiometric(long token,PayrollApi.Session session,String action,String challenge,String day){
+    private void showLiveBiometric(long token,PayrollApi.Session session,String action,String challenge,String day,JSONObject snapshot){
       long at=android.os.SystemClock.elapsedRealtime();
-      showLiveBiometric(token,session,CompletableFuture.completedFuture(new PreparedChallenge(session,action,challenge,day,at)),at,false,null);
+      showLiveBiometric(token,session,CompletableFuture.completedFuture(new PreparedChallenge(session,action,challenge,day,at,0,0,"","",snapshot)),at,false,null);
     }
     private void showLiveBiometric(long token,PayrollApi.Session session,Future<PreparedChallenge> future,long tappedAt,boolean automatic,PreparedChallenge instant){
       try{
@@ -1082,7 +1104,7 @@ public final class MainActivity extends Activity {
                   acceptInsights(result.optJSONObject("insights"));
                   if(foreground&&payrollSession==session){
                     boolean cached=profileFresh(session);
-                    displayMatch(cached?cachedProfile:profile,cached?cachedPhoto:null,action,t);animateReceiptConfirmation();
+                    displayMatch(cached?cachedProfile:profile,cached?cachedPhoto:null,action,t);animateReceiptConfirmation();showBreakBalance(action,t,prepared.breakSnapshot);
                     if((!cached||cachedPhoto==null)&&(!ticket.isEmpty()||(profile!=null&&!profile.isNull("photo"))))photoNotice.setText("Loading payroll photo…");
                   }
                   if(speechReady&&speech!=null)speech.speak(action+" successful",android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"attendance-"+token);
