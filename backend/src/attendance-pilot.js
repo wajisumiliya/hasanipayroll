@@ -110,6 +110,22 @@ export function shiftInsights(row,stamp,roster){
  const actualNetSeconds=actualGrossSeconds!==null&&usedSeconds!==null&&usedSeconds<=actualGrossSeconds?actualGrossSeconds-usedSeconds:null;
  return {shift,plannedGrossSeconds,plannedNetSeconds,actualGrossSeconds,actualNetSeconds,allowanceSeconds,usedSeconds,remainingBreakSeconds,activeBreak:breakValid?activeBreak:null,lateSeconds,earlySeconds,potentialOvertimeSeconds,warnings};
 }
+// Read-only, grant-scoped snapshot for an immediate break-return estimate.
+// Payroll remains authoritative; the capture worker never waits for a network ACK.
+export function breakReturnSnapshot(row,stamp,roster,action,fallback=null){
+ if(!['MORNING OUT','AFTERNOON OUT','EVENING OUT'].includes(action))return null;
+ const period=action.split(' ')[0],start=clockSeconds(row?.[ACTION_FIELDS[period+' IN']]),at=clockSeconds(stamp.time);
+ if(start===null||at===null||start>at||present(row?.check_out)||present(row?.[ACTION_FIELDS[action]]))return null;
+ const insights=shiftInsights(row,stamp,roster);
+ if(insights.activeBreak!==period||insights.usedSeconds===null)return null;
+ const previousUsedSeconds=insights.usedSeconds-(at-start);
+ let allowanceSeconds=insights.allowanceSeconds,source='ASSIGNED';
+ if(allowanceSeconds===null&&insights.shift.state==='UNKNOWN'&&absentRoster(roster)&&Number.isInteger(fallback?.breakAllowanceMinutes)){
+  allowanceSeconds=fallback.breakAllowanceMinutes*60;source='PROVISIONAL';
+ }
+ if(!Number.isSafeInteger(allowanceSeconds)||allowanceSeconds<0||allowanceSeconds>86400||previousUsedSeconds<0||previousUsedSeconds>86400)return null;
+ return {allowanceSeconds,previousUsedSeconds,breakStartSeconds:start,source};
+}
 export function smartPlan(row,stamp,canCreate,testing=false,shiftEnd=null){
  const choices=Object.keys(ACTION_FIELDS).filter(action=>{try{if(!row&&!canCreate)return false;validatePunch(action,row,stamp.minute,testing);return true;}catch{return false;}});
  const seconds=clockSeconds(stamp.time);
@@ -392,10 +408,12 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
    if(!intentEnabled()||env.ATTENDANCE_PILOT_QUEUE_V63_ENABLED!=='1'||!await queueTable())throw fail(503,'V6.6 flexible punch is not enabled.');
   }
   if(req.body?.automatic===true&&!device)throw fail(403,'Automatic mode requires registered device.');
+  let balanceRoster=null;
   if(automatic){
    if(row&&row.branch_id!==device.branch)throw fail(403,'Registered branch has changed.');
    if(action!==undefined)throw fail(400,'Automatic mode does not accept manual action.');
    const roster=await scheduledRoster(s.date,device.branch);
+   balanceRoster=roster;
    const selected=intent===undefined?automaticForBranch(row,s,canCreate,testWindow(device,s.date),roster,device.branch):intentPunch(row,s,canCreate,testWindow(device,s.date),roster,intent,absentRoster(roster)?pilotBranchFallback(env.ATTENDANCE_PILOT_BRANCH_FALLBACKS,device.branch):null);
    if(!selected.action){
     if(!(intent===undefined?selected.message===OUTSIDE_WINDOW:selected.review===true)||req.body?.flexibleReview!==true||req.body?.queuedCapture!==true||
@@ -409,6 +427,14 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   const smart=!!device&&(req.body?.smart===true||automatic);
   if(action!==REVIEW_ACTION&&smart&&!smartPlan(row,s,canCreate,testWindow(device,s.date)).choices.includes(action))throw fail(409,'Smart punch is not available. Refresh attendance and try again.');
   const response={challenge:action===REVIEW_ACTION||intent!==undefined?null:makeChallenge(challengeSecret,action,s,issued.getTime(),smart,automatic),date:s.date,action,...(intent===undefined?{}:{intent})};
+  // Optional display data only; a missing allowance must never block a valid punch.
+  if(device&&['MORNING OUT','AFTERNOON OUT','EVENING OUT'].includes(action)&&row?.branch_id===device.branch){
+   try{
+    if(!automatic)balanceRoster=await scheduledRoster(s.date,device.branch);
+    const fallback=absentRoster(balanceRoster)?pilotBranchFallback(env.ATTENDANCE_PILOT_BRANCH_FALLBACKS,device.branch):null;
+    response.breakReturnSnapshot=breakReturnSnapshot(row,s,balanceRoster,action,fallback);
+   }catch{}
+  }
   if(automatic&&req.body?.queuedCapture===true&&env.ATTENDANCE_PILOT_QUEUE_V63_ENABLED==='1'&&await queueTable()){
    // The timestamp is generated after the read-only DB work, immediately
    // before returning the response, to reduce the terminal's clock uncertainty.

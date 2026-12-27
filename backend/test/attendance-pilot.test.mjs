@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import {clock, validatePunch, smartPlan, intentPunch, automaticPunch, shiftInsights, testWindow, requireScope, makeChallenge, readChallenge, installAttendancePilot} from '../src/attendance-pilot.js';
+import {clock, validatePunch, smartPlan, intentPunch, automaticPunch, shiftInsights, breakReturnSnapshot, testWindow, requireScope, makeChallenge, readChallenge, installAttendancePilot} from '../src/attendance-pilot.js';
 const row={is_submitted:false,status:'PRESENT',branch_id:'B'};
 const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
 const env={ATTENDANCE_PILOT_ENABLED:'1',ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY:publicKey.export({format:'der',type:'spki'}).toString('base64')};
@@ -505,6 +505,18 @@ test('V6.3 queued pilot: gated grant, signed capture time, durable receipt, lost
  assert.equal((await call('device/queued-punch',np,device)).payload.outcome,'COMMITTED');
  assert.equal(committedWrites,2);
 
+ // Immediate estimate is generated on a registered, read-only break-return grant.
+ config.ATTENDANCE_PILOT_BRANCH_FALLBACKS=JSON.stringify({B:{durationMinutes:720,breakAllowanceMinutes:90}});
+ fixed=new Date(next.serverTimeMs+20*60000);
+ const beforeReturn=await explicit();
+ assert.equal(beforeReturn.status,200);assert.equal(beforeReturn.payload.action,'MORNING OUT');
+ assert.deepEqual(beforeReturn.payload.breakReturnSnapshot,{allowanceSeconds:5400,previousUsedSeconds:0,breakStartSeconds:Number(saved.morning_in.slice(0,2))*3600+Number(saved.morning_in.slice(3,5))*60+Number(saved.morning_in.slice(6,8)),source:'PROVISIONAL'});
+ assert.equal(committedWrites,2);
+ const returnProof=signCapture(beforeReturn.payload.queueGrant,beforeReturn.payload.serverTimeMs+1000);
+ fixed=new Date(beforeReturn.payload.serverTimeMs+2000);
+ assert.equal((await call('device/queued-punch',returnProof,device)).payload.outcome,'COMMITTED');
+ assert.equal(committedWrites,3);
+
 });
 
 
@@ -542,4 +554,21 @@ test('V6.6 explicit main and arbitrary break timing, ordered slots, no guessed f
  assert.equal(pick('14:00:00','BREAK').action,null);
  r={...row,check_in:'09:00',morning_in:'10:00'};
  assert.equal(shiftInsights({...r,check_out:'18:00'},{time:'21:00:00'},roster).actualNetSeconds,null);
+});
+
+test('break-return snapshots use the actual completed intervals and roster allowance',()=>{
+ const r={...row,check_in:'09:00:00',morning_in:'10:00:00',morning_out:'10:15:00',afternoon_in:'13:00:00'};
+ const stamp={time:'13:20:00'};
+ for(const [end,allowance] of [['17:30',60],['18:00',90],['21:00',90]]){
+  const roster={shift_start:'09:00',shift_end:end,break_minutes:allowance,source:'DAILY',assignment_type:'SHIFT'};
+  assert.deepEqual(breakReturnSnapshot(r,stamp,roster,'AFTERNOON OUT'),{allowanceSeconds:allowance*60,previousUsedSeconds:900,breakStartSeconds:46800,source:'ASSIGNED'});
+ }
+ assert.deepEqual(breakReturnSnapshot(r,stamp,null,'AFTERNOON OUT',{breakAllowanceMinutes:90}),{allowanceSeconds:5400,previousUsedSeconds:900,breakStartSeconds:46800,source:'PROVISIONAL'});
+ assert.equal(breakReturnSnapshot(r,stamp,{source:'ROSTER_UNAVAILABLE'},'AFTERNOON OUT',{breakAllowanceMinutes:90}),null);
+ assert.equal(breakReturnSnapshot(r,stamp,null,'AFTERNOON OUT'),null);
+ assert.equal(breakReturnSnapshot(r,stamp,null,'MAIN OUT',{breakAllowanceMinutes:90}),null);
+ assert.equal(breakReturnSnapshot({...r,morning_out:'13:10:00'},stamp,null,'AFTERNOON OUT',{breakAllowanceMinutes:90}),null);
+ assert.equal(breakReturnSnapshot({...r,afternoon_out:'13:10:00'},stamp,null,'AFTERNOON OUT',{breakAllowanceMinutes:90}),null);
+ assert.equal(breakReturnSnapshot({...r,check_out:'13:20:00'},stamp,null,'AFTERNOON OUT',{breakAllowanceMinutes:90}),null);
+ assert.equal(breakReturnSnapshot({...r,status:'OFF'},stamp,null,'AFTERNOON OUT',{breakAllowanceMinutes:90}),null);
 });
