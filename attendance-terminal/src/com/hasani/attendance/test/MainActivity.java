@@ -66,7 +66,7 @@ public final class MainActivity extends Activity {
     private LinearLayout balanceCard;
     private android.widget.ProgressBar balanceProgress;
     private android.animation.ObjectAnimator sensorPulse;
-    private static final long BREAK_BALANCE_VISIBLE_MS=1000L;
+    private static final long BREAK_BALANCE_VISIBLE_MS=3000L;
     private android.view.ViewTreeObserver.OnPreDrawListener balanceDrawListener;
     private void cancelBalanceDraw(){
       if(balanceDrawListener!=null&&balanceCard!=null){
