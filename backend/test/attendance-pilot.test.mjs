@@ -329,3 +329,103 @@ test('V6.2 fast ACK: commit before response, photo isolated by short-lived exact
  assert.equal((await call('device/punch-profile',receipt,device)).status,403);
  assert.equal(photos,1);assert.equal(commits,1);
 });
+
+test('V6.3 queued pilot: gated grant, signed capture time, durable receipt, lost response, conflict and admin recovery',async()=>{
+ const config={...env};
+ const day='2026-12-27';
+ let fixed=new Date(day+'T00:15:00Z'),saved=null,receiptMap=new Map(),committedWrites=0,tableReady=true,paused=false,active=true,failCommit=false;
+ const routes={};const app={get:(p,...h)=>routes[p]=h.at(-1),post:(p,...h)=>routes[p]=h.at(-1)};
+ const sql=async(sql,params,tx=null)=>{
+  if(sql.startsWith('SELECT to_regclass'))return {rows:[{ready:tableReady}]};
+  if(sql.startsWith('SELECT e.branch_id'))return {rows:active?[{branch_id:'B',name:'Synthetic Pilot'}]:[]};
+  const current=tx?tx.row:saved;
+  if(sql.startsWith('SELECT to_jsonb'))return {rows:current?[{row:current}]:[]};
+  if(sql.includes('FROM public.daily_rosters')||sql.includes('FROM public.monthly_rosters'))return {rows:[]};
+  if(sql.startsWith('SELECT grant_id'))return {rows:(tx?tx.receipts:receiptMap).has(params[0])?[(tx?tx.receipts:receiptMap).get(params[0])]:[]};
+  if(sql.startsWith('INSERT INTO app_private.attendance_pilot_v63_receipts')){
+   assert.ok(tx);const [grant_id,proof_hash,employee_id,branch_id,device_key,attendance_date,action,capture_ms,saved_time,outcome]=params;
+   assert.equal(tx.receipts.has(grant_id),false);tx.receipts.set(grant_id,{grant_id,proof_hash,employee_id,branch_id,device_key,attendance_date,action,capture_ms:String(capture_ms),saved_time,outcome});return {rowCount:1,rows:[]};
+  }
+  if(sql.startsWith('INSERT INTO public.attendance')){
+   assert.ok(tx);assert.equal(tx.row,null);tx.row={...row,attendance_date:params[2],check_in:params[3]};tx.writes++;return {rowCount:1,rows:[{saved_time:params[3]}]};
+  }
+  if(sql.startsWith('UPDATE public.attendance')){
+   assert.ok(tx);const field=sql.match(/SET ([a-z_]+)=/)[1];assert.equal(tx.row[field]==null,true);
+   tx.row={...tx.row,[field]:params[0]};tx.writes++;return {rowCount:1,rows:[{saved_time:params[0]}]};
+  }
+  return {rows:[]};
+ };
+ const pool={query:(s,p)=>sql(s,p),connect:async()=>{
+  const tx={row:saved&&{...saved},receipts:new Map(receiptMap),writes:0};
+  return {query:async(s,p)=>{
+    if(s==='COMMIT'){if(failCommit)throw Error('commit rejected');saved=tx.row;receiptMap=tx.receipts;committedWrites+=tx.writes;return {rows:[]};}
+    return sql(s,p,tx);
+   },release(){}};
+ }};
+ installAttendancePilot(app,{authenticate(){},pool,challengeSecret:'secret',env:config,now:()=>fixed,devicePolicy:async()=>{if(paused)throw Object.assign(Error('paused'),{status:503});}});
+ const call=async(path,body,identity={})=>{let status=200,payload;await routes['/api/attendance-pilot/'+path]({...identity,body},{set(){},status(s){status=s;return this;},json(p){payload=p;return this;}});return {status,payload};};
+ const admin={user:{role:'admin',isActive:true}};
+ const enroll=async()=>{
+  const c=(await call('register-challenge',{employeeId:'HED2073',branchId:'B',publicKey:env.ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY},admin)).payload.challenge;
+  const r=await call('register',{challenge:c,signature:sign('sha256',Buffer.from(c),privateKey).toString('base64')},admin);
+  assert.equal(r.status,200);return {headers:{authorization:'Bearer '+r.payload.deviceToken}};
+ };
+ const device=await enroll();
+ const request=()=>call('device/challenge',{automatic:true,queuedCapture:true},device);
+ const signCapture=(grant,captureMs)=>({grant,captureMs,signature:sign('sha256',Buffer.from('hasani-pilot-queued-v63:'+grant+':'+captureMs),privateKey).toString('base64')});
+ assert.equal((await request()).payload.queueGrant,undefined);
+ config.ATTENDANCE_PILOT_QUEUE_V63_ENABLED='1';tableReady=false;
+ assert.equal((await request()).payload.queueGrant,undefined);tableReady=true;
+ assert.equal((await call('device/challenge',{automatic:true,queuedCapture:true})).status,401);
+ const grant=(await request()).payload;
+ assert.ok(grant.queueGrant);assert.equal(grant.action,'MAIN IN');assert.equal(grant.captureWindowMs,90000);
+ const capture=grant.serverTimeMs+5000,proof=signCapture(grant.queueGrant,capture);
+ fixed=new Date(capture+15000);
+ assert.equal((await call('device/queued-punch',{...proof,signature:'AA=='},device)).status,403);
+ assert.equal((await call('device/queued-punch',{...proof,captureMs:capture+1},device)).status,403);
+ assert.equal((await call('device/queued-punch',proof)).status,401);
+ const other=await enroll();assert.notEqual(other.headers.authorization,device.headers.authorization);
+ assert.equal((await call('device/queued-punch',proof,other)).status,403);
+ const afterWindow=signCapture(grant.queueGrant,grant.serverTimeMs+90001);
+ assert.equal((await call('device/queued-punch',afterWindow,device)).status,403);
+ config.ATTENDANCE_PILOT_QUEUE_V63_ENABLED='0';assert.equal((await call('device/queued-punch',proof,device)).status,503);config.ATTENDANCE_PILOT_QUEUE_V63_ENABLED='1';
+ paused=true;assert.equal((await call('device/queued-punch',proof,device)).status,503);paused=false;
+ active=false;assert.equal((await call('device/queued-punch',proof,device)).status,403);active=true;
+ tableReady=false;assert.equal((await call('device/queued-punch',proof,device)).status,503);tableReady=true;
+ assert.equal(committedWrites,0);assert.equal(receiptMap.size,0);
+ failCommit=true;assert.equal((await call('device/queued-punch',proof,device)).status,503);failCommit=false;
+ assert.equal(committedWrites,0);assert.equal(receiptMap.size,0);assert.equal(saved,null);
+ const first=await call('device/queued-punch',proof,device);
+ assert.equal(first.status,200,JSON.stringify(first));assert.equal(first.payload.outcome,'COMMITTED');
+ assert.equal(first.payload.grantId,grant.grantId);assert.equal(first.payload.captureMs,capture);
+ assert.equal(first.payload.time,'08:15:05');assert.equal(saved.check_in,'08:15:05');assert.equal(committedWrites,1);assert.equal(receiptMap.size,1);
+ const retry=await call('device/queued-punch',proof,device);assert.equal(retry.payload.outcome,'COMMITTED');assert.equal(committedWrites,1);
+ // Exact receipt remains recoverable after the automatic-upload deadline.
+ fixed=new Date(capture+800000);
+ assert.equal((await call('device/queued-punch',proof,device)).payload.outcome,'COMMITTED');
+ assert.equal((await call('device/queued-punch',signCapture(grant.queueGrant,capture+1000),device)).status,409);
+ assert.equal(committedWrites,1);
+ // A later captured break that has expired may not auto-post. It remains
+ // reviewable by unrestricted admin and cannot post after review.
+ fixed=new Date(day+'T02:30:00Z');
+ const g2=(await request()).payload;assert.equal(g2.action,'MORNING IN');const p2=signCapture(g2.queueGrant,g2.serverTimeMs+1000);
+ fixed=new Date(g2.serverTimeMs+601001);
+ assert.equal((await call('device/queued-punch',p2,device)).status,409);assert.equal(committedWrites,1);
+ assert.equal((await call('queue-review',{...p2,acknowledge:'REVIEWED_IN_PAYROLL'},req)).status,403);
+ assert.equal((await call('queue-review',{...p2,acknowledge:'REVIEWED_IN_PAYROLL'},{user:{...admin.user,admin_scope:'attendance'}})).status,403);
+ assert.equal((await call('queue-review',p2,admin)).status,400);
+ paused=true;
+ const review=await call('queue-review',{...p2,acknowledge:'REVIEWED_IN_PAYROLL'},admin);
+ assert.equal(review.status,200);assert.equal(review.payload.outcome,'REVIEWED');assert.equal(committedWrites,1);
+ paused=false;
+ assert.equal((await call('device/queued-punch',p2,device)).payload.outcome,'REVIEWED');assert.equal(committedWrites,1);
+ // A new grant during a valid period cannot reorder an already recorded later punch.
+ fixed=new Date(day+'T03:00:00Z');
+ const g3=(await request()).payload;assert.equal(g3.action,'MORNING IN');
+ const p3=signCapture(g3.queueGrant,g3.serverTimeMs+1000);fixed=new Date(g3.serverTimeMs+12000);
+ saved.morning_in='11:00:10';
+ assert.equal((await call('device/queued-punch',p3,device)).status,409);assert.equal(committedWrites,1);
+ // Submitted attendance remains locked even if the grant was valid before submission.
+ delete saved.morning_in; saved.is_submitted=true;
+ assert.equal((await call('device/queued-punch',p3,device)).status,409);assert.equal(committedWrites,1);
+});
