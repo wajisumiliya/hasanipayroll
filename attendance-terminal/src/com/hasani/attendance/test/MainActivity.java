@@ -67,7 +67,7 @@ public final class MainActivity extends Activity {
     private boolean royalWide;
     private boolean matchVisible=false;
     private boolean smartFlow=false;
-    private Button scanButton;
+    private Button scanButton, onlineFallback;
     private final Button[] terminalActions=new Button[8];
     private final TextView[] terminalTimes=new TextView[8];
     private TextView timelineText, terminalConnection, profileSummary;
@@ -104,8 +104,11 @@ public final class MainActivity extends Activity {
     private PreparedChallenge preparedChallenge;
     private PendingPunchStore queueStore;
     private final ExecutorService queueWorker=Executors.newSingleThreadExecutor();
+    // Local biometric proof never waits on either payroll or sync HTTP workers.
+    private final ExecutorService captureWorker=Executors.newSingleThreadExecutor();
     private boolean queuePending,queueSyncBusy,queueGrantReady;
-    private volatile boolean queueEncryptionReady=false;
+    private volatile boolean queueEncryptionReady=false,queueEncryptionFailed=false;
+    private String warmStatus="Preparing secure instant capture…";
     private String queueMessage="",pendingMatchId="";
     private JSONObject cachedProfile;
     private android.graphics.Bitmap cachedPhoto;
@@ -147,7 +150,11 @@ public final class MainActivity extends Activity {
       queueStore=new PendingPunchStore(this);
       queuePending=queueStore.hasPending();
       queueMessage=queuePending?"Pending attendance • automatic sync":"";
-      queueWorker.execute(()->{try{queueStore.prepare();queueEncryptionReady=true;}catch(Exception ignored){queueEncryptionReady=false;}});
+      queueWorker.execute(()->{
+        try{queueStore.prepare();queueEncryptionReady=true;android.util.Log.i("HasaniPunchLatency","queue_storage_state=READY");}
+        catch(Exception ignored){queueEncryptionReady=false;queueEncryptionFailed=true;android.util.Log.w("HasaniPunchLatency","queue_storage_state=ERROR");}
+        runOnUiThread(()->{if(!isDestroyed())showTab();});
+      });
       migrateLegacy();
       ScrollView scroll=new ScrollView(this);
       scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
@@ -188,7 +195,7 @@ public final class MainActivity extends Activity {
       header.addView(logo,new LinearLayout.LayoutParams(wide?dp(Math.max(124,Math.min(210,cfg.screenWidthDp/6))):-1,dp(wide?Math.max(42,Math.min(72,heroHeight/6)):54)));logo.setVisibility(View.VISIBLE);
       LinearLayout heading=new LinearLayout(this);heading.setOrientation(LinearLayout.VERTICAL);heading.setPadding(dp(wide?18:0),dp(8),dp(8),dp(6));
       heading.addView(text("Hasani Smart Attendance",wide?22:19,INK,true));
-      gap(heading,text("V6.3 • Instant Punch Edition",wide?14:12,GOLD,true),3);
+      gap(heading,text("V6.4 • Instant Punch Edition",wide?14:12,GOLD,true),3);
       header.addView(heading,new LinearLayout.LayoutParams(wide?0:-1,-2,wide?1f:0f));
       header.setBackgroundColor(Color.TRANSPARENT);header.setElevation(0);header.setPadding(0,0,0,0);
       LinearLayout clock=new LinearLayout(this);royalClock=clock;clock.setOrientation(LinearLayout.VERTICAL);clock.setGravity(wide?Gravity.CENTER_VERTICAL:Gravity.CENTER);
@@ -241,6 +248,10 @@ public final class MainActivity extends Activity {
       if(wide)tabs.addView(scanButton,new LinearLayout.LayoutParams(dp(circle),dp(circle)));else gap(tabs,scanButton,10);scanButton.setOnClickListener(v->startSmartScan());
       TextView pilotLabel=text("Android pilot • HED2073\nEither enrolled thumb · automatic punch",wide?12:13,MUTED,false);pilotLabel.setGravity(Gravity.CENTER);gap(tabs,pilotLabel,6);
       queueStatus=text("",wide?12:13,GOLD,true);queueStatus.setGravity(Gravity.CENTER);gap(tabs,queueStatus,6);
+      onlineFallback=button("USE ONLINE SAVE (SLOWER)",0xff293f57,GOLD);gap(tabs,onlineFallback,6);
+      onlineFallback.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Online payroll save")
+        .setMessage("Instant capture is not ready. This explicitly uses the slower live payroll connection and waits for confirmation.")
+        .setNegativeButton("Wait for instant capture",null).setPositiveButton("Use online save",(d,w)->startOnlineScan()).show());
       Button methods=button("PIN • NFC • QR ATTENDANCE",0xff293f57,GOLD);gap(tabs,methods,8);methods.setOnClickListener(v->{if(!busy&&!choosingAction)startActivity(new Intent(this,PayrollMethodsActivity.class));});
       Button testMethods=button("METHOD TEST / LOCAL PC",0xff293f57,GOLD);gap(managementPanel,testMethods,8);testMethods.setOnClickListener(v->{if(!busy)startActivity(new Intent(this,MethodsActivity.class));});
       mainTab.setOnClickListener(v->selectAction(false));breakTab.setOnClickListener(v->selectAction(true));
@@ -538,9 +549,15 @@ public final class MainActivity extends Activity {
     private void returnAfterPunch(){if(!busy&&!managementOpen)showHome();}
     private void showTab(){
       boolean home=!managementOpen&&!matchVisible;
-      queueStatus.setText(queuePending?(queueMessage.isEmpty()?"Attendance pending • syncing":queueMessage):
-        queueMessage.isEmpty()?(queueGrantReady?"Instant capture ready • auto sync":"Online attendance • secure connection"):queueMessage);
-      queueStatus.setTextColor(queuePending?GOLD:TEAL);
+      queueGrantReady=instantReady(android.os.SystemClock.elapsedRealtime());
+      String status=queuePending?(queueMessage.isEmpty()?"Attendance pending • syncing":queueMessage):
+        queueGrantReady?"Instant capture ready • auto sync":
+        queueEncryptionFailed?"Secure local storage unavailable • administrator review":
+        !queueEncryptionReady?"Preparing encrypted local storage…":
+        payrollSession==null?"Register to enable instant capture":warmStatus;
+      if(!queuePending&&!queueMessage.isEmpty()&&queueMessage.startsWith("Last punch synchronized"))status+="\n"+queueMessage;
+      queueStatus.setText(status);
+      queueStatus.setTextColor(queueGrantReady&&!queuePending?TEAL:GOLD);
       tabs.setVisibility(home?View.VISIBLE:View.GONE);
       if(royalWide)royalClock.setVisibility(home?View.VISIBLE:View.GONE);
       if(dualThumbGuide!=null)dualThumbGuide.setVisibility(home?View.VISIBLE:View.GONE);
@@ -557,7 +574,12 @@ public final class MainActivity extends Activity {
       feedback.setVisibility(!matchVisible&&feedback.length()>0?View.VISIBLE:View.GONE);
       matchCard.setVisibility(matchVisible?View.VISIBLE:View.GONE);
       enable(homeButton,!busy);enable(managementButton,!busy);
-      enable(scanButton,home&&!busy&&!queuePending&&registered&&ready());
+      boolean eligible=home&&!busy&&!queuePending&&registered&&ready();
+      // A tap on the primary scanner must never start an HTTP request or wait for one.
+      scanButton.setText(queuePending?"SYNC PENDING":queueGrantReady?"TOUCH TO SCAN":registered?"PREPARING":"TOUCH TO SCAN");
+      enable(scanButton,eligible&&queueGrantReady);
+      onlineFallback.setVisibility(eligible&&!queueGrantReady?View.VISIBLE:View.GONE);
+      enable(onlineFallback,eligible&&!queueGrantReady);
     }
     @Override public void onBackPressed(){if(busy)return;if(actionSelected||managementOpen)showHome();else super.onBackPressed();}
 
@@ -762,8 +784,8 @@ public final class MainActivity extends Activity {
       if(e instanceof PayrollApi.Failure||e instanceof SecurityException)return e.getMessage();
       return "Connection or device key unavailable; check internet and device link";
     }
-    private PreparedChallenge requestAutomaticChallenge(PayrollApi.Session session,long requestedAt)throws Exception {
-      JSONObject result=PayrollApi.https("/api/attendance-pilot/device/challenge",session.token,new JSONObject().put("automatic",true).put("queuedCapture",true));
+    private PreparedChallenge requestAutomaticChallenge(PayrollApi.Session session,long requestedAt,boolean queued)throws Exception {
+      JSONObject result=PayrollApi.https("/api/attendance-pilot/device/challenge",session.token,new JSONObject().put("automatic",true).put("queuedCapture",queued));
       final long received=android.os.SystemClock.elapsedRealtime();
       String action=result.optString("action"),challenge=result.optString("challenge"),day=result.optString("date");
       if(!result.optBoolean("ok")||PunchRules.bit(action)==0||challenge.isEmpty()||!day.equals(now().toLocalDate().toString()))throw new SecurityException("Automatic challenge unavailable");
@@ -773,29 +795,51 @@ public final class MainActivity extends Activity {
          received<requestedAt||received-requestedAt>20000){grant="";grantId="";server=0;}
       return new PreparedChallenge(session,action,challenge,day,requestedAt,received,server,grant,grantId);
     }
-    private void invalidatePreparedChallenge(){preparedChallenge=null;queueGrantReady=false;warmingFuture=null;warmingSession=null;warmEpoch++;}
+    private boolean instantReady(long at){
+      PreparedChallenge c=preparedChallenge;
+      return !queuePending&&!busy&&queueEncryptionReady&&c!=null&&c.session==payrollSession&&
+        QueuedPunchProtocol.readyForPrompt(c.grant,c.serverAt,c.requestedAt,c.receivedAt,at,c.day,now().toLocalDate().toString());
+    }
+    private void invalidatePreparedChallenge(){preparedChallenge=null;queueGrantReady=false;warmingFuture=null;warmingSession=null;warmEpoch++;warmStatus="Preparing secure instant capture…";}
     private void warmChallenge(){
-      long at=android.os.SystemClock.elapsedRealtime();
-      if(queueGrantReady&&(preparedChallenge==null||preparedChallenge.session!=payrollSession||!preparedChallenge.queueUsable(at)||
-          !TerminalPresentation.preparedChallengeUsable(preparedChallenge.requestedAt,at,preparedChallenge.day,now().toLocalDate().toString()))){queueGrantReady=false;if(!queuePending&&!busy)showTab();}
+      final long at=android.os.SystemClock.elapsedRealtime();
+      boolean fresh=instantReady(at);
+      if(queueGrantReady!=fresh){queueGrantReady=fresh;if(!fresh)warmStatus="Refreshing secure instant capture…";if(!queuePending&&!busy)showTab();}
       if(!foreground||busy||queuePending||managementOpen||matchVisible||payrollSession==null||warmingChallenge||at<nextWarmAt)return;
       if(!ready()||!linked())return;
-      nextWarmAt=at+30000;warmingChallenge=true;
+      warmingChallenge=true;
       final PayrollApi.Session session=payrollSession;final long epoch=warmEpoch;
       warmingSession=session;warmingEpoch=epoch;
-      FutureTask<PreparedChallenge> task=new FutureTask<>(()->requestAutomaticChallenge(session,at));
+      FutureTask<PreparedChallenge> task=new FutureTask<>(()->requestAutomaticChallenge(session,at,true));
       warmingFuture=task;
       challengeWorker.execute(()->{
         task.run();
-        PreparedChallenge result=null;
-        try{result=task.get();}catch(Exception ignored){}
-        final PreparedChallenge candidate=result;
+        PreparedChallenge result=null;String reason="Secure capture unavailable • retrying";String code="NETWORK_ERROR";
+        try{
+          result=task.get();
+          code=result.grant.isEmpty()?"MISSING_GRANT":"RECEIVED";
+          if(result.grant.isEmpty())reason="Payroll did not issue instant authorization • retrying";
+        }catch(Exception ignored){
+          Throwable cause=ignored instanceof ExecutionException?ignored.getCause():ignored;
+          if(cause instanceof PayrollApi.Failure){
+            PayrollApi.Failure f=(PayrollApi.Failure)cause;code="HTTP_"+f.code;
+            reason=f.code==409?f.getMessage():f.code==401||f.code==403?"Secure capture denied • check administrator registration":"Payroll connection unavailable • retrying";
+          }
+        }
+        final PreparedChallenge candidate=result;final String message=reason,diagnostic=code;
+        final long duration=android.os.SystemClock.elapsedRealtime()-at;
         runOnUiThread(()->{
           warmingChallenge=false;
           if(warmingFuture==task){warmingFuture=null;warmingSession=null;}
           if(!isDestroyed()&&foreground&&!busy&&!managementOpen&&!matchVisible&&epoch==warmEpoch&&session==payrollSession){
-            // A failed refresh must not erase a still-usable prefetched challenge.
-            if(candidate!=null){preparedChallenge=candidate;queueGrantReady=queueEncryptionReady&&candidate.queueUsable(android.os.SystemClock.elapsedRealtime());if(!queuePending){queueMessage="";showTab();}}
+            // Do not replace a still-ready grant with a legacy/malformed response.
+            if(candidate!=null&&!candidate.grant.isEmpty()&&QueuedPunchProtocol.readyForPrompt(candidate.grant,candidate.serverAt,candidate.requestedAt,candidate.receivedAt,
+              android.os.SystemClock.elapsedRealtime(),candidate.day,now().toLocalDate().toString()))preparedChallenge=candidate;
+            boolean usable=instantReady(android.os.SystemClock.elapsedRealtime());
+            queueGrantReady=usable;warmStatus=usable?"Instant capture ready • auto sync":message;
+            nextWarmAt=android.os.SystemClock.elapsedRealtime()+(usable?QueuedPunchProtocol.PREFETCH_REFRESH_MS:QueuedPunchProtocol.PREFETCH_RETRY_MS);
+            android.util.Log.i("HasaniPunchLatency","queue_grant_state="+(usable?"READY":diagnostic)+" grant_request_ms="+duration);
+            if(!queuePending)showTab();
           }
         });
       });
@@ -804,25 +848,59 @@ public final class MainActivity extends Activity {
     private void startSmartScan(String ignored){
       if(busy||queuePending||payrollSession==null||!ready()||!linked())return;
       final long at=android.os.SystemClock.elapsedRealtime();
+      if(!instantReady(at)){showTab();return;}
+      final PreparedChallenge warmed=preparedChallenge;
       handler.removeCallbacks(returnToClock);handler.removeCallbacks(deferredRefresh);
       payrollEpoch++;payrollBusy=false;
       clearMatch();smartFlow=true;actionSelected=true;managementOpen=false;
       final PayrollApi.Session session=payrollSession;final long token=++generation;
-      PreparedChallenge warmed=preparedChallenge;
-      Future<PreparedChallenge> challenge;
-      if(warmed!=null&&warmed.session==session&&TerminalPresentation.preparedChallengeUsable(warmed.requestedAt,at,warmed.day,now().toLocalDate().toString())){
-        challenge=CompletableFuture.completedFuture(warmed);
-      }else if(warmingFuture!=null&&warmingEpoch==warmEpoch&&warmingSession==session){
-        // Reuse an already-running request instead of asking the server twice.
-        challenge=warmingFuture;
-      }else{
-        challenge=challengeWorker.submit(()->requestAutomaticChallenge(session,at));
-      }
       invalidatePreparedChallenge();
       busy=true;feedback.setText("Scan your fingerprint");refresh();
-      // Android authenticates a per-use CryptoObject while payroll prepares the
-      // challenge. No signature is produced until BOTH operations succeed.
-      showLiveBiometric(token,session,challenge,at,true);
+      // A completed, preloaded grant only. No Future.get or network fallback.
+      showLiveBiometric(token,session,null,at,true,warmed);
+    }
+    private void startOnlineScan(){
+      if(busy||queuePending||payrollSession==null||!ready()||!linked())return;
+      final long at=android.os.SystemClock.elapsedRealtime();
+      handler.removeCallbacks(returnToClock);handler.removeCallbacks(deferredRefresh);
+      payrollEpoch++;payrollBusy=false;clearMatch();smartFlow=true;actionSelected=true;managementOpen=false;
+      final PayrollApi.Session session=payrollSession;final long token=++generation;
+      Future<PreparedChallenge> challenge;
+      if(warmingFuture!=null&&warmingEpoch==warmEpoch&&warmingSession==session)challenge=warmingFuture;
+      else challenge=challengeWorker.submit(()->requestAutomaticChallenge(session,at,false));
+      invalidatePreparedChallenge();busy=true;feedback.setText("Online payroll save • scan your fingerprint");refresh();
+      android.util.Log.i("HasaniPunchLatency","capture_path=EXPLICIT_ONLINE");
+      showLiveBiometric(token,session,challenge,at,true,null);
+    }
+    private void persistInstant(long token,PayrollApi.Session session,PreparedChallenge prepared,Signature sig,long verifiedAt){
+      try{
+        if(prepared.session!=session||!queueEncryptionReady||!prepared.queueUsable(verifiedAt)||
+          !TerminalPresentation.preparedChallengeUsable(prepared.requestedAt,verifiedAt,prepared.day,now().toLocalDate().toString()))
+          throw new SecurityException("Capture authorization expired; wait for ready and scan again.");
+        final long captureMs=QueuedPunchProtocol.captureMillis(prepared.serverAt,prepared.receivedAt,verifiedAt,prepared.day);
+        sig.update(QueuedPunchProtocol.payload(prepared.grant,captureMs));
+        String proof=android.util.Base64.encodeToString(sig.sign(),android.util.Base64.NO_WRAP);
+        PendingPunchStore.Entry entry=new PendingPunchStore.Entry(prepared.grant,prepared.grantId,proof,
+          QueuedPunchProtocol.tokenFingerprint(session.token),prepared.day,prepared.action,captureMs,false);
+        queueStore.save(entry);
+        android.util.Log.i("HasaniPunchLatency","verified_to_durable_queue_ms="+(android.os.SystemClock.elapsedRealtime()-verifiedAt));
+        runOnUiThread(()->{
+          if(isDestroyed())return;
+          queuePending=queueStore.hasPending();queueMessage="Saved on device • payroll sync pending";
+          if(!active(token)){refresh();return;}
+          if(foreground&&payrollSession==session)displayPending(entry,session);
+          if(speechReady&&speech!=null)speech.speak("Attendance captured. Payroll sync pending.",android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"attendance-"+token);
+          finishAttempt(token,"PENDING LOCAL • "+entry.action+" • "+entry.time+" MYT");
+        });
+      }catch(Exception e){
+        android.util.Log.w("HasaniPunchLatency","capture_path=LOCAL_NOT_CONFIRMED");
+        runOnUiThread(()->{
+          if(!active(token))return;
+          queuePending=queueStore.hasPending();
+          if(queuePending)queueMessage="Pending capture requires verification";
+          finishAttempt(token,queuePending?"Local capture requires review. No online save attempted.":"Local capture not confirmed. Wait for ready and scan again.");
+        });
+      }
     }
     private void requestLivePunch(String action){requestLivePunch(action,false);}
     private void requestLivePunch(String action,boolean smart){
@@ -840,9 +918,9 @@ public final class MainActivity extends Activity {
     }
     private void showLiveBiometric(long token,PayrollApi.Session session,String action,String challenge,String day){
       long at=android.os.SystemClock.elapsedRealtime();
-      showLiveBiometric(token,session,CompletableFuture.completedFuture(new PreparedChallenge(session,action,challenge,day,at)),at,false);
+      showLiveBiometric(token,session,CompletableFuture.completedFuture(new PreparedChallenge(session,action,challenge,day,at)),at,false,null);
     }
-    private void showLiveBiometric(long token,PayrollApi.Session session,Future<PreparedChallenge> future,long tappedAt,boolean automatic){
+    private void showLiveBiometric(long token,PayrollApi.Session session,Future<PreparedChallenge> future,long tappedAt,boolean automatic,PreparedChallenge instant){
       try{
         cancellation=new CancellationSignal();
         BiometricPrompt.Builder builder=new BiometricPrompt.Builder(this).setTitle("Scan fingerprint").setSubtitle("Smart Attendance").setDescription("Verify to record your attendance.").setNegativeButton("Cancel",getMainExecutor(),(d,w)->finishAttempt(token,"Cancelled. No punch submitted."));
@@ -855,35 +933,17 @@ public final class MainActivity extends Activity {
               final Signature sig=r.getCryptoObject().getSignature();
               if(sig==null)throw new SecurityException();
               final long verifiedAt=android.os.SystemClock.elapsedRealtime();
-              feedback.setText("Fingerprint verified • saving attendance…");
+              feedback.setText(instant!=null?"Fingerprint verified • saving on device…":"Fingerprint verified • waiting for online payroll…");
+              if(instant!=null){
+                captureWorker.execute(()->persistInstant(token,session,instant,sig,verifiedAt));
+                return;
+              }
               payrollWorker.execute(()->{try{
                 PreparedChallenge prepared;
                 try{prepared=future.get(25,TimeUnit.SECONDS);}catch(ExecutionException e){if(e.getCause() instanceof Exception)throw (Exception)e.getCause();throw e;}
                 if(prepared.session!=session||!TerminalPresentation.preparedChallengeUsable(prepared.requestedAt,android.os.SystemClock.elapsedRealtime(),prepared.day,now().toLocalDate().toString()))throw new SecurityException("Challenge expired; scan again.");
                 final String action=prepared.action,day=prepared.day;
-                // With a fresh server grant, sign the estimated scan instant
-                // and durably encrypt it BEFORE any success feedback. Do not
-                // submit it on this worker or wait for the payroll network.
-                if(automatic&&queueEncryptionReady&&prepared.queueUsable(verifiedAt)){
-                  final long captureMs=QueuedPunchProtocol.captureMillis(prepared.serverAt,prepared.receivedAt,verifiedAt,day);
-                  sig.update(QueuedPunchProtocol.payload(prepared.grant,captureMs));
-                  String proof=android.util.Base64.encodeToString(sig.sign(),android.util.Base64.NO_WRAP);
-                  PendingPunchStore.Entry entry=new PendingPunchStore.Entry(prepared.grant,prepared.grantId,proof,
-                    QueuedPunchProtocol.tokenFingerprint(session.token),day,action,captureMs,false);
-                  queueStore.save(entry);
-                  android.util.Log.i("HasaniPunchLatency","verified_to_durable_queue_ms="+(android.os.SystemClock.elapsedRealtime()-verifiedAt));
-                  runOnUiThread(()->{
-                    if(isDestroyed())return;
-                    queuePending=queueStore.hasPending();queueMessage="Saved on device • payroll sync pending";
-                    if(!active(token)){refresh();return;}
-                    if(foreground&&payrollSession==session)displayPending(entry,session);
-                    if(speechReady&&speech!=null)speech.speak("Attendance captured. Payroll sync pending.",android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"attendance-"+token);
-                    finishAttempt(token,"PENDING LOCAL • "+action+" • "+entry.time+" MYT");
-                  });
-                  return;
-                }
-                // Cold start or disabled queue: preserve the existing live
-                // protocol instead of claiming an unvalidated offline capture.
+                // Only an explicitly selected online flow reaches this branch.
                 sig.update(prepared.challenge.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 String proof=android.util.Base64.encodeToString(sig.sign(),android.util.Base64.NO_WRAP);
                 JSONObject result=PayrollApi.https("/api/attendance-pilot/device/punch",session.token,new JSONObject().put("challenge",prepared.challenge).put("signature",proof).put("fastAck",automatic));
@@ -987,7 +1047,7 @@ public final class MainActivity extends Activity {
     }
     private boolean active(long t){return busy&&t==generation&&!isDestroyed();}
     private void finishAttempt(long t,String message){
-      if(!active(t))return;busy=false;cancellation=null;invalidatePreparedChallenge();nextWarmAt=android.os.SystemClock.elapsedRealtime()+((message.startsWith("LIVE SAVED")||message.startsWith("PENDING LOCAL"))?30000:0);feedback.setText(message);refresh();
+      if(!active(t))return;busy=false;cancellation=null;invalidatePreparedChallenge();nextWarmAt=android.os.SystemClock.elapsedRealtime()+((message.startsWith("LIVE SAVED")||message.startsWith("PENDING LOCAL"))?QueuedPunchProtocol.POST_PUNCH_PREFETCH_MS:0);feedback.setText(message);refresh();
       if(actionSelected&&(message.startsWith("LIVE SAVED")||message.startsWith("LOCAL SAVED")||message.startsWith("PENDING LOCAL"))){
         handler.removeCallbacks(returnToClock);handler.postDelayed(returnToClock,3000);
       }
@@ -1004,6 +1064,6 @@ public final class MainActivity extends Activity {
     }
     @Override public void onResume(){super.onResume();foreground=true;queuePending=queueStore.hasPending();if(!queuePending&&queueMessage.startsWith("Pending"))queueMessage="";handler.removeCallbacks(ticker);handler.post(ticker);refresh();restoreDevice();}
     @Override public void onPause(){foreground=false;cachedProfile=null;cachedPhoto=null;cachedProfileSession=null;invalidatePreparedChallenge();nextWarmAt=0;handler.removeCallbacks(ticker);clearMatch();if(matchCard!=null)matchCard.setVisibility(View.GONE);super.onPause();}
-    @Override public void onDestroy(){payrollEpoch++;payrollSession=null;payrollWorker.shutdownNow();statusWorker.shutdownNow();challengeWorker.shutdownNow();profileWorker.shutdownNow();queueWorker.shutdownNow();handler.removeCallbacks(queueTicker);invalidatePreparedChallenge();handler.removeCallbacks(deferredRefresh);generation++;busy=false;if(cancellation!=null)cancellation.cancel();handler.removeCallbacks(ticker);handler.removeCallbacks(returnToClock);if(speech!=null)speech.shutdown();super.onDestroy();}
+    @Override public void onDestroy(){payrollEpoch++;payrollSession=null;payrollWorker.shutdownNow();statusWorker.shutdownNow();challengeWorker.shutdownNow();profileWorker.shutdownNow();queueWorker.shutdownNow();captureWorker.shutdown();handler.removeCallbacks(queueTicker);invalidatePreparedChallenge();handler.removeCallbacks(deferredRefresh);generation++;busy=false;if(cancellation!=null)cancellation.cancel();handler.removeCallbacks(ticker);handler.removeCallbacks(returnToClock);if(speech!=null)speech.shutdown();super.onDestroy();}
 }
 

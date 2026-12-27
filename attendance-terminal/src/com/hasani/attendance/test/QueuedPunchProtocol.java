@@ -11,6 +11,18 @@ final class QueuedPunchProtocol {
     static final long SYNC_INTERVAL_MS=10000L;
     static final long CAPTURE_WINDOW_MS=90000L;
     static final long CLIENT_CAPTURE_MS=60000L;
+    static final long PROMPT_RESERVE_MS=10000L;
+    static final long PREFETCH_REFRESH_MS=15000L;
+    static final long PREFETCH_RETRY_MS=5000L;
+    static final long POST_PUNCH_PREFETCH_MS=25000L;
+    /** A scan may start only with enough time left in a received, same-day grant. */
+    static boolean readyForPrompt(String grant,long serverAt,long requestedAt,long receivedAt,long now,String day,String today){
+        if(grant==null||grant.isEmpty()||grant.length()>4096||requestedAt<0||receivedAt<requestedAt||
+           receivedAt-requestedAt>20000L||now<receivedAt||now>Long.MAX_VALUE-PROMPT_RESERVE_MS||day==null||!day.equals(today))
+            return false;
+        long latest=now+PROMPT_RESERVE_MS;
+        return TerminalPresentation.preparedChallengeUsable(requestedAt,latest,day,today)&&captureMillis(serverAt,receivedAt,latest,day)>0;
+    }
     private QueuedPunchProtocol(){}
     static long captureMillis(long serverAt,long receivedElapsed,long verifiedElapsed,String day) {
         if(serverAt<=0||receivedElapsed<0||verifiedElapsed<receivedElapsed||verifiedElapsed-receivedElapsed>=CLIENT_CAPTURE_MS)return -1;

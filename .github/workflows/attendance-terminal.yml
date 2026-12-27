@@ -19,6 +19,8 @@ jobs:
         run: node --test ../backend/test/attendance-credentials-v5.test.mjs ../backend/test/attendance-payroll-v53.test.mjs
       - name: HED2073 pilot and fast ACK tests
         run: node --test ../backend/test/attendance-pilot.test.mjs
+      - name: Instant-only capture path safety checks
+        run: node --test test/instant-capture-flow.test.mjs
       - name: Presentation and existing punch-rule tests
         run: |
           mkdir -p build/test
@@ -52,15 +54,15 @@ jobs:
           (cd build/dex && zip -q ../unsigned.apk classes.dex)
           "$BT/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
           "$BT/zipalign" -c -p 4 build/aligned.apk
-          "$BT/aapt" dump badging build/aligned.apk | grep -F "package: name='com.hasani.attendance.test' versionCode='31' versionName='6.3'"
+          "$BT/aapt" dump badging build/aligned.apk | grep -F "package: name='com.hasani.attendance.test' versionCode='32' versionName='6.4'"
           mkdir -p build/release-candidate
-          cp build/aligned.apk build/release-candidate/Hasani-Smart-Attendance-V6.3-UNSIGNED.apk
-          cp Sign-V63.ps1 Sign-V63.cmd build/release-candidate/
-          (cd build/release-candidate && sha256sum Hasani-Smart-Attendance-V6.3-UNSIGNED.apk > SHA256SUMS.txt)
+          cp build/aligned.apk build/release-candidate/Hasani-Smart-Attendance-V6.4-UNSIGNED.apk
+          cp Sign-V64.ps1 Sign-V64.cmd build/release-candidate/
+          (cd build/release-candidate && sha256sum Hasani-Smart-Attendance-V6.4-UNSIGNED.apk > SHA256SUMS.txt)
       - name: Upload unsigned release candidate (not installable)
         uses: actions/upload-artifact@v4
         with:
-          name: Hasani-Smart-Attendance-V6.3-UNSIGNED
+          name: Hasani-Smart-Attendance-V6.4-UNSIGNED
           path: attendance-terminal/build/release-candidate/
           if-no-files-found: error
           retention-days: 14
