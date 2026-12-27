@@ -35,8 +35,15 @@ export async function readEnterpriseStatus(pool,env,stamp,nowMs){
    committedToday:ledgerReady?count(r.committed_today):null,pendingReview:ledgerReady?count(r.pending_review):null,reviewedToday:ledgerReady?count(r.reviewed_today):null,
    validRegistrations:devicesReady?count(d.valid_registration):null,expiredRegistrations:devicesReady?count(d.expired_registration):null,revokedRegistrations:devicesReady?count(d.revoked_registration):null};
  });
+ const alerts=[];
+ if(pilot.health==='STALE_HEARTBEAT'||pilot.health==='NO_VERIFIED_HEARTBEAT') alerts.push({code:pilot.health,severity:'warning',branchId});
+ for(const b of branchRows){
+  if(b.expiredRegistrations>0) alerts.push({code:'EXPIRED_REGISTRATION',severity:'warning',branchId:b.branchId,count:b.expiredRegistrations});
+  if(b.pendingReview>0) alerts.push({code:'PAYROLL_REVIEW_REQUIRED',severity:'warning',branchId:b.branchId,count:b.pendingReview});
+  b.deviceMonitoring={heartbeat:b.pilotHealth,localPending:null,apkVersion:null,lastSuccessfulSync:null,scannerHealth:'UNKNOWN'};
+ }
  const sum=key=>receiptRows.rows.reduce((n,r)=>n+count(r[key]),0);
- return {date:stamp.date,time:stamp.time,plannedTerminals:12,activeBranches:branchRows.length,pilot,
+ return {deviceMonitoringVersion:'8.3',alerts,date:stamp.date,time:stamp.time,plannedTerminals:12,activeBranches:branchRows.length,pilot,
   monitoredPilotCount:pilot.controlReady&&branchId?1:0,recentPilotHeartbeats:branchId&&pilot.health==='RECENT_HEARTBEAT'?1:0,
   ledgerReady,devicesReady,committedToday:ledgerReady?sum('committed_today'):null,pendingReview:ledgerReady?sum('pending_review'):null,reviewedToday:ledgerReady?sum('reviewed_today'):null,
   localUnuploaded:null,as608ProductionEnabled:false,multiEmployeeQueueProductionEnabled:false,
