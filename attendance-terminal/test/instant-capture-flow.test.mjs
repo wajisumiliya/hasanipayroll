@@ -124,6 +124,6 @@ test('Ultra design distinguishes pending from committed and never enables a scan
  assert.match(source,/UltraReceipt.voice\(action,true\)/);
  assert.match(source,/balanceProgress.setProgress\(balance.remainingPercent\(\)\)/);
  assert.match(source,/balanceCard.setVisibility\(View.GONE\)/);
- assert.match(source,/ESTIMATED NET WORKED TIME/);
+ assert.match(source,/UltraReceipt.departureSummary/);
  assert.match(source,/matchNet.setText\(""\);matchNet.setVisibility\(View.GONE\)/);
 });

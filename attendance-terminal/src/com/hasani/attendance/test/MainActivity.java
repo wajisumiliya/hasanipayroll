@@ -263,7 +263,7 @@ public final class MainActivity extends Activity {
       state=text("",15,TEAL,true);gap(profilePanel,state,5);
       modeStatus=text("",12,GOLD,true);gap(profilePanel,modeStatus,5);
       managementPanel=new LinearLayout(this);managementPanel.setOrientation(LinearLayout.VERTICAL);
-      gap(managementPanel,text("V8.0  •  HED2073 PILOT",12,GOLD,true),8);
+      gap(managementPanel,text("V8.1  •  HED2073 PILOT",12,GOLD,true),8);
       gap(managementPanel,text("Register the device through Administrator setup. No employee login required.",14,MUTED,false),8);
       Button adminSetup=button("ADMIN LOGIN • Employee setup",Color.rgb(44,67,91),INK);gap(managementPanel,adminSetup,12);
       adminSetup.setOnClickListener(v->startActivity(new Intent(this,AdminActivity.class)));
@@ -454,7 +454,7 @@ public final class MainActivity extends Activity {
       View footerRule=new View(this);footerRule.setBackgroundColor(0x6685b4e7);kioskFooter.addView(footerRule,new LinearLayout.LayoutParams(-1,dp(1)));
       LinearLayout footerRow=new LinearLayout(this);footerRow.setGravity(Gravity.CENTER_VERTICAL);gap(kioskFooter,footerRow,4);
       TextView footerText=text("Secure capture • Auto sync",wide?12:11,MUTED,false);footerRow.addView(footerText,new LinearLayout.LayoutParams(0,-2,1));
-      footerRow.addView(text("MYT  |  V8.0",wide?12:11,MUTED,false));
+      footerRow.addView(text("MYT  |  V8.1",wide?12:11,MUTED,false));
       methods.setText("Other attendance methods");methods.setTextSize(11);methods.setMinHeight(dp(48));methods.setMinimumHeight(dp(48));
       methods.setBackground(raised(0xff0b2344,0xff07172e,0xff31517a,8));methods.setTextColor(INK);
       LinearLayout.LayoutParams methodsParams=new LinearLayout.LayoutParams(-2,dp(48));methodsParams.gravity=Gravity.CENTER_HORIZONTAL;methodsParams.topMargin=dp(4);kioskFooter.addView(methods,methodsParams);
@@ -657,8 +657,12 @@ public final class MainActivity extends Activity {
     }
     private void showDepartureNet(String action,String stamp,JSONObject snapshot){
       if(!"MAIN OUT".equals(action)||!matchVisible||!foreground||matchNet==null)return;
-      long net=snapshot==null?-1:UltraReceipt.netSeconds(snapshot.optLong("mainInSeconds",-1),snapshot.optLong("completedBreakSeconds",-1),stamp);
-      matchNet.setText(net<0?"Net worked time unavailable":"ESTIMATED NET WORKED TIME\n"+UltraReceipt.duration(net));
+      String summary=UltraReceipt.departureSummary(snapshot==null?-1:snapshot.optLong("mainInSeconds",-1),
+        snapshot==null?-1:snapshot.optLong("completedBreakSeconds",-1),stamp);
+      android.text.SpannableString styled=new android.text.SpannableString(summary);
+      int last=summary.lastIndexOf('\n');
+      if(last>=0)styled.setSpan(new android.text.style.RelativeSizeSpan(1.45f),last+1,summary.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      matchNet.setText(styled);
       matchNet.setVisibility(View.VISIBLE);
     }
     private void animateReceiptConfirmation(){

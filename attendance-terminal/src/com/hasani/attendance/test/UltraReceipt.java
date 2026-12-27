@@ -39,6 +39,17 @@ final class UltraReceipt {
       return gross>=breaks?gross-breaks:-1;
     }catch(Exception invalid){return -1;}
   }
+  // Uses only the existing grant-scoped MAIN OUT snapshot, never a projected schedule.
+  static String departureSummary(long start,long breaks,String stamp){
+    long net=netSeconds(start,breaks,stamp);
+    if(net<0)return "Departure summary unavailable";
+    String arrival=LocalTime.ofSecondOfDay(start).toString();
+    if(arrival.length()==5)arrival+=":00";
+    return "TODAY'S ATTENDANCE · ESTIMATED\n"
+      +"Arrival "+arrival+"  |  Departure "+stamp+"\n"
+      +"Gross "+duration(net+breaks)+"  |  Breaks "+duration(breaks)+"\n"
+      +"ESTIMATED NET WORKED TIME\n"+duration(net);
+  }
   static String duration(long seconds){
     seconds=Math.max(0,seconds);
     return String.format(Locale.ENGLISH,"%02d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);
