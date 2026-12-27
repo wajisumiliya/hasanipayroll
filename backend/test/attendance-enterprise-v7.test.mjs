@@ -67,3 +67,36 @@ test('V7 extension integrates existing HQ, new pane plus safe text rendering',()
  assert.match(html,/id="reconciliation"/);assert.doesNotThrow(()=>new vm.Script(HQ_JS+V7_JS));
  assert.match(V7_JS,/textContent/);assert.doesNotMatch(V7_JS,/innerHTML/);
 });
+
+test('V8.3 pilot snapshots are branch scoped, freshness limited and disabled by default',async()=>{
+ const read=async(age,enabled=true,reportedBranch='B')=>{
+  const db={query:async(sql,params)=>{
+   assert.match(sql,/^SELECT /);
+   if(sql.includes('to_regclass'))return {rows:[{exists:true}]};
+   if(sql.includes('FROM public.branches'))return {rows:[{id:'B',name:'Pilot'},{id:'C',name:'Other'}]};
+   if(sql.includes('FROM public.employees'))return {rows:[{branch_id:'B'}]};
+   if(sql.includes('enabled,last_seen_at'))return {rows:[{enabled:true,last_seen_at:new Date(now-30000)}]};
+   if(sql.includes('committed_today')||sql.includes('valid_registration'))return {rows:[]};
+   if(sql.includes('received_at,apk_version,local_pending')){
+    assert.equal(enabled,true);assert.deepEqual(params,['HED2073','B']);
+    return {rows:reportedBranch==='B'?[{received_at:new Date(now-age),apk_version:'8.3',local_pending:1}]:[]};
+   }
+   throw Error(sql);
+  }};
+  return readEnterpriseStatus(db,{...env,ATTENDANCE_PILOT_TELEMETRY_V83_ENABLED:enabled?'1':'0'},stamp,now);
+ };
+ const fresh=await read(30000);
+ assert.equal(fresh.localUnuploaded,1);
+ assert.equal(fresh.branches[0].deviceMonitoring.apkVersion,'8.3');
+ assert.equal(fresh.branches[0].deviceMonitoring.reportState,'RECENT');
+ assert.equal(fresh.branches[1].deviceMonitoring.localPending,null);
+ const stale=await read(120001);
+ assert.equal(stale.localUnuploaded,null);
+ assert.equal(stale.branches[0].deviceMonitoring.apkVersion,null);
+ assert.equal(stale.branches[0].deviceMonitoring.reportState,'STALE');
+ assert.ok(stale.alerts.some(a=>a.code==='STALE_DEVICE_REPORT'));
+ for(const result of [await read(-1),await read(0,false),await read(0,true,'C')]){
+  assert.equal(result.localUnuploaded,null);
+  assert.equal(result.branches[0].deviceMonitoring.reportState,'UNKNOWN');
+ }
+});
