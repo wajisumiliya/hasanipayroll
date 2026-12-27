@@ -66,12 +66,26 @@ test('explicit intent invalidates prior grant, is sent and echoed, and must be c
  assert.match(source,/cooldownUntil=at\+QueuedPunchProtocol.POST_PUNCH_PREFETCH_MS;selectedIntent=""/);
 });
 
-test('Aqua Sapphire theme preserves functional controls and verified status',()=>{
- assert.match(source,/scroll.setBackground\(new AquaTerminalArt\(\)\)/);
- assert.match(source,/gap\(wide\?clock:tabs,intentRow/);
+test('Sapphire Executive preserves functional controls and verified status',()=>{
+ assert.match(source,/scroll.setBackground\(new SapphireTerminalArt\(\)\)/);
+ assert.match(source,/gap\(clock,intentRow/);
  assert.match(source,/styleIntent\(intentMain,"MAIN","Arrival \/ Departure","MAIN".equals\(selectedIntent\)\)/);
  assert.match(source,/styleIntent\(intentBreak,"BREAK","Start \/ Return","BREAK".equals\(selectedIntent\)\)/);
- assert.match(source,/terminalConnection.setText\(payrollSession==null\?"Registration required":payrollBusy\?"Checking payroll…":fresh\?"Payroll status verified":"Payroll status unavailable"\)/);
+ assert.match(source,/terminalConnection.setText\(payrollSession==null\?"Registration required":payrollBusy\?"Checking payroll…":fresh\?"● Payroll verified":"Payroll status unavailable"\)/);
  assert.match(source,/enable\(scanButton,eligible&&queueGrantReady\)/);
  assert.match(source,/getIdentifier\("hasani_books_logo","drawable",getPackageName\(\)\)/);
+});
+
+test('Sapphire Executive separates pending and confirmed visual states',()=>{
+ const pending=between('private void displayPending(','private void syncPendingPunch()');
+ const confirmed=between('private void displayMatch(','private void animateReceiptConfirmation()');
+ assert.match(pending,/renderMatchIdentity\(/);
+ assert.doesNotMatch(pending,/displayMatch\(|animateReceiptConfirmation\(|Saved to payroll/);
+ assert.match(confirmed,/Saved to payroll/);
+ const sync=between('private void finishQueueSync(','private boolean active(');
+ assert.match(sync,/"COMMITTED".equals\(receipt.optString\("outcome"\)\)/);
+ assert.ok(sync.indexOf('"COMMITTED".equals(receipt.optString("outcome"))')<sync.indexOf('animateReceiptConfirmation()'));
+ assert.match(sync,/Not posted to payroll/);
+ assert.match(source,/royalClock.setVisibility\(home\?View.VISIBLE:View.GONE\)/);
+ assert.match(source,/kioskFooter.setVisibility\(home\?View.VISIBLE:View.GONE\)/);
 });
