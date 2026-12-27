@@ -34,19 +34,21 @@ public final class AdminActivity extends Activity {
   private LinearLayout readerPanel;
   private Button localMode,externalMode,checkReader;
   private boolean externalSetup=false;
-  private Button connect,refresh,logout,register,pilot;
+  private Button connect,refresh,logout,register,pilot,reviewPending;
+  private PendingPunchStore queueStore;
   private static final String KEY_ALIAS="hasani_pilot_HED2073_v11";
   private android.os.CancellationSignal cancellation;
   private Spinner branch;
   @Override public void onCreate(Bundle state){
     super.onCreate(state);
+    queueStore=new PendingPunchStore(this);
     getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);
     ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
     LinearLayout outer=new LinearLayout(this);outer.setOrientation(LinearLayout.VERTICAL);outer.setGravity(Gravity.CENTER_HORIZONTAL);outer.setPadding(dp(18),dp(24),dp(18),dp(24));scroll.addView(outer);
     if(android.os.Build.VERSION.SDK_INT>=35)outer.setOnApplyWindowInsetsListener((v,w)->{android.graphics.Insets x=w.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());v.setPadding(dp(18)+x.left,dp(24)+x.top,dp(18)+x.right,dp(24)+x.bottom);return w;});
     root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);outer.addView(root,new LinearLayout.LayoutParams(Math.min(dp(600),getResources().getDisplayMetrics().widthPixels-dp(36)),-2));
     ImageView logo=new ImageView(this);logo.setImageResource(getResources().getIdentifier("hasani_books_logo","drawable",getPackageName()));logo.setContentDescription("Hasani Books");logo.setScaleType(ImageView.ScaleType.FIT_CENTER);logo.setPadding(dp(12),dp(8),dp(12),dp(8));logo.setBackground(background(Color.WHITE,12));root.addView(logo,new LinearLayout.LayoutParams(-1,dp(70)));
-    gap(root,txt("Employee Registration Studio • V6.1",24,INK,true),14);
+    gap(root,txt("Employee Registration Studio • V6.3",24,INK,true),14);
     gap(root,txt("Enterprise Ultra • Live payroll directory",13,MUTED,false),5);
     Button back=button("Return to attendance",0xff293f57,INK);gap(root,back,12);back.setOnClickListener(v->finish());
     status=txt("Sign in using your existing payroll administrator account.",14,MUTED,false);gap(root,status,12);
@@ -57,6 +59,8 @@ public final class AdminActivity extends Activity {
     connect=button("Sign in & load branches",TEAL,BG);gap(loginPanel,connect,12);
     connect.setOnClickListener(v->{String u=username.getText().toString().trim(),p=password.getText().toString();if(u.isEmpty()||p.isEmpty()){status.setText("Enter your existing admin username and password.");return;}password.setText("");login(u,p);});
     setupPanel=panel();gap(root,setupPanel,12);
+    reviewPending=button("Review pending HED2073 punch",0xff78434a,INK);gap(setupPanel,reviewPending,8);
+    reviewPending.setOnClickListener(v->reviewQueuedPunch());
     setupPanel.addView(txt("Enrollment mode",19,INK,true));
     localMode=button("Android built-in • HED2073 pilot",TEAL,BG);gap(setupPanel,localMode,8);
     externalMode=button("External reader • dual-thumb setup",0xff293f57,INK);gap(setupPanel,externalMode,8);
@@ -109,6 +113,7 @@ public final class AdminActivity extends Activity {
   void enable(View v,boolean e){v.setEnabled(e);v.setAlpha(e?1f:.5f);}
   void update(){
     boolean signed=session!=null;loginPanel.setVisibility(signed?View.GONE:View.VISIBLE);setupPanel.setVisibility(signed?View.VISIBLE:View.GONE);
+    reviewPending.setVisibility(signed&&queueStore.hasPending()?View.VISIBLE:View.GONE);enable(reviewPending,signed&&!busy);
     enable(connect,!busy);enable(refresh,!busy&&signed);enable(branch,!busy&&signed);enable(search,!busy&&signed);
     enable(localMode,!busy&&signed&&externalSetup);enable(externalMode,!busy&&signed&&!externalSetup);
     localMode.setBackground(background(externalSetup?0xff293f57:TEAL,10));localMode.setTextColor(externalSetup?INK:BG);
@@ -118,10 +123,42 @@ public final class AdminActivity extends Activity {
     showSelected();
   }
   private boolean canRegisterPilot(){
-    return !busy&&EnrollmentPolicy.mayRegisterLocal(session!=null,externalSetup,
+    return !busy&&!queueStore.hasPending()&&EnrollmentPolicy.mayRegisterLocal(session!=null,externalSetup,
         selectedBranch!=null&&selectedBranch.active,selectedBranch==null?null:selectedBranch.id,
         selectedEmployee!=null&&selectedEmployee.active,selectedEmployee==null?null:selectedEmployee.id,
         selectedEmployee==null?null:selectedEmployee.branch);
+  }
+  private void reviewQueuedPunch(){
+    if(busy||session==null)return;
+    final AdminDirectory.Session admin=session;
+    busy=true;final long g=++generation;update();
+    worker.execute(()->{
+      try{
+        final PendingPunchStore.Entry entry=queueStore.read();
+        runOnUiThread(()->{
+          if(!valid(g)||session!=admin)return;
+          busy=false;update();
+          if(entry==null){status.setText("No pending punch remains.");return;}
+          new AlertDialog.Builder(this).setTitle("Review captured attendance")
+            .setMessage("HED2073 • "+entry.action+"\n"+entry.day+" "+entry.time+" MYT\nReference: "+entry.id+
+              "\n\nCheck the existing payroll record and reconcile manually if needed. This acknowledgement does NOT create or edit a payroll punch. It records an administrator review and prevents this queued proof from posting later.")
+            .setNegativeButton("Keep pending",null)
+            .setPositiveButton("I reviewed payroll",(d,w)->confirmQueueReview(admin,entry)).show();
+        });
+      }catch(Exception e){runOnUiThread(()->{if(valid(g)){busy=false;status.setText("Unable to read encrypted pending attendance. Preserve device data and contact HQ.");update();}});}
+    });
+  }
+  private void confirmQueueReview(AdminDirectory.Session admin,PendingPunchStore.Entry entry){
+    if(busy||session!=admin)return;
+    busy=true;final long g=++generation;status.setText("Recording administrator review…");update();
+    worker.execute(()->{
+      try{
+        org.json.JSONObject receipt=PayrollApi.https("/api/attendance-pilot/queue-review",admin.token,entry.proof().put("acknowledge","REVIEWED_IN_PAYROLL"));
+        if(!entry.matches(receipt))throw new SecurityException("Review receipt mismatch");
+        queueStore.clearConfirmed(entry,receipt);
+        runOnUiThread(()->{if(valid(g)){busy=false;status.setText("COMMITTED".equals(receipt.optString("outcome"))?"Payroll had already accepted this punch. Pending record cleared.":"Review recorded. Pending record cleared; no payroll attendance was changed.");update();}});
+      }catch(Exception e){runOnUiThread(()->failure(g,e));}
+    });
   }
   private void switchMode(boolean external){
     if(busy||session==null||externalSetup==external)return;

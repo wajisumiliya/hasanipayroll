@@ -1,0 +1,37 @@
+name: Attendance V6.3 Queue Safety
+on:
+  pull_request:
+    paths:
+      - 'backend/scripts/attendance-v63-*.sql'
+      - 'backend/test/attendance-v63-postgres.sh'
+      - 'backend/src/attendance-pilot.js'
+      - 'backend/test/attendance-pilot.test.mjs'
+      - '.github/workflows/attendance-v63-queue.yml'
+permissions:
+  contents: read
+jobs:
+  queue-safety:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start isolated PostgreSQL with ephemeral credentials
+        run: |
+          DB_PASSWORD="$(openssl rand -hex 32)"
+          APP_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$DB_PASSWORD"
+          echo "::add-mask::$APP_PASSWORD"
+          docker run -d --name hasani-v63-ci -e POSTGRES_DB=hasani_v63_ci -e POSTGRES_PASSWORD="$DB_PASSWORD" -p 127.0.0.1:5432:5432 postgres:16
+          for attempt in $(seq 1 40); do
+            if docker exec hasani-v63-ci pg_isready -U postgres -d hasani_v63_ci; then break; fi
+            sleep 1
+          done
+          docker exec hasani-v63-ci pg_isready -U postgres -d hasani_v63_ci
+          printf 'V63_CI_DB_PASSWORD=%s\nV63_CI_APP_PASSWORD=%s\n' "$DB_PASSWORD" "$APP_PASSWORD" >> "$GITHUB_ENV"
+      - name: Rehearse isolated migration and verify receipt safety
+        run: bash backend/test/attendance-v63-postgres.sh
+      - name: Validate signed queue protocol and payroll rules
+        run: node --test backend/test/attendance-pilot.test.mjs
+      - name: Destroy disposable PostgreSQL
+        if: always()
+        run: docker rm -f hasani-v63-ci || true

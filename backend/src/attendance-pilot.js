@@ -178,6 +178,10 @@ function decodeDevice(secret,t,kind,time){
  return p;
 }
 const tokenFingerprint=token=>createHash('sha256').update(token).digest('hex');
+// V6.3 uses a separate capability from the ordinary live challenge.
+const QUEUE_CAPTURE_MS=90000, QUEUE_UPLOAD_MS=600000, QUEUE_GRANT_MS=QUEUE_CAPTURE_MS+QUEUE_UPLOAD_MS;
+const QUEUE_LOCK=63530001;
+const queuePayload=(grant,captureMs)=>'hasani-pilot-queued-v63:' + grant + ':' + captureMs;
 const fingerprintKey=key=>createHash('sha256').update(key.export({format:'der',type:'spki'})).digest('hex');
 function requireAdminSetup(req){
  const u=req.user??{},m=req.auth?.app_metadata??{};
@@ -192,8 +196,8 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
    let device=null;
    // Fast ACK performs the same branch and HQ checks in the locked transaction.
    // Do not make redundant pre-transaction database round trips for this route.
-   const lockedChecks=transactionChecks&&req.body?.fastAck===true;
-   if(kind==='admin')requireAdminSetup(req);
+   const lockedChecks=transactionChecks==='queue'||(transactionChecks&&req.body?.fastAck===true);
+   if(kind==='admin'||kind==='adminReview')requireAdminSetup(req);
    if(kind==='device'){
     const bearer=req.headers?.authorization??'';
     if(!bearer.startsWith('Bearer '))throw fail(401,'Device registration required.');
@@ -201,7 +205,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
     if(device.key!==fingerprintKey(key))throw fail(403,'Device key changed; register again.');
     if(!lockedChecks)await activeBranch(pool,device.branch);
    }
-   if(!lockedChecks)await devicePolicy(pool,{heartbeat:kind==='device'&&req.path==='/api/attendance-pilot/device/status'});
+   if(kind!=='adminReview'&&!lockedChecks)await devicePolicy(pool,{heartbeat:kind==='device'&&req.path==='/api/attendance-pilot/device/status'});
    return res.json({ok:true,...await handler(req,key,device)});
   }
   catch(e){return res.status(e.status??503).json({ok:false,message:e.status?e.message:'Pilot unavailable; check payroll before retrying.'});}
@@ -283,6 +287,47 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
  };
  app.get(prefix+'status',header,authenticate,run(statusHandler));
  app.get(prefix+'device/status',header,run(statusHandler,'device'));
+ // Queue issuance is deliberately fail-closed behind a separate switch and
+ // a manually installed private receipt ledger. Old clients remain unchanged.
+ async function queueTable(db=pool){
+  const q=await db.query("SELECT to_regclass('app_private.attendance_pilot_v63_receipts') IS NOT NULL AS ready");
+  return q.rows[0]?.ready===true;
+ }
+ function queueProof(req,key){
+  const {grant,captureMs,signature}=req.body??{};
+  if(typeof grant!=='string'||grant.length>4096||!Number.isSafeInteger(captureMs)||typeof signature!=='string'||signature.length>512)throw fail(400,'Invalid queued punch proof.');
+  // Decode the signed envelope without applying the upload deadline yet:
+  // an exact committed receipt must remain recoverable even after a lost ACK.
+  const p=decodeDevice(challengeSecret,grant,'queued-punch-v63',0);
+  if(p.key!==fingerprintKey(key)||!Object.hasOwn(ACTION_FIELDS,p.action)||!Number.isSafeInteger(p.issuedAt)||
+     p.exp!==p.issuedAt+QUEUE_GRANT_MS||!/^[-_a-zA-Z0-9]{32}$/.test(p.nonce??'')||
+     !/^[a-f0-9]{64}$/.test(p.tokenHash??'')||captureMs<p.issuedAt||captureMs>p.issuedAt+QUEUE_CAPTURE_MS||
+     clock(new Date(captureMs)).date!==p.date)throw fail(403,'Queued punch grant invalid.');
+  const payload=queuePayload(grant,captureMs);
+  if(!verify('sha256',Buffer.from(payload,'utf8'),key,Buffer.from(signature,'base64')))throw fail(403,'Queued punch signature rejected.');
+  return {p,captureMs,stamp:clock(new Date(captureMs)),hash:createHash('sha256').update(payload).digest('hex')};
+ }
+ async function queueReceipt(client,q){
+  const r=(await client.query('SELECT grant_id,proof_hash,employee_id,branch_id,device_key,attendance_date::text AS attendance_date,action,capture_ms::text AS capture_ms,saved_time,outcome FROM app_private.attendance_pilot_v63_receipts WHERE grant_id=$1',[q.p.nonce])).rows[0];
+  if(!r)return null;
+  if(r.proof_hash!==q.hash||r.employee_id!==EMPLOYEE||r.branch_id!==q.p.branch||r.device_key!==q.p.key||
+     r.attendance_date!==q.p.date||r.action!==q.p.action||Number(r.capture_ms)!==q.captureMs||r.saved_time!==q.stamp.time||
+     !['COMMITTED','REVIEWED'].includes(r.outcome))throw fail(409,'Queued punch receipt conflict; administrator review required.');
+  return r.outcome;
+ }
+ async function putQueueReceipt(client,q,outcome){
+  await client.query('INSERT INTO app_private.attendance_pilot_v63_receipts (grant_id,proof_hash,employee_id,branch_id,device_key,attendance_date,action,capture_ms,saved_time,outcome) VALUES ($1,$2,$3,$4,$5,$6::date,$7,$8,$9,$10)',
+   [q.p.nonce,q.hash,EMPLOYEE,q.p.branch,q.p.key,q.p.date,q.p.action,q.captureMs,q.stamp.time,outcome]);
+ }
+ function queuedAck(q,outcome,employee,device,req){
+  const ack={outcome,grantId:q.p.nonce,captureMs:q.captureMs,employeeId:EMPLOYEE,date:q.p.date,action:q.p.action,time:q.stamp.time};
+  if(outcome==='COMMITTED'&&device){
+   ack.profile={name:typeof employee?.name==='string'&&employee.name.trim()?employee.name.trim().slice(0,200):EMPLOYEE,photo:null};
+   if(clock(now()).date===q.p.date)ack.profileTicket=encodeDevice(challengeSecret,{kind:'punch-profile-v62',employee:EMPLOYEE,branch:device.branch,key:device.key,
+    tokenHash:tokenFingerprint(req.headers.authorization.slice(7)),date:q.p.date,action:q.p.action,time:q.stamp.time,exp:now().getTime()+60000,nonce:randomBytes(24).toString('base64url')});
+  }
+  return ack;
+ }
  const challengeHandler=async(req,key,device)=>{
   let action=req.body?.action;const issued=now(),s=clock(issued);
   const row=await rowFor(pool,s.date);
@@ -300,7 +345,19 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   validatePunch(action,row,s.minute,testWindow(device,s.date));
   const smart=!!device&&(req.body?.smart===true||automatic);
   if(smart&&!smartPlan(row,s,canCreate,testWindow(device,s.date)).choices.includes(action))throw fail(409,'Smart punch is not available. Refresh attendance and try again.');
-  return {challenge:makeChallenge(challengeSecret,action,s,issued.getTime(),smart,automatic),date:s.date,action};
+  const response={challenge:makeChallenge(challengeSecret,action,s,issued.getTime(),smart,automatic),date:s.date,action};
+  if(automatic&&req.body?.queuedCapture===true&&env.ATTENDANCE_PILOT_QUEUE_V63_ENABLED==='1'&&await queueTable()){
+   // The timestamp is generated after the read-only DB work, immediately
+   // before returning the response, to reduce the terminal's clock uncertainty.
+   const at=now().getTime();
+   if(clock(new Date(at)).date===s.date){
+    const p={kind:'queued-punch-v63',employee:EMPLOYEE,branch:device.branch,key:device.key,
+     tokenHash:tokenFingerprint(req.headers.authorization.slice(7)),date:s.date,action,issuedAt:at,exp:at+QUEUE_GRANT_MS,nonce:randomBytes(24).toString('base64url')};
+    response.queueGrant=encodeDevice(challengeSecret,p);
+    response.grantId=p.nonce;response.serverTimeMs=at;response.captureWindowMs=QUEUE_CAPTURE_MS;
+   }
+  }
+  return response;
  };
  app.post(prefix+'challenge',authenticate,run(challengeHandler));
  app.post(prefix+'device/challenge',run(challengeHandler,'device'));
@@ -357,6 +414,61 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
    return {profile,employeeId:EMPLOYEE,date:s.date,action:p.action,time:String(result.rows[0].saved_time),rawTimeOnly:true,created:!row,testWindow:testWindow(device,s.date),insights};
   }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
  };
+ // The queued proof is written exactly once with its receipt in the SAME
+ // transaction. A network retry never creates a second attendance operation.
+ app.post(prefix+'device/queued-punch',run(async(req,key,device)=>{
+  if(env.ATTENDANCE_PILOT_QUEUE_V63_ENABLED!=='1')throw fail(503,'Queued attendance disabled; pending data retained.');
+  const q=queueProof(req,key);
+  if(q.p.key!==device.key||q.p.branch!==device.branch||q.p.tokenHash!==tokenFingerprint(req.headers.authorization.slice(7)))throw fail(403,'Queued punch belongs to another registration.');
+  const client=await pool.connect();
+  try{
+   await client.query('BEGIN');
+   await devicePolicy(client,{lock:true});
+   await client.query('SELECT pg_advisory_xact_lock($1)',[QUEUE_LOCK]);
+   const employee=await activeBranch(client,device.branch,true);
+   if(!await queueTable(client))throw fail(503,'Queued attendance ledger unavailable; pending data retained.');
+   const prior=await queueReceipt(client,q);
+   if(prior){await client.query('COMMIT');return queuedAck(q,prior,employee,device,req);}
+   const current=now(),currentStamp=clock(current);
+   if(q.captureMs>current.getTime())throw fail(503,'Capture time not yet confirmed; retry shortly.');
+   // Only bounded, same-MYT-day captures may post automatically. Late
+   // arrivals remain on the terminal for authenticated reconciliation.
+   if(current.getTime()-q.captureMs>QUEUE_UPLOAD_MS||current.getTime()>q.p.exp||currentStamp.date!==q.p.date)throw fail(409,'Queued punch requires administrator review; capture is too old.');
+   const row=await rowFor(client,q.p.date,true);
+   const branchId=row?row.branch_id:await creationBranch(client,q.p.date,true);
+   if(!branchId||branchId!==device.branch)throw fail(403,'Registered branch has changed.');
+   // Existing later entries cannot be retroactively reordered.
+   const captureSeconds=clockSeconds(q.stamp.time);
+   if(Object.values(ACTION_FIELDS).some(field=>present(row?.[field])&&(clockSeconds(row[field])===null||clockSeconds(row[field])>captureSeconds)))throw fail(409,'Attendance changed after capture; administrator review required.');
+   const roster=await scheduledRoster(q.p.date,device.branch,client,true);
+   if(automaticForBranch(row,q.stamp,!!branchId,testWindow(device,q.p.date),roster,device.branch).action!==q.p.action)throw fail(409,'Automatic operation changed; administrator review required.');
+   const field=validatePunch(q.p.action,row,q.stamp.minute,testWindow(device,q.p.date));
+   const result=row
+    ?await client.query('UPDATE public.attendance SET '+field+'=$1 WHERE employee_id=$2 AND attendance_date=$3::date AND branch_id=$4 AND is_submitted=false RETURNING '+field+' AS saved_time',[q.stamp.time,EMPLOYEE,q.p.date,branchId])
+    :await client.query("INSERT INTO public.attendance (employee_id,branch_id,attendance_date,check_in,status,is_submitted) VALUES ($1,$2,$3::date,$4,'Present',false) ON CONFLICT (employee_id,attendance_date) DO NOTHING RETURNING check_in AS saved_time",[EMPLOYEE,branchId,q.p.date,q.stamp.time]);
+   if(result.rowCount!==1||clockSeconds(result.rows[0]?.saved_time)!==captureSeconds)throw fail(409,'Attendance changed; queued punch not saved.');
+   await putQueueReceipt(client,q,'COMMITTED');
+   await client.query('COMMIT');
+   return queuedAck(q,'COMMITTED',employee,device,req);
+  }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
+ },'device','queue'));
+ // Admin reconciliation never writes or edits PAYROLL attendance. It records
+ // the exact signed pending event as reviewed only after a human explicitly
+ // confirms checking payroll. A reviewed grant cannot subsequently auto-post.
+ app.post(prefix+'queue-review',authenticate,run(async(req,key)=>{
+  if(req.body?.acknowledge!=='REVIEWED_IN_PAYROLL')throw fail(400,'Explicit payroll review acknowledgement required.');
+  const q=queueProof(req,key);
+  const client=await pool.connect();
+  try{
+   await client.query('BEGIN');
+   await client.query('SELECT pg_advisory_xact_lock($1)',[QUEUE_LOCK]);
+   if(!await queueTable(client))throw fail(503,'Queued attendance ledger unavailable.');
+   let outcome=await queueReceipt(client,q);
+   if(!outcome){await putQueueReceipt(client,q,'REVIEWED');outcome='REVIEWED';}
+   await client.query('COMMIT');
+   return queuedAck(q,outcome,null,null,req);
+  }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
+ },'adminReview'));
  app.post(prefix+'punch',authenticate,run(punchHandler));
  app.post(prefix+'device/punch',run(punchHandler,'device',true));
  // Read only, never a punch. A challenge or registration credential cannot
