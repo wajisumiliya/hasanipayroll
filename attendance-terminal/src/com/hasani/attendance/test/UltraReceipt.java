@@ -14,7 +14,7 @@ final class UltraReceipt {
   }
   static String greeting(String action){
     switch(kind(action)){
-      case 1:return "WELCOME TO WORK";
+      case 1:return "WELCOME TO HASANI BOOKS";
       case 2:return "ENJOY YOUR BREAK";
       case 3:return "WELCOME BACK";
       case 4:return "THANK YOU FOR TODAY";
@@ -24,13 +24,13 @@ final class UltraReceipt {
   static String voice(String action,boolean committed){
     String prefix;
     switch(kind(action)){
-      case 1:prefix="Welcome to work.";break;
+      case 1:prefix="Welcome to Hasani Books";break;
       case 2:prefix="Enjoy your break.";break;
       case 3:prefix="Welcome back.";break;
-      case 4:prefix="Thank you for today.";break;
+      case 4:prefix="Thank you. See you again.";break;
       default:return "Punch captured. Administrator review pending.";
     }
-    return prefix+(committed?" Attendance recorded.":" Saved on device. Payroll sync pending.");
+    return prefix;
   }
   static long netSeconds(long start,long breaks,String stamp){
     if(start<0||start>=86400||breaks<0||breaks>86400||stamp==null||!stamp.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}"))return -1;
