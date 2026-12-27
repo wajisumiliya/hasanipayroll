@@ -65,3 +65,13 @@ test('explicit intent invalidates prior grant, is sent and echoed, and must be c
  assert.match(source,/!selectedIntent.isEmpty\(\)&&QueuedPunchProtocol.cooldownSeconds/);
  assert.match(source,/cooldownUntil=at\+QueuedPunchProtocol.POST_PUNCH_PREFETCH_MS;selectedIntent=""/);
 });
+
+test('Aqua Sapphire theme preserves functional controls and verified status',()=>{
+ assert.match(source,/scroll.setBackground\(new AquaTerminalArt\(\)\)/);
+ assert.match(source,/gap\(wide\?clock:tabs,intentRow/);
+ assert.match(source,/styleIntent\(intentMain,"MAIN","Arrival \/ Departure","MAIN".equals\(selectedIntent\)\)/);
+ assert.match(source,/styleIntent\(intentBreak,"BREAK","Start \/ Return","BREAK".equals\(selectedIntent\)\)/);
+ assert.match(source,/terminalConnection.setText\(payrollSession==null\?"Registration required":payrollBusy\?"Checking payroll…":fresh\?"Payroll status verified":"Payroll status unavailable"\)/);
+ assert.match(source,/enable\(scanButton,eligible&&queueGrantReady\)/);
+ assert.match(source,/getIdentifier\("hasani_books_logo","drawable",getPackageName\(\)\)/);
+});
