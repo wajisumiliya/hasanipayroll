@@ -31,6 +31,10 @@ jobs:
           java -cp build/test com.hasani.attendance.test.CredentialTrialTest
           java -cp build/test com.hasani.attendance.test.TerminalRenewalTest
           java -cp build/test com.hasani.attendance.test.QueuedPunchProtocolTest
+      - name: AS608 serial protocol and independent lab identity tests
+        run: |
+          javac -d build/test src/com/hasani/attendance/test/{As608Protocol,As608LabIdentity}.java test/As608ProtocolTest.java
+          java -cp build/test com.hasani.attendance.test.As608ProtocolTest
       - name: Compile Android 35 unsigned pilot
         run: |
           SDKMANAGER="$(command -v sdkmanager || true)"

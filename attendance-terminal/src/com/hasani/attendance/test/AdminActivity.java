@@ -70,6 +70,7 @@ public final class AdminActivity extends Activity {
     gap(readerPanel,txt("Browse active employees. Fingerprint and face matching require verified SDKs. PIN and NFC enrollment acceptance is separate from live payroll.",13,MUTED,false),6);
     readerStatus=txt("No reader check performed.",13,MUTED,false);gap(readerPanel,readerStatus,8);
     checkReader=button("Check connected USB devices",0xff293f57,INK);gap(readerPanel,checkReader,8);checkReader.setOnClickListener(v->checkUsbDevices());
+    Button as608Lab=button("AS608 reader lab • test only",0xff293f57,GOLD);gap(readerPanel,as608Lab,8);as608Lab.setOnClickListener(v->{if(!busy&&session!=null&&externalSetup)startActivity(new android.content.Intent(this,As608LabActivity.class));});
     readerPanel.setVisibility(View.GONE);
     gap(setupPanel,txt("Select branch",19,INK,true),16);
     branch=new Spinner(this);branch.setBackground(background(0xff293f57,9));gap(setupPanel,branch,9);
@@ -178,7 +179,7 @@ public final class AdminActivity extends Activity {
       devices.sort(java.util.Comparator.comparingInt(android.hardware.usb.UsbDevice::getVendorId).thenComparingInt(android.hardware.usb.UsbDevice::getProductId));
       StringBuilder display=new StringBuilder("Attached USB devices (not verified as fingerprint scanners):");
       for(android.hardware.usb.UsbDevice device:devices)display.append(String.format(java.util.Locale.ROOT,"\nVID %04X • PID %04X",device.getVendorId(),device.getProductId()));
-      display.append("\nSDK not integrated. No fingerprints captured or enrolled.");
+      display.append("\nUse the AS608 reader lab for supervised CP2102 tests. Production fingerprint enrollment remains disabled.");
       readerStatus.setText(display.toString());
     }catch(RuntimeException ex){readerStatus.setText("Could not inspect USB devices. Enrollment remains unavailable.");}
   }

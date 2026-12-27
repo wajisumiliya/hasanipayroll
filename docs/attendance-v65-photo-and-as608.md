@@ -49,3 +49,53 @@ fingerprints. No AS608 punch, enrollment or payroll writes are enabled here.
 Run existing Android and backend tests, confirm CI APK versionCode 33 and
 versionName 6.5, inspect photo on test employee after local durable capture, and
 measure latency on physical device. No main merge without approval.
+
+## Android reader lab implementation (second V6.5 development step)
+
+The administrator's External reader mode now opens a non-exported AS608 Reader
+Lab. It deliberately leaves production enrollment and payroll integration
+disabled. The transport supports a single CP2102-style USB UART presenting
+VID 10C4 / PID EA60 and one bulk IN/OUT interface. It uses the documented
+Silicon Labs AN571 interface requests (57600 baud, 8N1, no flow control).
+Other adapters, nondefault baud/address, password-protected sensors and
+unsupported index formats fail closed; physical support is not yet verified.
+
+Use a dedicated new lab reader, not a populated production reader. Confirm
+seller-approved wiring, power voltage/current and UART logic before connecting.
+In the Android administrator console: sign in, choose External reader, open
+AS608 reader lab, grant USB permission, and tap Check AS608 connection again.
+The read-only probe verifies a bounded EF01 response checksum, capacity and
+stored count. The lab supports two synthetic employees (TEST-001/002), each
+right MAIN and left BREAK, using the final four slots only. Never use an actual
+employee ID. Enroll only with the test volunteer's explicit consent: two
+impressions of the same thumb with full release between them. The driver
+searches for duplicates, checks the complete slot bitmap against the count
+before and immediately before the single STORE, verifies post-store inventory,
+and never overwrites a reported occupied slot or automatically retries a
+possibly successful STORE. Rejecting a write does not delete existing data.
+The test template stays on the reader; only its synthetic label is kept in
+memory. If the screen is paused, re-probed, disconnected, or encounters an
+error, labels are discarded; pre-existing template slots remain unmapped and
+cannot become identities. Complete enrollment and matching tests in one
+supervised lab session. Template removal requires a separately approved,
+reader-specific cleanup plan. The lab does not implement delete or clear.
+
+Identification uses fresh finger release, capture, feature conversion and
+1:N local search. Only a slot enrolled and confirmed in the current lab
+session can display a synthetic identity; no match or unknown slot is never
+accepted. Distinct test employees have independent monotonic 30-second
+cooldowns, including both thumbs of the same person. A test capture never
+calls any server, creates a payroll record, or purports to have synchronized.
+Timing displayed includes finger placement; actual hardware latency has not
+been measured. There is no production multi-employee queue, employee-photo
+binding, credential migration or new flag activation in this change.
+
+Protocol references: Silicon Labs AN571 (CP210x Virtual COM Port Interface)
+https://www.silabs.com/documents/public/application-notes/AN571.pdf ;
+common EF01 optical module protocol reference
+https://3v3.com.ua/data/files/JM-101-OPTICAL-FINGERPRINT-MODULE-USER-MANUAL-V1.8A.PDF .
+AS608 variants must be qualified against their delivered vendor documentation.
+305 JVM assertions against a simulated reader cover exact frames, invalid
+responses, cancellation, duplicate fingers, occupied slots, changed inventory,
+uncertain STORE, unmapped matches and independent per-employee cooldown.
+Android CI must compile the app; no actual sensor is attached here.

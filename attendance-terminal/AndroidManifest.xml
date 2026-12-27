@@ -14,6 +14,7 @@
   <application android:label="Hasani Smart Attendance" android:theme="@style/AppTheme" android:icon="@drawable/app_icon" android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true">
     <activity android:name=".QrScanActivity" android:exported="false"/>
     <activity android:name=".PayrollMethodsActivity" android:exported="false"/>
+    <activity android:name=".As608LabActivity" android:exported="false"/>
     <activity android:name=".LocalLabActivity" android:exported="false"/>
     <activity android:name=".MethodsActivity" android:exported="false"/>
     <activity android:name=".AdminActivity" android:exported="false"/>
