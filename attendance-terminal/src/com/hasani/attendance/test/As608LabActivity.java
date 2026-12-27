@@ -32,7 +32,8 @@ public final class As608LabActivity extends Activity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final As608LabIdentity identity=new As608LabIdentity();
     private LinearLayout root;
-    private TextView status,summary;
+    private TextView status,summary,clock,diagnostics,enrollmentStatus;
+    private final Runnable tick=new Runnable(){public void run(){if(!active)return;clock.setText(new java.text.SimpleDateFormat("HH:mm:ss",java.util.Locale.US){{setTimeZone(java.util.TimeZone.getTimeZone("Asia/Kuala_Lumpur"));}}.format(new java.util.Date()));handler.postDelayed(this,1000);}};
     private Button connect,enroll,identify,auto,resetJournal,v90Enroll,v90Cancel;
     private boolean v90Running;
     private TextView journalStatus;
@@ -75,8 +76,12 @@ public final class As608LabActivity extends Activity {
         LinearLayout outer=new LinearLayout(this);outer.setGravity(Gravity.CENTER_HORIZONTAL);outer.setPadding(dp(20),dp(24),dp(20),dp(24));scroll.addView(outer);
         if(Build.VERSION.SDK_INT>=35)outer.setOnApplyWindowInsetsListener((v,w)->{android.graphics.Insets x=w.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());v.setPadding(dp(20)+x.left,dp(24)+x.top,dp(20)+x.right,dp(24)+x.bottom);return w;});
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);outer.addView(root,new LinearLayout.LayoutParams(Math.max(dp(180),Math.min(dp(640),getResources().getDisplayMetrics().widthPixels-dp(40))),-2));
-        add(text("HASANI • AS608 READER LAB",23,GOLD,true),6);
-        add(text("V7.0 • Hardware acceptance only. Do not use production employee fingerprints. Use one supervised test reader and consenting test volunteers. No payroll writes.",14,MUTED,false),10);
+        add(text("HASANI • EXECUTIVE ATTENDANCE LAB",23,GOLD,true),6);
+        clock=text("--:--:--",48,INK,true);clock.setGravity(Gravity.CENTER);add(clock,18);
+        add(text("MALAYSIA TIME • OFFLINE REHEARSAL",12,GOLD,true),4);
+        diagnostics=text("Scanner: not verified",15,INK,true);add(diagnostics,16);
+        enrollmentStatus=text("TEST-001 / TEST-002: not verified",14,MUTED,false);add(enrollmentStatus,8);
+        add(text("V9.1 • Hardware acceptance only. Do not use production employee fingerprints. Use one supervised test reader and consenting test volunteers. No payroll writes.",14,MUTED,false),10);
         connect=button("Check AS608 connection",this::probe);
         summary=text("Reader not checked.",16,INK,true);add(summary,12);
         add(text("Synthetic enrollment label",15,GOLD,true),12);
@@ -92,7 +97,7 @@ public final class As608LabActivity extends Activity {
         resetJournal=button("Reset synthetic journal only",()->new AlertDialog.Builder(this).setTitle("Reset synthetic journal?").setMessage("Only synthetic V7 test events are removed. Stored sensor templates and production attendance are not changed.").setNegativeButton("Cancel",null).setPositiveButton("Reset",(d,w)->{if(active&&!busy&&!autoScan&&!v90Mode){busy=true;update();worker.execute(()->{try{journal.reset();runOnUiThread(()->showJournal(new EnterpriseLabQueueStore.Result("",new EnterpriseLabQueue())));}catch(Exception e){runOnUiThread(()->{if(active)journalStatus.setText("Lab reset not verified.");});}finally{runOnUiThread(()->{busy=false;update();});}});}}).show());
         status=text("Connect the AS608 through an approved CP2102 adapter, verified power supply and USB OTG.",15,INK,false);add(status,14);
         add(text("Test templates remain on the sensor. Screen labels are session-only. Occupied slots cannot be overwritten. No real employee mapping or payroll synchronization is enabled.",13,MUTED,false),12);
-        button("Return to administrator setup",this::finish);
+        button("Close rehearsal lab",this::finish);
         setContentView(scroll);update();worker.execute(()->{try{EnterpriseLabQueueStore.Result r=journal.status();runOnUiThread(()->showJournal(r));}catch(Exception e){runOnUiThread(()->{if(active)journalStatus.setText("Lab journal unavailable; do not overwrite.");});}});
         try{
             IntentFilter f=new IntentFilter(PERMISSION);f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
@@ -102,6 +107,10 @@ public final class As608LabActivity extends Activity {
     }
     private void update(){
         if(connect==null)return;
+        diagnostics.setText(info!=null?"Scanner: protocol verified":busy?"Scanner: operation in progress":"Scanner: not verified");
+        StringBuilder mappings=new StringBuilder("Session enrollment status");
+        for(int i=0;i<4;i++){mappings.append("\n").append(As608LabIdentity.LABELS[i]).append(": ").append(info!=null&&info.capacity>=4&&identity.labelFor(As608LabIdentity.slotFor(info.capacity,i))==i?"Mapped":"Not verified");}
+        enrollmentStatus.setText(mappings.toString());
         connect.setEnabled(active&&!busy&&!autoScan);
         enroll.setEnabled(active&&!busy&&!autoScan&&info!=null&&info.capacity>=4);
         identify.setEnabled(active&&!busy&&!autoScan&&info!=null);
@@ -227,8 +236,8 @@ public final class As608LabActivity extends Activity {
             catch(Exception e){runOnUiThread(()->{if(valid(g)){stopAuto();status.setText("Encrypted test journal save not verified. Stop and review; no payroll write.");update();}});}
         });
     }
-    @Override protected void onResume(){super.onResume();active=true;update();}
-    @Override protected void onPause(){active=false;stopAuto();generation++;identity.clear();info=null;readerName="";if(summary!=null)summary.setText("Reader recheck required after returning.");if(status!=null)status.setText("Test session paused. Local labels cleared; sensor templates retained.");super.onPause();}
+    @Override protected void onResume(){super.onResume();active=true;update();handler.removeCallbacks(tick);handler.post(tick);}
+    @Override protected void onPause(){active=false;handler.removeCallbacks(tick);stopAuto();generation++;identity.clear();info=null;readerName="";if(summary!=null)summary.setText("Reader recheck required after returning.");if(status!=null)status.setText("Test session paused. Local labels cleared; sensor templates retained.");super.onPause();}
     @Override protected void onDestroy(){active=false;stopAuto();generation++;worker.shutdownNow();if(receiverRegistered)try{unregisterReceiver(receiver);}catch(RuntimeException ignored){}super.onDestroy();}
 }
 
