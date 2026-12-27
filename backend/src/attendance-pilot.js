@@ -350,9 +350,18 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
  };
  app.get(prefix+'status',header,authenticate,run(statusHandler));
  app.get(prefix+'device/status',header,run(statusHandler,'device'));
- // V8.3 capability discovery only: no client telemetry is persisted until a
- // separately reviewed storage and device-authentication design is installed.
- app.get(prefix+'device/telemetry-capabilities',header,run(async()=>({version:'8.3',scope:'HED2073_PILOT',telemetryUploadEnabled:false,heartbeatSource:'AUTHENTICATED_STATUS',multiDeviceEnabled:false}),'device'));
+ // V8.3 capability discovery; upload remains disabled by default.
+ app.get(prefix+'device/telemetry-capabilities',header,run(async()=>({version:'8.3',scope:'HED2073_PILOT',telemetryUploadEnabled:env.ATTENDANCE_PILOT_TELEMETRY_V83_ENABLED==='1',heartbeatSource:'AUTHENTICATED_STATUS',multiDeviceEnabled:false}),'device'));
+ // Pilot telemetry is opt-in and never writes attendance or payroll.
+ app.post(prefix+'device/telemetry',header,run(async(req,key,device)=>{
+  if(env.ATTENDANCE_PILOT_TELEMETRY_V83_ENABLED!=='1')throw fail(403,'Pilot telemetry disabled.');
+  const {apkVersion,localPending}=req.body??{};
+  if(typeof apkVersion!=='string'||!/^[-a-zA-Z0-9._+]{1,64}$/.test(apkVersion)||!Number.isInteger(localPending)||localPending<0||localPending>1)throw fail(400,'Invalid pilot telemetry.');
+  const ready=await pool.query("SELECT to_regclass('app_private.attendance_v83_pilot_telemetry') IS NOT NULL AS ready");
+  if(ready.rows[0]?.ready!==true)throw fail(503,'Pilot telemetry storage unavailable.');
+  await pool.query("INSERT INTO app_private.attendance_v83_pilot_telemetry (pilot_id,branch_id,received_at,apk_version,local_pending) VALUES ($1,$2,clock_timestamp(),$3,$4) ON CONFLICT (pilot_id) DO UPDATE SET branch_id=EXCLUDED.branch_id,received_at=EXCLUDED.received_at,apk_version=EXCLUDED.apk_version,local_pending=EXCLUDED.local_pending",[EMPLOYEE,device.branch,apkVersion,localPending]);
+  return {accepted:true,scope:'HED2073_PILOT'};
+ },'device'));
  // Queue issuance is deliberately fail-closed behind a separate switch and
  // a manually installed private receipt ledger. Old clients remain unchanged.
  async function queueTable(db=pool){
