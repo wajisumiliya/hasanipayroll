@@ -34,3 +34,14 @@ test('stale grants and failed prefetch do not silently activate online capture',
  assert.match(warm,/queue_grant_state=/);
  assert.doesNotMatch(warm,/showLiveBiometric\(/);
 });
+
+test('V6.5 profile preloads independently, never authorizes a punch or a payroll save',()=>{
+ const warming=between('private void warmProfile()','private void loadMatchPhoto(');
+ const pending=between('private void displayPending(','private void syncPendingPunch()');
+ assert.match(warming,/profileWorker.execute/);assert.match(warming,/device\/profile-preload/);
+ assert.match(warming,/!instantReady\(at\)/);assert.match(warming,/epoch!=profileEpoch/);
+ assert.doesNotMatch(warming,/queueStore.save|displayMatch\(|matchSaveStatus|payrollWorker.execute/);
+ assert.match(pending,/profileFresh\(session\)/);assert.match(pending,/Saved on device • Payroll sync pending/);
+ assert.match(source,/foreground=false;clearProfileCache\(\);invalidatePreparedChallenge/);
+ assert.match(source,/cachedProfileDay.equals\(now\(\).toLocalDate\(\).toString\(\)\)/);
+});

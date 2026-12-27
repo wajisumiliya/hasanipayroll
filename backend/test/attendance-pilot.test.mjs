@@ -337,6 +337,7 @@ test('V6.3 queued pilot: gated grant, signed capture time, durable receipt, lost
  const routes={};const app={get:(p,...h)=>routes[p]=h.at(-1),post:(p,...h)=>routes[p]=h.at(-1)};
  const sql=async(sql,params,tx=null)=>{
   if(sql.startsWith('SELECT to_regclass'))return {rows:[{ready:tableReady}]};
+  if(sql.startsWith('SELECT e.name, p.photo_bytes')){assert.deepEqual(params,['HED2073','B']);return {rows:active?[{name:'Synthetic Pilot',photo_bytes:Buffer.from([255,216,255,217])}]:[]};}
   if(sql.startsWith('SELECT e.branch_id'))return {rows:active?[{branch_id:'B',name:'Synthetic Pilot'}]:[]};
   const current=tx?tx.row:saved;
   if(sql.startsWith('SELECT to_jsonb'))return {rows:current?[{row:current}]:[]};
@@ -379,6 +380,19 @@ test('V6.3 queued pilot: gated grant, signed capture time, durable receipt, lost
  assert.equal((await call('device/challenge',{automatic:true,queuedCapture:true})).status,401);
  const grant=(await request()).payload;
  assert.ok(grant.queueGrant);assert.equal(grant.action,'MAIN IN');assert.equal(grant.captureWindowMs,90000);
+ // V6.5 preload is scoped to a fresh queue grant and the registered pilot.
+ const preload=()=>call('device/profile-preload',{grant:grant.queueGrant},device);
+ assert.equal((await call('device/profile-preload',{grant:grant.queueGrant})).status,401);
+ assert.equal((await call('device/profile-preload',{grant:'bad'},device)).status,401);
+ config.ATTENDANCE_PILOT_QUEUE_V63_ENABLED='0';assert.equal((await preload()).status,503);config.ATTENDANCE_PILOT_QUEUE_V63_ENABLED='1';
+ paused=true;assert.equal((await preload()).status,503);paused=false;
+ active=false;assert.equal((await preload()).status,403);active=true;
+ const pre=await preload();assert.equal(pre.status,200);assert.equal(pre.payload.employeeId,'HED2073');assert.equal(pre.payload.date,day);
+ assert.equal(pre.payload.profile.name,'Synthetic Pilot');assert.equal(pre.payload.profile.photo,Buffer.from([255,216,255,217]).toString('base64'));
+ assert.equal(committedWrites,0);assert.equal(receiptMap.size,0);
+ fixed=new Date(grant.serverTimeMs+1000);const another=await enroll();
+ assert.equal((await call('device/profile-preload',{grant:grant.queueGrant},another)).status,403);
+ fixed=new Date(grant.serverTimeMs+90001);assert.equal((await preload()).status,403);
  const capture=grant.serverTimeMs+5000,proof=signCapture(grant.queueGrant,capture);
  fixed=new Date(capture+15000);
  assert.equal((await call('device/queued-punch',{...proof,signature:'AA=='},device)).status,403);
