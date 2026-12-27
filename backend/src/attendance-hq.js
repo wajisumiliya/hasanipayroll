@@ -1,6 +1,8 @@
 import { readReconciliation, writeReconciliationWorkbook } from './attendance-reconciliation.js';
 import { clock, shiftInsights, ACTION_FIELDS } from './attendance-pilot.js';
 import { HQ_HTML, HQ_CSS, HQ_JS } from './attendance-hq-ui.js';
+import {readEnterpriseStatus} from './attendance-enterprise-v7.js';
+import {enterpriseHtml,V7_CSS,V7_JS} from './attendance-enterprise-ui-v7.js';
 const BASE='/api/attendance-hq';
 const CONTROL='app_private.attendance_hq_device_v22', AUDIT='app_private.attendance_hq_audit_v22';
 const EMPLOYEE='HED2073', LOCK=2202073;
@@ -209,8 +211,9 @@ export function writeExecutiveWorkbook(book,report){
 }
 export function installAttendanceHq(app,{authenticate,pool,env=process.env,now=()=>new Date()}){
  const run=handler=>async(req,res)=>{res.set('Cache-Control','no-store');try{const actor=assertHqAdmin(req);res.json({ok:true,...await handler(req,actor)});}catch(e){res.status(e.status??503).json({ok:false,message:e.status?e.message:'HQ operation unavailable. No success confirmed; refresh before retrying.'});}};
- for(const [path,type,content] of [['/attendance-hq','html',HQ_HTML],['/attendance-hq.css','css',HQ_CSS],['/attendance-hq.js','js',HQ_JS]])app.get(path,(_req,res)=>{res.set('Cache-Control','no-store');res.type(type).send(content);});
+ for(const [path,type,content] of [['/attendance-hq','html',enterpriseHtml(HQ_HTML)],['/attendance-hq.css','css',HQ_CSS+V7_CSS],['/attendance-hq.js','js',HQ_JS+V7_JS]])app.get(path,(_req,res)=>{res.set('Cache-Control','no-store');res.type(type).send(content);});
  app.get(BASE+'/dashboard',authenticate,run(async()=>readDashboard(pool,clock(now()))));
+ app.get(BASE+'/enterprise',authenticate,run(async()=>{const at=now();return readEnterpriseStatus(pool,env,clock(at),at.getTime());}));
  app.get(BASE+'/executive.xlsx',authenticate,async(req,res)=>{
   res.set('Cache-Control','no-store');try{assertHqAdmin(req);const report=executiveReport(await readDashboard(pool,clock(now())),req.query);const {default:ExcelJS}=await import('exceljs');const book=writeExecutiveWorkbook(new ExcelJS.Workbook(),report);const bytes=await book.xlsx.writeBuffer();res.set('Content-Disposition','attachment; filename="Hasani-Executive-'+report.date+'.xlsx"');res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(bytes));}catch(e){res.status(e.status??503).json({ok:false,message:e.status?e.message:'Executive Excel report unavailable.'});}
  });
@@ -255,4 +258,5 @@ export function installAttendanceHq(app,{authenticate,pool,env=process.env,now=(
  }));
  app.get(BASE+'/audit',authenticate,run(async()=>({events:await tableExists(pool,AUDIT)?(await pool.query(`SELECT id,created_at,actor,event_type,employee_id,attendance_date::text,field,old_value,new_value,reason FROM ${AUDIT} ORDER BY id DESC LIMIT 100`)).rows:[]})));
 }
+
 

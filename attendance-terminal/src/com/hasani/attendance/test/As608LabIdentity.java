@@ -14,13 +14,14 @@ final class As608LabIdentity {
             throw new IllegalArgumentException("Reader requires four test slots.");
         return capacity-4+label;
     }
-    void verifiedEnrollment(int capacity,int label){registered.put(slotFor(capacity,label),label);}
-    int labelFor(int slot){Integer label=registered.get(slot);return label==null?-1:label;}
-    boolean allowTestCapture(int label,long now){
+    synchronized void verifiedEnrollment(int capacity,int label){registered.put(slotFor(capacity,label),label);}
+    synchronized int labelFor(int slot){Integer label=registered.get(slot);return label==null?-1:label;}
+    synchronized boolean allowTestCapture(int label,long now){
         if(label<0||label>=LABELS.length||now<0)return false;
         int employee=label/2;Long prior=lastCapture.get(employee);
         if(prior!=null&&(now<prior||now-prior<REPEAT_MS))return false;
         lastCapture.put(employee,now);return true;
     }
-    void clear(){registered.clear();lastCapture.clear();}
+    synchronized void clear(){registered.clear();lastCapture.clear();}
 }
+
