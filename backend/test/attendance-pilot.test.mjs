@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import {clock, validatePunch, smartPlan, automaticPunch, shiftInsights, testWindow, requireScope, makeChallenge, readChallenge, installAttendancePilot} from '../src/attendance-pilot.js';
+import {clock, validatePunch, smartPlan, intentPunch, automaticPunch, shiftInsights, testWindow, requireScope, makeChallenge, readChallenge, installAttendancePilot} from '../src/attendance-pilot.js';
 const row={is_submitted:false,status:'PRESENT',branch_id:'B'};
 const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
 const env={ATTENDANCE_PILOT_ENABLED:'1',ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY:publicKey.export({format:'der',type:'spki'}).toString('base64')};
@@ -486,6 +486,60 @@ test('V6.3 queued pilot: gated grant, signed capture time, durable receipt, lost
  fixed=new Date(rv2.serverTimeMs+86400000);
  assert.equal((await call('device/queued-punch',rp2,device)).payload.outcome,'PENDING_REVIEW'); // offline retry
  assert.equal(committedWrites,1);
+ fixed=new Date(rv2.serverTimeMs+120000);
+ const explicit=()=>call('device/challenge',{automatic:true,queuedCapture:true,flexibleReview:true,intent:'BREAK'},device);
+ assert.equal((await explicit()).status,503);
+ config.ATTENDANCE_PILOT_INTENT_V66_ENABLED='1';
+ assert.equal((await call('device/challenge',{automatic:true,intent:'BREAK'},device)).status,400);
+ const next=(await explicit()).payload;
+ assert.equal(next.intent,'BREAK');assert.equal(next.action,'MORNING IN');assert.equal(next.challenge,null);
+ assert.ok(next.queueGrant);
+ const np=signCapture(next.queueGrant,next.serverTimeMs+1000);
+ fixed=new Date(next.serverTimeMs+2000);
+ config.ATTENDANCE_PILOT_INTENT_V66_ENABLED='0';
+ assert.equal((await call('device/queued-punch',np,device)).status,503);
+ config.ATTENDANCE_PILOT_INTENT_V66_ENABLED='1';
+ const ack=await call('device/queued-punch',np,device);
+ assert.equal(ack.status,200,JSON.stringify(ack));assert.equal(ack.payload.outcome,'COMMITTED');
+ assert.equal(committedWrites,2);assert.equal(saved.morning_in,ack.payload.time);
+ assert.equal((await call('device/queued-punch',np,device)).payload.outcome,'COMMITTED');
+ assert.equal(committedWrites,2);
 
 });
 
+
+
+test('V6.6 roster gross/net targets use actual assignment, not nationality',()=>{
+ const stamp={time:'21:00:00',minute:1260};
+ for(const [end,allowance,gross,net] of [['17:30',60,510,450],['18:00',90,540,450],['21:00',90,720,630]]){
+  const roster={source:'DAILY',assignment_type:'SHIFT',shift_start:'09:00',shift_end:end,break_minutes:allowance};
+  const r={...row,check_in:'09:00',check_out:end,morning_in:'10:15',morning_out:'10:35',afternoon_in:'12:05',afternoon_out:'12:45',...(allowance===90?{overtime_in:'15:10',overtime_out:'15:40'}:{})};
+  const i=shiftInsights(r,stamp,roster);
+  assert.equal(i.plannedGrossSeconds,gross*60);assert.equal(i.plannedNetSeconds,net*60);
+  assert.equal(i.actualGrossSeconds,gross*60);assert.equal(i.actualNetSeconds,net*60);
+  assert.equal(i.remainingBreakSeconds,0);
+ }
+});
+test('V6.6 explicit main and arbitrary break timing, ordered slots, no guessed fourth pair',()=>{
+ const roster={source:'DAILY',assignment_type:'SHIFT',shift_start:'09:00',shift_end:'18:00',break_minutes:90};
+ let r={...row}; const pick=(time,intent)=>intentPunch(r,{time,minute:Number(time.slice(0,2))*60+Number(time.slice(3,5))},true,false,roster,intent);
+ assert.equal(pick('09:00:00','BREAK').action,null);
+ assert.equal(pick('09:00:00','MAIN').action,'MAIN IN');r.check_in='09:00:00';
+ assert.equal(pick('09:00:20','BREAK').action,null);
+ assert.equal(pick('09:33:00','BREAK').action,'MORNING IN');r.morning_in='09:33:00';
+ assert.equal(pick('10:03:00','BREAK').action,'MORNING OUT');r.morning_out='10:03:00';
+ assert.equal(pick('10:45:00','BREAK').action,'AFTERNOON IN');r.afternoon_in='10:45:00';
+ assert.equal(pick('11:15:00','BREAK').action,'AFTERNOON OUT');r.afternoon_out='11:15:00';
+ assert.equal(pick('12:00:00','BREAK').action,'EVENING IN');r.overtime_in='12:00:00';
+ assert.equal(pick('14:00:00','MAIN').action,null);
+ assert.equal(pick('12:30:00','BREAK').action,'EVENING OUT');r.overtime_out='12:30:00';
+ assert.equal(pick('13:00:00','BREAK').review,true);
+ assert.equal(pick('18:00:00','BREAK').review,true);
+ assert.equal(pick('18:00:00','MAIN').action,'MAIN OUT');
+ assert.equal(pick('13:00:00','MAIN').action,null); // existing departure window
+ r.is_submitted=true;assert.equal(pick('18:00:00','BREAK').review,undefined);
+ r={...row,check_in:'09:00',afternoon_in:'11:00',afternoon_out:'11:30'};
+ assert.equal(pick('14:00:00','BREAK').action,null);
+ r={...row,check_in:'09:00',morning_in:'10:00'};
+ assert.equal(shiftInsights({...r,check_out:'18:00'},{time:'21:00:00'},roster).actualNetSeconds,null);
+});

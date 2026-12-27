@@ -20,10 +20,11 @@ test('verified fingerprint branches to the local-only worker before the online w
  assert.ok(local.indexOf('queueStore.save(entry)')<local.indexOf('verified_to_durable_queue_ms='));
  assert.ok(local.indexOf('queueStore.save(entry)')<local.indexOf('displayPending(entry,session)'));
 });
-test('online fallback is explicitly selected and never replaces unresolved local capture',()=>{
+test('V6.6 explicit intent cannot fall back to guessed online capture',()=>{
  assert.match(source,/setPositiveButton\("Use online save",\(d,w\)->startOnlineScan\(\)\)/);
  const fallback=between('private void startOnlineScan()','private void persistInstant(');
- assert.match(fallback,/if\(busy\|\|queuePending\|\|/);
+ assert.match(fallback,/if\(onlineFallback.getVisibility\(\)!=View.VISIBLE\|\|busy\|\|queuePending\|\|/);
+ assert.match(source,/onlineFallback.setVisibility\(View.GONE\);enable\(onlineFallback,false\)/);
  assert.match(fallback,/capture_path=EXPLICIT_ONLINE/);
  assert.match(fallback,/showLiveBiometric\(token,session,challenge,at,true,null\)/);
 });
@@ -54,4 +55,13 @@ test('V6.5.2 countdown does not replace server readiness',()=>{
  assert.match(ui,/enable\(scanButton,eligible&&queueGrantReady\)/);
  assert.match(source,/nextWarmAt=Math.max\(at,cooldownUntil\)/);
  assert.match(source,/seconds==0/);
+});
+
+
+test('explicit intent invalidates prior grant, is sent and echoed, and must be chosen anew after capture',()=>{
+ assert.match(source,/selectedIntent=intent;invalidatePreparedChallenge\(\)/);
+ assert.match(source,/body.put\("intent",intent\)/);
+ assert.match(source,/!intent.equals\(result.optString\("intent",""\)\)/);
+ assert.match(source,/!selectedIntent.isEmpty\(\)&&QueuedPunchProtocol.cooldownSeconds/);
+ assert.match(source,/cooldownUntil=at\+QueuedPunchProtocol.POST_PUNCH_PREFETCH_MS;selectedIntent=""/);
 });
