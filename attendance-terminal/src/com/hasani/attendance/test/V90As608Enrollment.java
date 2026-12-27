@@ -10,17 +10,15 @@ final class V90As608Enrollment {
   Result(int r,int l){rightSlot=r;leftSlot=l;}
  }
  private boolean attempted;
- synchronized Result run(As608Protocol reader,As608Protocol.Progress progress)throws IOException{
+ synchronized Result run(As608Protocol reader,As608Protocol.Progress progress,int employee)throws IOException{
   if(attempted)throw new IOException("Session already attempted. Inspect inventory before a new session.");
   attempted=true;
   As608Protocol.Parameters p=reader.probe();
   if(p.capacity<4)throw new IOException("Four reserved test slots required.");
   boolean[] initial=reader.occupied(p);
-  int right=-1,left=-1;
-  for(int i=p.capacity-4;i<p.capacity;i++)if(!initial[i]){
-   if(right<0)right=i;else{left=i;break;}
-  }
-  if(left<0)throw new IOException("Two empty reserved test slots required.");
+  if(employee<0||employee>1)throw new IOException("Select a synthetic employee.");
+  int right=As608LabIdentity.slotFor(p.capacity,employee*2),left=right+1;
+  if(initial[right]||initial[left])throw new IOException("Selected employee slots occupied. No overwrite or duplicate enrollment.");
   try{
    progress.update("Synthetic volunteer: RIGHT thumb");
    reader.enrollEmptyTestSlot(p,right,progress);
