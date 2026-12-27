@@ -1,0 +1,45 @@
+/** Read-only, admin-scoped operational telemetry. No credentials, biometric templates,
+ * payroll writes, fabricated terminal heartbeats, or local queue claims. */
+const CONTROL='app_private.attendance_hq_device_v22';
+const RECEIPTS='app_private.attendance_pilot_v63_receipts';
+const DEVICES='app_private.attendance_v53_devices';
+const PILOT='HED2073';
+const count=value=>Number.isSafeInteger(Number(value))&&Number(value)>=0?Number(value):0;
+const exists=async(db,name)=>(await db.query('SELECT to_regclass($1) IS NOT NULL AS exists',[name])).rows[0]?.exists===true;
+export function pilotHealth({configured,controlReady,enabled,lastSeen},nowMs){
+ if(!configured)return 'NOT_CONFIGURED';
+ if(!controlReady)return 'NOT_MONITORED';
+ if(!enabled)return 'PAUSED';
+ const seen=lastSeen?new Date(lastSeen).getTime():NaN;
+ if(!Number.isFinite(seen)||seen>nowMs)return 'NO_VERIFIED_HEARTBEAT';
+ return nowMs-seen<=120000?'RECENT_HEARTBEAT':'STALE_HEARTBEAT';
+}
+export async function readEnterpriseStatus(pool,env,stamp,nowMs){
+ const configured=env.ATTENDANCE_PILOT_ENABLED==='1'&&!!env.ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY;
+ const [controlReady,ledgerReady,devicesReady,branches,employee]=await Promise.all([
+  exists(pool,CONTROL),exists(pool,RECEIPTS),exists(pool,DEVICES),
+  pool.query('SELECT id,name FROM public.branches WHERE is_active=true ORDER BY name'),
+  pool.query('SELECT e.branch_id FROM public.employees e JOIN public.branches b ON b.id=e.branch_id WHERE e.employee_id=$1 AND e.is_active=true AND b.is_active=true',[PILOT])
+ ]);
+ const [control,receiptRows,registrations]=await Promise.all([
+  controlReady?pool.query('SELECT enabled,last_seen_at FROM '+CONTROL+' WHERE id=$1',[PILOT]):{rows:[]},
+  ledgerReady?pool.query("SELECT branch_id, count(*) FILTER (WHERE attendance_date=$1::date AND outcome='COMMITTED')::int AS committed_today, count(*) FILTER (WHERE outcome='PENDING_REVIEW')::int AS pending_review, count(*) FILTER (WHERE attendance_date=$1::date AND outcome='REVIEWED')::int AS reviewed_today FROM "+RECEIPTS+" WHERE attendance_date=$1::date OR outcome='PENDING_REVIEW' GROUP BY branch_id",[stamp.date]):{rows:[]},
+  devicesReady?pool.query('SELECT branch_id,count(*) FILTER (WHERE revoked=false AND expires_at>$1)::int AS valid_registration,count(*) FILTER (WHERE revoked=true)::int AS revoked_registration,count(*) FILTER (WHERE revoked=false AND expires_at<=$1)::int AS expired_registration FROM '+DEVICES+' GROUP BY branch_id',[new Date(nowMs)]):{rows:[]}
+ ]);
+ const c=control.rows[0],branchId=employee.rows.length===1?String(employee.rows[0].branch_id):null;
+ const pilot={employeeId:PILOT,branchId,configured,controlReady:controlReady&&!!c,enabled:c?.enabled===true,lastSeen:c?.last_seen_at??null};
+ pilot.health=pilotHealth(pilot,nowMs);
+ const byReceipt=new Map(receiptRows.rows.map(r=>[String(r.branch_id),r])),byDevice=new Map(registrations.rows.map(r=>[String(r.branch_id),r]));
+ const branchRows=branches.rows.map(b=>{const id=String(b.id),r=byReceipt.get(id)??{},d=byDevice.get(id)??{};
+  return {branchId:id,branchName:String(b.name),pilotHealth:id===branchId?pilot.health:'NO_PILOT_TELEMETRY',
+   committedToday:ledgerReady?count(r.committed_today):null,pendingReview:ledgerReady?count(r.pending_review):null,reviewedToday:ledgerReady?count(r.reviewed_today):null,
+   validRegistrations:devicesReady?count(d.valid_registration):null,expiredRegistrations:devicesReady?count(d.expired_registration):null,revokedRegistrations:devicesReady?count(d.revoked_registration):null};
+ });
+ const sum=key=>receiptRows.rows.reduce((n,r)=>n+count(r[key]),0);
+ return {date:stamp.date,time:stamp.time,plannedTerminals:12,activeBranches:branchRows.length,pilot,
+  monitoredPilotCount:pilot.controlReady&&branchId?1:0,recentPilotHeartbeats:branchId&&pilot.health==='RECENT_HEARTBEAT'?1:0,
+  ledgerReady,devicesReady,committedToday:ledgerReady?sum('committed_today'):null,pendingReview:ledgerReady?sum('pending_review'):null,reviewedToday:ledgerReady?sum('reviewed_today'):null,
+  localUnuploaded:null,as608ProductionEnabled:false,multiEmployeeQueueProductionEnabled:false,
+  explicitIntentEnabled:env.ATTENDANCE_PILOT_INTENT_V66_ENABLED==='1',queueEnabled:env.ATTENDANCE_PILOT_QUEUE_V63_ENABLED==='1',
+  alternateMethodsEnabled:env.ATTENDANCE_CREDENTIALS_V5_ENABLED==='1'&&env.ATTENDANCE_PAYROLL_V53_ENABLED==='1',branches:branchRows};
+}

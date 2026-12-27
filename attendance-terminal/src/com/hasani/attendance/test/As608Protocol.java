@@ -80,6 +80,7 @@ final class As608Protocol {
         if(total!=before||templateCount(p)!=before)throw new IOException("Reader index/count disagree or changed.");
         return used;
     }
+    static final class WaitTimeout extends IOException{WaitTimeout(String message){super(message);}}
     private void waitImage(boolean requireFinger)throws IOException{
         long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(18);
         while(System.nanoTime()<end){
@@ -90,7 +91,7 @@ final class As608Protocol {
             if(code!=0&&code!=NO_FINGER)throw new IOException("Image capture failed; retry with clean sensor and finger.");
             try{Thread.sleep(100);}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Reader operation cancelled.",e);}
         }
-        throw new IOException(requireFinger?"No finger detected within test window.":"Remove the finger and retry.");
+        throw new WaitTimeout(requireFinger?"No finger detected within test window.":"Remove the finger and retry.");
     }
     static final class Match{
         final int slot,score;
@@ -138,3 +139,4 @@ final class As608Protocol {
         }catch(IOException e){throw new IOException("Test storage outcome uncertain. Inspect reader inventory before any retry. No payroll write.",e);}
     }
 }
+

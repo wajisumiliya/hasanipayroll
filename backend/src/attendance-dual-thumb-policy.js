@@ -4,7 +4,7 @@
  * identity verification; never accept a caller-supplied thumb/employee as identity.
  * Keep the existing pilot and production attendance paths untouched.
  */
-import { automaticPunch } from './attendance-pilot.js';
+import { automaticPunch, intentPunch } from './attendance-pilot.js';
 
 const fail=message=>({action:null,message});
 export function classifyDualThumb(verifiedThumb,row,stamp,canCreate,roster,fallback=null){
@@ -17,4 +17,12 @@ export function classifyDualThumb(verifiedThumb,row,stamp,canCreate,roster,fallb
  if(verifiedThumb==='RIGHT_THUMB'&&!main)return fail('MAIN not eligible now. Use the registered left thumb for an eligible break.');
  if(verifiedThumb==='LEFT_THUMB'&&main)return fail('BREAK not eligible now. Use the registered right thumb for eligible MAIN attendance.');
  return plan;
+}
+
+
+// V7 rehearsal-only classifier. Production must verify a reader-bound enrollment
+// and authenticated match before using this pure function. No public route.
+export function classifyVerifiedDualThumbV7(verifiedThumb,row,stamp,canCreate,roster,fallback=null){
+ if(verifiedThumb!=='RIGHT_THUMB'&&verifiedThumb!=='LEFT_THUMB')return fail('Unknown thumb. No punch recorded.');
+ return intentPunch(row,stamp,canCreate,false,roster,verifiedThumb==='RIGHT_THUMB'?'MAIN':'BREAK',fallback);
 }
