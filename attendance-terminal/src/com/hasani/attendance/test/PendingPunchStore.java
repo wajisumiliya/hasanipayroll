@@ -33,7 +33,7 @@ final class PendingPunchStore {
         Entry(String grant,String id,String signature,String tokenHash,String day,String action,long captureMs,boolean review){
             if(grant==null||grant.length()<10||grant.length()>4096||id==null||!id.matches("[-_a-zA-Z0-9]{32}")||
                 signature==null||signature.isEmpty()||signature.length()>512||tokenHash==null||!tokenHash.matches("[a-f0-9]{64}")||
-                day==null||!day.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")||PunchRules.bit(action)==0||captureMs<=0||
+                day==null||!day.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")||!QueuedPunchProtocol.validQueueAction(action)||captureMs<=0||
                 !java.time.Instant.ofEpochMilli(captureMs).atZone(PunchRules.ZONE).toLocalDate().toString().equals(day))throw new SecurityException("Invalid pending record");
             this.grant=grant;this.id=id;this.signature=signature;this.tokenHash=tokenHash;this.day=day;this.action=action;
             this.captureMs=captureMs;this.time=QueuedPunchProtocol.time(captureMs);this.review=review;
@@ -43,7 +43,7 @@ final class PendingPunchStore {
         Entry reviewed(){return new Entry(grant,id,signature,tokenHash,day,action,captureMs,true);}
         boolean matches(JSONObject receipt){
             return receipt.optBoolean("ok")&&"HED2073".equals(receipt.optString("employeeId"))&&
-              ("COMMITTED".equals(receipt.optString("outcome"))||"REVIEWED".equals(receipt.optString("outcome")))&&
+              QueuedPunchProtocol.validOutcome(action,receipt.optString("outcome"))&&
               QueuedPunchProtocol.receiptMatches(id,captureMs,day,action,time,receipt.optString("grantId"),receipt.optLong("captureMs",-1),
                 receipt.optString("date"),receipt.optString("action"),receipt.optString("time"));
         }
@@ -95,3 +95,4 @@ final class PendingPunchStore {
         }
     }
 }
+

@@ -8,6 +8,9 @@ export const ACTION_FIELDS = Object.freeze({
   'EVENING IN':'overtime_in','EVENING OUT':'overtime_out',
 });
 const EMPLOYEE='HED2073';
+const REVIEW_ACTION='PENDING REVIEW';
+const OUTSIDE_WINDOW='Outside configured branch break or departure window; ask administrator to review.';
+const queueAction=action=>action===REVIEW_ACTION||Object.hasOwn(ACTION_FIELDS,action);
 // One-day real-record acceptance test, device-authenticated HED2073 only.
 const TEST_DATE='2026-12-20';
 export function testWindow(device,date){return !!device&&device.employee===EMPLOYEE&&date===TEST_DATE;}
@@ -144,7 +147,7 @@ export function automaticPunch(row,stamp,canCreate,testing,roster,fallback=null)
   if(shift.state==='NON_WORKING'||!absentRoster(roster))return reject('Roster unavailable, non-working or incomplete; ask administrator to review.');
   if(!fallback)return {...reject('Shift not assigned and branch fallback hours not configured. Contact payroll administrator.'),requiresFallback:true};
   const action=classifyFallback(fallback,stamp,row);
-  return action?choose(action):reject('Outside configured branch break or departure window; ask administrator to review.');
+  return action?choose(action):reject(OUTSIDE_WINDOW);
  }
  if(clockSeconds(stamp.time)>=clockSeconds(shift.end))return choose('MAIN OUT');
  const band=stamp.minute<720?'MORNING IN':stamp.minute<960?'AFTERNOON IN':'EVENING IN';
@@ -299,7 +302,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   // Decode the signed envelope without applying the upload deadline yet:
   // an exact committed receipt must remain recoverable even after a lost ACK.
   const p=decodeDevice(challengeSecret,grant,'queued-punch-v63',0);
-  if(p.key!==fingerprintKey(key)||!Object.hasOwn(ACTION_FIELDS,p.action)||!Number.isSafeInteger(p.issuedAt)||
+  if(p.key!==fingerprintKey(key)||!queueAction(p.action)||!Number.isSafeInteger(p.issuedAt)||
      p.exp!==p.issuedAt+QUEUE_GRANT_MS||!/^[-_a-zA-Z0-9]{32}$/.test(p.nonce??'')||
      !/^[a-f0-9]{64}$/.test(p.tokenHash??'')||captureMs<p.issuedAt||captureMs>p.issuedAt+QUEUE_CAPTURE_MS||
      clock(new Date(captureMs)).date!==p.date)throw fail(403,'Queued punch grant invalid.');
@@ -312,7 +315,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   if(!r)return null;
   if(r.proof_hash!==q.hash||r.employee_id!==EMPLOYEE||r.branch_id!==q.p.branch||r.device_key!==q.p.key||
      r.attendance_date!==q.p.date||r.action!==q.p.action||Number(r.capture_ms)!==q.captureMs||r.saved_time!==q.stamp.time||
-     !['COMMITTED','REVIEWED'].includes(r.outcome))throw fail(409,'Queued punch receipt conflict; administrator review required.');
+     !(q.p.action===REVIEW_ACTION?['PENDING_REVIEW','REVIEWED']:['COMMITTED','REVIEWED']).includes(r.outcome))throw fail(409,'Queued punch receipt conflict; administrator review required.');
   return r.outcome;
  }
  async function putQueueReceipt(client,q,outcome){
@@ -321,12 +324,24 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
  }
  function queuedAck(q,outcome,employee,device,req){
   const ack={outcome,grantId:q.p.nonce,captureMs:q.captureMs,employeeId:EMPLOYEE,date:q.p.date,action:q.p.action,time:q.stamp.time};
-  if(outcome==='COMMITTED'&&device){
+  if(device&&(outcome==='COMMITTED'||outcome==='PENDING_REVIEW')){
    ack.profile={name:typeof employee?.name==='string'&&employee.name.trim()?employee.name.trim().slice(0,200):EMPLOYEE,photo:null};
-   if(clock(now()).date===q.p.date)ack.profileTicket=encodeDevice(challengeSecret,{kind:'punch-profile-v62',employee:EMPLOYEE,branch:device.branch,key:device.key,
+   if(outcome==='COMMITTED'&&clock(now()).date===q.p.date)ack.profileTicket=encodeDevice(challengeSecret,{kind:'punch-profile-v62',employee:EMPLOYEE,branch:device.branch,key:device.key,
     tokenHash:tokenFingerprint(req.headers.authorization.slice(7)),date:q.p.date,action:q.p.action,time:q.stamp.time,exp:now().getTime()+60000,nonce:randomBytes(24).toString('base64url')});
   }
   return ack;
+ }
+ // Only the exact out-of-window decision can authorize an unclassified event.
+ // This is never an ACTION_FIELDS entry or a normal online challenge.
+ const reviewEnabled=()=>env.ATTENDANCE_PILOT_FLEX_V651_ENABLED==='1';
+ async function reviewReady(db=pool){
+  if(!reviewEnabled())return false;
+  const r=await db.query("SELECT count(*)=2 AS ready FROM pg_constraint WHERE conrelid=to_regclass('app_private.attendance_pilot_v63_receipts') AND convalidated AND conname IN ('v651_action_check','v651_outcome_check')");
+  return r.rows[0]?.ready===true;
+ }
+ async function rejectRecentReview(client,branch,captureMs,all=false){
+  const r=await client.query("SELECT 1 FROM app_private.attendance_pilot_v63_receipts WHERE employee_id=$1 AND branch_id=$2 AND capture_ms BETWEEN $3::bigint-29999 AND $3::bigint+29999 AND ($4::boolean OR action='PENDING REVIEW') LIMIT 1",[EMPLOYEE,branch,captureMs,all]);
+  if(r.rows.length)throw fail(409,'Recent punch recorded. Wait 30 seconds before scanning again.');
  }
  const challengeHandler=async(req,key,device)=>{
   let action=req.body?.action;const issued=now(),s=clock(issued);
@@ -339,13 +354,18 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
    if(row&&row.branch_id!==device.branch)throw fail(403,'Registered branch has changed.');
    if(action!==undefined)throw fail(400,'Automatic mode does not accept manual action.');
    const selected=automaticForBranch(row,s,canCreate,testWindow(device,s.date),await scheduledRoster(s.date,device.branch),device.branch);
-   if(!selected.action)throw fail(409,selected.message);
-   action=selected.action;
+   if(!selected.action){
+    if(selected.message!==OUTSIDE_WINDOW||req.body?.flexibleReview!==true||req.body?.queuedCapture!==true||
+       env.ATTENDANCE_PILOT_QUEUE_V63_ENABLED!=='1'||!await queueTable()||!await reviewReady())throw fail(409,selected.message);
+    action=REVIEW_ACTION;
+   }else action=selected.action;
   }
-  validatePunch(action,row,s.minute,testWindow(device,s.date));
+  if(automatic&&reviewEnabled()&&await reviewReady())await rejectRecentReview(pool,device.branch,issued.getTime(),action===REVIEW_ACTION);
+  if(action!==REVIEW_ACTION)validatePunch(action,row,s.minute,testWindow(device,s.date));
+  else if(!automatic||req.body?.flexibleReview!==true||req.body?.queuedCapture!==true)throw fail(400,'Review capture requires authorized automatic queue.');
   const smart=!!device&&(req.body?.smart===true||automatic);
-  if(smart&&!smartPlan(row,s,canCreate,testWindow(device,s.date)).choices.includes(action))throw fail(409,'Smart punch is not available. Refresh attendance and try again.');
-  const response={challenge:makeChallenge(challengeSecret,action,s,issued.getTime(),smart,automatic),date:s.date,action};
+  if(action!==REVIEW_ACTION&&smart&&!smartPlan(row,s,canCreate,testWindow(device,s.date)).choices.includes(action))throw fail(409,'Smart punch is not available. Refresh attendance and try again.');
+  const response={challenge:action===REVIEW_ACTION?null:makeChallenge(challengeSecret,action,s,issued.getTime(),smart,automatic),date:s.date,action};
   if(automatic&&req.body?.queuedCapture===true&&env.ATTENDANCE_PILOT_QUEUE_V63_ENABLED==='1'&&await queueTable()){
    // The timestamp is generated after the read-only DB work, immediately
    // before returning the response, to reduce the terminal's clock uncertainty.
@@ -357,6 +377,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
     response.grantId=p.nonce;response.serverTimeMs=at;response.captureWindowMs=QUEUE_CAPTURE_MS;
    }
   }
+  if(action===REVIEW_ACTION&&!response.queueGrant)throw fail(409,'Review capture authorization expired; retry.');
   return response;
  };
  app.post(prefix+'challenge',authenticate,run(challengeHandler));
@@ -368,6 +389,10 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   try{
    await client.query('BEGIN');
    await devicePolicy(client,{lock:true});
+   if(device&&reviewEnabled()&&await reviewReady(client)){
+    await client.query('SELECT pg_advisory_xact_lock($1)',[QUEUE_LOCK]);
+    await rejectRecentReview(client,device.branch,now().getTime());
+   }
    const employee=device?await activeBranch(client,device.branch,true):null;
    const row=await rowFor(client,p.date,true);
    const branchId=row?row.branch_id:await creationBranch(client,p.date,true);
@@ -433,14 +458,28 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
    if(q.captureMs>current.getTime())throw fail(503,'Capture time not yet confirmed; retry shortly.');
    // Only bounded, same-MYT-day captures may post automatically. Late
    // arrivals remain on the terminal for authenticated reconciliation.
-   if(current.getTime()-q.captureMs>QUEUE_UPLOAD_MS||current.getTime()>q.p.exp||currentStamp.date!==q.p.date)throw fail(409,'Queued punch requires administrator review; capture is too old.');
+   if(q.p.action===REVIEW_ACTION?current.getTime()-q.captureMs>7*86400000:(current.getTime()-q.captureMs>QUEUE_UPLOAD_MS||current.getTime()>q.p.exp||currentStamp.date!==q.p.date))throw fail(409,'Queued punch requires administrator review; capture is too old.');
    const row=await rowFor(client,q.p.date,true);
    const branchId=row?row.branch_id:await creationBranch(client,q.p.date,true);
    if(!branchId||branchId!==device.branch)throw fail(403,'Registered branch has changed.');
    // Existing later entries cannot be retroactively reordered.
    const captureSeconds=clockSeconds(q.stamp.time);
-   if(Object.values(ACTION_FIELDS).some(field=>present(row?.[field])&&(clockSeconds(row[field])===null||clockSeconds(row[field])>captureSeconds)))throw fail(409,'Attendance changed after capture; administrator review required.');
+   if(q.p.action!==REVIEW_ACTION&&Object.values(ACTION_FIELDS).some(field=>present(row?.[field])&&(clockSeconds(row[field])===null||clockSeconds(row[field])>captureSeconds)))throw fail(409,'Attendance changed after capture; administrator review required.');
    const roster=await scheduledRoster(q.p.date,device.branch,client,true);
+   if(q.p.action===REVIEW_ACTION){
+    // Recheck the existing attendance timestamps under the same transaction:
+    // a manual/online punch may have landed since issuance.
+    if(Object.values(ACTION_FIELDS).some(f=>present(row?.[f])&&clockSeconds(row[f])!==null&&Math.abs(clockSeconds(row[f])-captureSeconds)<30))
+     throw fail(409,'Recent punch recorded. Administrator review required.');
+    if(!await reviewReady(client))throw fail(503,'Flexible review capture disabled; pending data retained.');
+    await rejectRecentReview(client,device.branch,q.captureMs,true);
+    // The signed grant was issued exclusively for the out-of-window decision.
+    // A later schedule change must never convert this event into payroll.
+    await putQueueReceipt(client,q,'PENDING_REVIEW');
+    await client.query('COMMIT');
+    return queuedAck(q,'PENDING_REVIEW',employee,device,req);
+   }
+   if(reviewEnabled()&&await reviewReady(client))await rejectRecentReview(client,device.branch,q.captureMs);
    if(automaticForBranch(row,q.stamp,!!branchId,testWindow(device,q.p.date),roster,device.branch).action!==q.p.action)throw fail(409,'Automatic operation changed; administrator review required.');
    const field=validatePunch(q.p.action,row,q.stamp.minute,testWindow(device,q.p.date));
    const result=row
@@ -464,10 +503,29 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
    await client.query('SELECT pg_advisory_xact_lock($1)',[QUEUE_LOCK]);
    if(!await queueTable(client))throw fail(503,'Queued attendance ledger unavailable.');
    let outcome=await queueReceipt(client,q);
-   if(!outcome){await putQueueReceipt(client,q,'REVIEWED');outcome='REVIEWED';}
+   if(q.p.action===REVIEW_ACTION){
+    if(!await reviewReady(client))throw fail(503,'Flexible review unavailable.');
+    if(outcome==='PENDING_REVIEW'){
+     await client.query("UPDATE app_private.attendance_pilot_v63_receipts SET outcome='REVIEWED' WHERE grant_id=$1 AND action='PENDING REVIEW' AND outcome='PENDING_REVIEW'",[q.p.nonce]);outcome='REVIEWED';
+    }else if(!outcome){await putQueueReceipt(client,q,'REVIEWED');outcome='REVIEWED';}
+   }else if(!outcome){await putQueueReceipt(client,q,'REVIEWED');outcome='REVIEWED';}
    await client.query('COMMIT');
    return queuedAck(q,outcome,null,null,req);
   }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
+ },'adminReview'));
+ // Read-only admin inbox and explicit acknowledgement after manual payroll review.
+ app.get(prefix+'flex-review/pending',authenticate,run(async()=>{
+  if(!await reviewReady())throw fail(503,'Flexible review unavailable.');
+  const r=await pool.query("SELECT grant_id,employee_id,branch_id,attendance_date::text AS attendance_date,saved_time,outcome FROM app_private.attendance_pilot_v63_receipts WHERE action='PENDING REVIEW' AND outcome='PENDING_REVIEW' ORDER BY capture_ms ASC LIMIT 200");
+  return {pending:r.rows};
+ },'adminReview'));
+ app.post(prefix+'flex-review',authenticate,run(async(req)=>{
+  const {grantId,acknowledge}=req.body??{};
+  if(typeof grantId!=='string'||!/^[-_a-zA-Z0-9]{32}$/.test(grantId)||acknowledge!=='REVIEWED_IN_PAYROLL')throw fail(400,'Explicit payroll review acknowledgement required.');
+  if(!await reviewReady())throw fail(503,'Flexible review unavailable.');
+  const r=await pool.query("UPDATE app_private.attendance_pilot_v63_receipts SET outcome='REVIEWED' WHERE grant_id=$1 AND action='PENDING REVIEW' AND outcome='PENDING_REVIEW' RETURNING grant_id",[grantId]);
+  if(r.rowCount!==1)throw fail(409,'Pending review not found or already reviewed.');
+  return {outcome:'REVIEWED',grantId};
  },'adminReview'));
  app.post(prefix+'punch',authenticate,run(punchHandler));
  app.post(prefix+'device/punch',run(punchHandler,'device',true));
@@ -480,7 +538,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   const p=decodeDevice(challengeSecret,req.body?.grant,'queued-punch-v63',at.getTime());
   if(p.key!==device.key||p.branch!==device.branch||p.tokenHash!==tokenFingerprint(req.headers.authorization.slice(7))||
      p.date!==day||!Number.isSafeInteger(p.issuedAt)||p.issuedAt>at.getTime()||at.getTime()>p.issuedAt+QUEUE_CAPTURE_MS||p.exp!==p.issuedAt+QUEUE_GRANT_MS||
-     !Object.hasOwn(ACTION_FIELDS,p.action)||!/^[-_a-zA-Z0-9]{32}$/.test(p.nonce??''))throw fail(403,'Profile preload authorization invalid.');
+     !queueAction(p.action)||!/^[-_a-zA-Z0-9]{32}$/.test(p.nonce??''))throw fail(403,'Profile preload authorization invalid.');
   return {profile:await pilotProfile(device.branch),employeeId:EMPLOYEE,date:day};
  },'device'));
  // The ordinary receipt endpoint still requires an exact committed signed punch.
@@ -502,3 +560,4 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   return profile;
  }
 }
+

@@ -199,7 +199,7 @@ public final class MainActivity extends Activity {
       header.addView(logo,new LinearLayout.LayoutParams(wide?dp(Math.max(124,Math.min(210,cfg.screenWidthDp/6))):-1,dp(wide?Math.max(42,Math.min(72,heroHeight/6)):54)));logo.setVisibility(View.VISIBLE);
       LinearLayout heading=new LinearLayout(this);heading.setOrientation(LinearLayout.VERTICAL);heading.setPadding(dp(wide?18:0),dp(8),dp(8),dp(6));
       heading.addView(text("Hasani Smart Attendance",wide?22:19,INK,true));
-      gap(heading,text("V6.5 • Instant Punch & Photo",wide?14:12,GOLD,true),3);
+      gap(heading,text("V6.5.1 • Flexible Punch",wide?14:12,GOLD,true),3);
       header.addView(heading,new LinearLayout.LayoutParams(wide?0:-1,-2,wide?1f:0f));
       header.setBackgroundColor(Color.TRANSPARENT);header.setElevation(0);header.setPadding(0,0,0,0);
       LinearLayout clock=new LinearLayout(this);royalClock=clock;clock.setOrientation(LinearLayout.VERTICAL);clock.setGravity(wide?Gravity.CENTER_VERTICAL:Gravity.CENTER);
@@ -789,14 +789,15 @@ public final class MainActivity extends Activity {
       return "Connection or device key unavailable; check internet and device link";
     }
     private PreparedChallenge requestAutomaticChallenge(PayrollApi.Session session,long requestedAt,boolean queued)throws Exception {
-      JSONObject result=PayrollApi.https("/api/attendance-pilot/device/challenge",session.token,new JSONObject().put("automatic",true).put("queuedCapture",queued));
+      JSONObject result=PayrollApi.https("/api/attendance-pilot/device/challenge",session.token,new JSONObject().put("automatic",true).put("queuedCapture",queued).put("flexibleReview",queued));
       final long received=android.os.SystemClock.elapsedRealtime();
       String action=result.optString("action"),challenge=result.optString("challenge"),day=result.optString("date");
-      if(!result.optBoolean("ok")||PunchRules.bit(action)==0||challenge.isEmpty()||!day.equals(now().toLocalDate().toString()))throw new SecurityException("Automatic challenge unavailable");
+      if(!result.optBoolean("ok")||!QueuedPunchProtocol.validQueueAction(action)||(!QueuedPunchProtocol.reviewAction(action)&&challenge.isEmpty())||!day.equals(now().toLocalDate().toString()))throw new SecurityException("Automatic challenge unavailable");
       String grant=result.optString("queueGrant",""),grantId=result.optString("grantId","");
       long server=result.optLong("serverTimeMs",0);
       if(grant.length()>4096||!grantId.matches("[-_a-zA-Z0-9]{32}")||server<=0||result.optLong("captureWindowMs",0)!=QueuedPunchProtocol.CAPTURE_WINDOW_MS||
          received<requestedAt||received-requestedAt>20000){grant="";grantId="";server=0;}
+      if(QueuedPunchProtocol.reviewAction(action)&&(!queued||grant.isEmpty()))throw new SecurityException("Review capture authorization unavailable");
       return new PreparedChallenge(session,action,challenge,day,requestedAt,received,server,grant,grantId);
     }
     private boolean instantReady(long at){
@@ -890,10 +891,10 @@ public final class MainActivity extends Activity {
         android.util.Log.i("HasaniPunchLatency","verified_to_durable_queue_ms="+(android.os.SystemClock.elapsedRealtime()-verifiedAt));
         runOnUiThread(()->{
           if(isDestroyed())return;
-          queuePending=queueStore.hasPending();queueMessage="Saved on device • payroll sync pending";
+          queuePending=queueStore.hasPending();queueMessage=QueuedPunchProtocol.reviewAction(entry.action)?"Saved on device • admin review sync pending":"Saved on device • payroll sync pending";
           if(!active(token)){refresh();return;}
           if(foreground&&payrollSession==session)displayPending(entry,session);
-          if(speechReady&&speech!=null)speech.speak("Attendance captured. Payroll sync pending.",android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"attendance-"+token);
+          if(speechReady&&speech!=null)speech.speak(QueuedPunchProtocol.reviewAction(entry.action)?"Punch captured. Administrator review pending.":"Attendance captured. Payroll sync pending.",android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"attendance-"+token);
           finishAttempt(token,"PENDING LOCAL • "+entry.action+" • "+entry.time+" MYT");
         });
       }catch(Exception e){
@@ -946,6 +947,10 @@ public final class MainActivity extends Activity {
                 PreparedChallenge prepared;
                 try{prepared=future.get(25,TimeUnit.SECONDS);}catch(ExecutionException e){if(e.getCause() instanceof Exception)throw (Exception)e.getCause();throw e;}
                 if(prepared.session!=session||!TerminalPresentation.preparedChallengeUsable(prepared.requestedAt,android.os.SystemClock.elapsedRealtime(),prepared.day,now().toLocalDate().toString()))throw new SecurityException("Challenge expired; scan again.");
+                if(QueuedPunchProtocol.reviewAction(prepared.action)){
+                  persistInstant(token,session,prepared,sig,verifiedAt);
+                  return;
+                }
                 final String action=prepared.action,day=prepared.day;
                 // Only an explicitly selected online flow reaches this branch.
                 sig.update(prepared.challenge.getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -1059,7 +1064,7 @@ public final class MainActivity extends Activity {
       final boolean cached=profileFresh(session)&&entry.day.equals(cachedProfileDay);
       displayMatch(cached?cachedProfile:null,cached?cachedPhoto:null,entry.action,entry.time);
       pendingMatchId=entry.id;
-      matchHeadline.setText("ATTENDANCE CAPTURED");matchSaveStatus.setText("Saved on device • Payroll sync pending");matchSaveStatus.setTextColor(GOLD);
+      matchHeadline.setText("ATTENDANCE CAPTURED");matchSaveStatus.setText(QueuedPunchProtocol.reviewAction(entry.action)?"Saved on device • Admin review sync pending":"Saved on device • Payroll sync pending");matchSaveStatus.setTextColor(GOLD);
       if(!cached||cachedPhoto==null)photoNotice.setText("Payroll photo not ready or unavailable");
     }
     private void syncPendingPunch(){
@@ -1081,7 +1086,7 @@ public final class MainActivity extends Activity {
           if(!entry.matches(receipt))throw new SecurityException("Pending receipt mismatch");
           queueStore.clearConfirmed(entry,receipt);
           final PendingPunchStore.Entry confirmed=entry;
-          runOnUiThread(()->finishQueueSync("COMMITTED".equals(receipt.optString("outcome"))?"Last punch synchronized to payroll":"Pending punch reviewed by administrator",confirmed,receipt,session));
+          runOnUiThread(()->finishQueueSync("COMMITTED".equals(receipt.optString("outcome"))?"Last punch synchronized to payroll":"PENDING_REVIEW".equals(receipt.optString("outcome"))?"Punch saved for administrator review • not posted to payroll":"Pending punch reviewed by administrator",confirmed,receipt,session));
         }catch(Exception e){
           String message="Attendance pending • retry automatically";
           if(entry!=null&&e instanceof PayrollApi.Failure&&QueuedPunchProtocol.needsReview(((PayrollApi.Failure)e).code)){
@@ -1095,6 +1100,14 @@ public final class MainActivity extends Activity {
     private void finishQueueSync(String message,PendingPunchStore.Entry entry,JSONObject receipt,PayrollApi.Session session){
       if(isDestroyed())return;
       queueSyncBusy=false;queuePending=queueStore.hasPending();queueMessage=message;
+      if(entry!=null&&receipt!=null&&QueuedPunchProtocol.reviewAction(entry.action)&&payrollSession==session&&matchVisible&&entry.id.equals(pendingMatchId)){
+        pendingMatchId="";
+        boolean cached=profileFresh(session)&&entry.day.equals(cachedProfileDay);
+        displayMatch(cached?cachedProfile:receipt.optJSONObject("profile"),cached?cachedPhoto:null,entry.action,entry.time);
+        matchHeadline.setText("ADMIN REVIEW REQUIRED");
+        matchSaveStatus.setText("PENDING_REVIEW".equals(receipt.optString("outcome"))?"Saved for administrator review • Not posted to payroll":"Administrator reviewed • Check payroll separately");
+        matchSaveStatus.setTextColor(GOLD);
+      }
       if(entry!=null&&receipt!=null&&"COMMITTED".equals(receipt.optString("outcome"))&&payrollSession==session){
         if(matchVisible&&entry.id.equals(pendingMatchId)){
           pendingMatchId="";boolean cached=profileFresh(session)&&entry.day.equals(cachedProfileDay);displayMatch(cached?cachedProfile:receipt.optJSONObject("profile"),cached?cachedPhoto:null,entry.action,entry.time);
@@ -1128,4 +1141,5 @@ public final class MainActivity extends Activity {
     @Override public void onPause(){foreground=false;clearProfileCache();invalidatePreparedChallenge();nextWarmAt=0;handler.removeCallbacks(ticker);clearMatch();if(matchCard!=null)matchCard.setVisibility(View.GONE);super.onPause();}
     @Override public void onDestroy(){payrollEpoch++;payrollSession=null;payrollWorker.shutdownNow();statusWorker.shutdownNow();challengeWorker.shutdownNow();profileWorker.shutdownNow();queueWorker.shutdownNow();captureWorker.shutdown();handler.removeCallbacks(queueTicker);invalidatePreparedChallenge();handler.removeCallbacks(deferredRefresh);generation++;busy=false;if(cancellation!=null)cancellation.cancel();handler.removeCallbacks(ticker);handler.removeCallbacks(returnToClock);if(speech!=null)speech.shutdown();super.onDestroy();}
 }
+
 
