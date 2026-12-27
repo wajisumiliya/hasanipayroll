@@ -127,3 +127,17 @@ test('Ultra design distinguishes pending from committed and never enables a scan
  assert.match(source,/UltraReceipt.departureSummary/);
  assert.match(source,/matchNet.setText\(""\);matchNet.setVisibility\(View.GONE\)/);
 });
+
+test('V8.2 first upload starts after durable confirmation; restart retry preserves single-flight queue safeguards',()=>{
+ const capture=between('private void persistInstant(','private void requestLivePunch(String action)');
+ const sync=between('private void syncPendingPunch()','private void finishQueueSync(');
+ assert.ok(capture.indexOf('queueStore.save(entry)')<capture.indexOf('finishAttempt(token,"PENDING LOCAL'));
+ assert.ok(capture.indexOf('finishAttempt(token,"PENDING LOCAL')<capture.indexOf('syncPendingPunch()'));
+ assert.match(sync,/queueStore==null\|\|queueSyncBusy\|\|busy/);
+ assert.match(sync,/entry.review\|\|!entry.tokenHash.equals/);
+ assert.ok(sync.indexOf('entry.matches(receipt)')<sync.indexOf('queueStore.clearConfirmed(entry,receipt)'));
+ assert.match(source,/restoreDevice\(\);if\(queuePending\)syncPendingPunch\(\)/);
+ assert.match(source,/queueRetry.setOnClickListener\(v->syncPendingPunch\(\)\)/);
+ assert.match(source,/FLAG_KEEP_SCREEN_ON\|android.view.WindowManager.LayoutParams.FLAG_SECURE/);
+ assert.match(source,/handler.postDelayed\(this,QueuedPunchProtocol.SYNC_INTERVAL_MS\)/);
+});

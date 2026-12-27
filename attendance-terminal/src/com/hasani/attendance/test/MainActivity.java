@@ -160,7 +160,8 @@ public final class MainActivity extends Activity {
     private YearMonth payrollMonth=YearMonth.now(PunchRules.ZONE);
     private TextView payrollStatus,payrollPeriod;
     private LinearLayout payrollRows;
-    private Button payrollLogin,payrollLogout,payrollRefresh,payrollPrev,payrollNext;
+    private Button payrollLogin,payrollLogout,payrollRefresh,payrollPrev,payrollNext,queueRetry;
+    private TextView queueRecoveryInfo;
     private String lastMinute="";
     private static final String DAILY_PREFIX="v13_day_";
     private static final DateTimeFormatter DATE_FORMAT=DateTimeFormatter.ofPattern("dd MMM yyyy  HH:mm:ss",Locale.ENGLISH);
@@ -263,8 +264,9 @@ public final class MainActivity extends Activity {
       state=text("",15,TEAL,true);gap(profilePanel,state,5);
       modeStatus=text("",12,GOLD,true);gap(profilePanel,modeStatus,5);
       managementPanel=new LinearLayout(this);managementPanel.setOrientation(LinearLayout.VERTICAL);
-      gap(managementPanel,text("V8.1  •  HED2073 PILOT",12,GOLD,true),8);
+      gap(managementPanel,text("V8.2  •  HED2073 PILOT",12,GOLD,true),8);
       gap(managementPanel,text("Register the device through Administrator setup. No employee login required.",14,MUTED,false),8);
+      gap(managementPanel,text("Kiosk display stays awake while the terminal is open. Reopen the app after a device restart to recover pending attendance.",12,MUTED,false),6);
       Button adminSetup=button("ADMIN LOGIN • Employee setup",Color.rgb(44,67,91),INK);gap(managementPanel,adminSetup,12);
       adminSetup.setOnClickListener(v->startActivity(new Intent(this,AdminActivity.class)));
       Button hq=button("HQ ATTENDANCE CONTROL CENTRE",Color.rgb(44,67,91),INK);gap(managementPanel,hq,8);
@@ -421,6 +423,10 @@ public final class MainActivity extends Activity {
       LinearLayout controls=new LinearLayout(this);gap(live,controls,8);
       payrollRefresh=button("Refresh live card",Color.rgb(44,67,91),INK);payrollLogout=button("Sign out",Color.rgb(44,67,91),INK);pair(controls,payrollRefresh,payrollLogout);
       payrollRefresh.setOnClickListener(v->loadPayroll());payrollLogout.setVisibility(View.GONE);
+      queueRecoveryInfo=text("",13,MUTED,false);gap(live,queueRecoveryInfo,8);
+      queueRetry=button("Retry pending attendance",PANEL,INK);gap(live,queueRetry,4);
+      queueRetry.setOnClickListener(v->syncPendingPunch());
+
       payrollPeriod=text("",16,INK,true);payrollPeriod.setGravity(Gravity.CENTER);gap(live,payrollPeriod,14);
       LinearLayout months=new LinearLayout(this);gap(live,months,6);months.setVisibility(View.GONE);
       payrollPrev=button("Previous month",Color.rgb(44,67,91),INK);payrollNext=button("Next month",Color.rgb(44,67,91),INK);pair(months,payrollPrev,payrollNext);
@@ -454,7 +460,7 @@ public final class MainActivity extends Activity {
       View footerRule=new View(this);footerRule.setBackgroundColor(0x6685b4e7);kioskFooter.addView(footerRule,new LinearLayout.LayoutParams(-1,dp(1)));
       LinearLayout footerRow=new LinearLayout(this);footerRow.setGravity(Gravity.CENTER_VERTICAL);gap(kioskFooter,footerRow,4);
       TextView footerText=text("Secure capture • Auto sync",wide?12:11,MUTED,false);footerRow.addView(footerText,new LinearLayout.LayoutParams(0,-2,1));
-      footerRow.addView(text("MYT  |  V8.1",wide?12:11,MUTED,false));
+      footerRow.addView(text("MYT  |  V8.2",wide?12:11,MUTED,false));
       methods.setText("Other attendance methods");methods.setTextSize(11);methods.setMinHeight(dp(48));methods.setMinimumHeight(dp(48));
       methods.setBackground(raised(0xff0b2344,0xff07172e,0xff31517a,8));methods.setTextColor(INK);
       LinearLayout.LayoutParams methodsParams=new LinearLayout.LayoutParams(-2,dp(48));methodsParams.gravity=Gravity.CENTER_HORIZONTAL;methodsParams.topMargin=dp(4);kioskFooter.addView(methods,methodsParams);
@@ -468,6 +474,11 @@ public final class MainActivity extends Activity {
       enable(payrollRefresh,signed&&!payrollBusy&&!busy);
       enable(payrollPrev,signed&&!payrollBusy&&!liveMode&&!busy&&payrollMonth.getYear()>2000);
       enable(payrollNext,signed&&!payrollBusy&&!liveMode&&!busy&&payrollMonth.isBefore(YearMonth.now(PunchRules.ZONE)));
+      if(queueRecoveryInfo!=null)queueRecoveryInfo.setText(queuePending?
+        (queueSyncBusy?"Pending attendance • Synchronizing":queueMessage.isEmpty()?"Pending attendance retained on device":queueMessage):
+        "No unresolved local attendance");
+      if(queueRetry!=null){queueRetry.setVisibility(queuePending?View.VISIBLE:View.GONE);enable(queueRetry,signed&&queuePending&&!queueSyncBusy&&!busy&&queueEncryptionReady);}
+
     }
     private void restoreDevice(){
       String token=prefs.getString("device_token_v19","");
@@ -1100,6 +1111,9 @@ public final class MainActivity extends Activity {
           if(foreground&&payrollSession==session){displayPending(entry,session);showBreakBalance(entry.action,entry.time,prepared.breakSnapshot);showDepartureNet(entry.action,entry.time,prepared.departureSnapshot);}
           if(speechReady&&speech!=null)speech.speak(UltraReceipt.voice(entry.action,false),android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"attendance-"+token);
           finishAttempt(token,"PENDING LOCAL • "+entry.action+" • "+entry.time+" MYT");
+          // The first upload starts only after durable save/UI confirmation.
+          // The existing ten-second ticker handles subsequent retry attempts.
+          syncPendingPunch();
         });
       }catch(Exception e){
         android.util.Log.w("HasaniPunchLatency","capture_path=LOCAL_NOT_CONFIRMED");
@@ -1278,7 +1292,7 @@ public final class MainActivity extends Activity {
       if(!queuePending)return;
       final PayrollApi.Session session=payrollSession;
       if(session==null){queueMessage="Pending attendance • administrator registration required";showTab();return;}
-      queueSyncBusy=true;
+      queueSyncBusy=true;updatePayrollControls();
       queueWorker.execute(()->{
         PendingPunchStore.Entry entry=null;
         try{
@@ -1346,7 +1360,7 @@ public final class MainActivity extends Activity {
         .putString(dayKey(d)+"_"+a,stamp.format(DateTimeFormatter.ofPattern("HH:mm:ss",Locale.ENGLISH)))
         .putString("history",history).commit();
     }
-    @Override public void onResume(){super.onResume();foreground=true;queuePending=queueStore.hasPending();if(!queuePending&&queueMessage.startsWith("Pending"))queueMessage="";handler.removeCallbacks(ticker);handler.post(ticker);refresh();restoreDevice();}
+    @Override public void onResume(){super.onResume();foreground=true;queuePending=queueStore.hasPending();if(!queuePending&&queueMessage.startsWith("Pending"))queueMessage="";handler.removeCallbacks(ticker);handler.post(ticker);refresh();restoreDevice();if(queuePending)syncPendingPunch();}
     @Override public void onPause(){foreground=false;clearProfileCache();invalidatePreparedChallenge();setSensorPulse(false);nextWarmAt=0;handler.removeCallbacks(ticker);clearMatch();if(matchCard!=null)matchCard.setVisibility(View.GONE);super.onPause();}
     @Override public void onDestroy(){setSensorPulse(false);payrollEpoch++;payrollSession=null;payrollWorker.shutdownNow();statusWorker.shutdownNow();challengeWorker.shutdownNow();profileWorker.shutdownNow();queueWorker.shutdownNow();captureWorker.shutdown();handler.removeCallbacks(queueTicker);invalidatePreparedChallenge();handler.removeCallbacks(deferredRefresh);generation++;busy=false;if(cancellation!=null)cancellation.cancel();handler.removeCallbacks(ticker);handler.removeCallbacks(returnToClock);if(speech!=null)speech.shutdown();super.onDestroy();}
 }
