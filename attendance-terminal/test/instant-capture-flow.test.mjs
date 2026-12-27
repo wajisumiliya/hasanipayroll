@@ -112,3 +112,18 @@ test('daily break balance is a one-second read-only receipt after durable captur
  assert.doesNotMatch(balance,/\.https\(|queueStore|loadPayroll\(/);
  assert.match(source,/clearMatch\(\)\{handler.removeCallbacks\(hideBreakBalance\);hideBreakBalance.run\(\)/);
 });
+
+test('Ultra design distinguishes pending from committed and never enables a scanner via animation',()=>{
+ const pulse=between('private void setSensorPulse(','private void refreshAfterPunch()');
+ assert.match(pulse,/foreground&&android.animation.ValueAnimator.areAnimatorsEnabled\(\)/);
+ assert.doesNotMatch(pulse,/\.setEnabled\(|\.https\(|queueStore|startSmartScan/);
+ assert.match(source,/enable\(scanButton,eligible&&queueGrantReady\);setSensorPulse\(eligible&&queueGrantReady\)/);
+ assert.match(source,/setSensorPulse\(false\);nextWarmAt=0/);
+ assert.match(source,/dualThumbGuide.setVisibility\(View.GONE\)/);
+ assert.match(source,/UltraReceipt.voice\(entry.action,false\)/);
+ assert.match(source,/UltraReceipt.voice\(action,true\)/);
+ assert.match(source,/balanceProgress.setProgress\(balance.remainingPercent\(\)\)/);
+ assert.match(source,/balanceCard.setVisibility\(View.GONE\)/);
+ assert.match(source,/ESTIMATED NET WORKED TIME/);
+ assert.match(source,/matchNet.setText\(""\);matchNet.setVisibility\(View.GONE\)/);
+});

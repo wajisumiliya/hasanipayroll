@@ -7,6 +7,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
@@ -22,6 +23,9 @@ final class SapphireTerminalArt extends Drawable {
         canvas.save();canvas.translate(r.left,r.top);
         paint.setStyle(Paint.Style.FILL);
         paint.setShader(new LinearGradient(0,0,w,h,new int[]{0xff03142d,0xff071e42,0xff03142d},new float[]{0,.62f,1},Shader.TileMode.CLAMP));
+        canvas.drawRect(0,0,w,h,paint);paint.setShader(null);
+        // A soft sapphire glow provides depth without competing with text.
+        paint.setShader(new RadialGradient(w*.77f,h*.34f,Math.max(w,h)*.58f,new int[]{0x402a8df0,0x14184e93,0x00031a36},null,Shader.TileMode.CLAMP));
         canvas.drawRect(0,0,w,h,paint);paint.setShader(null);
         // Satin blue sweep concentrated at the right edge, behind functional content.
         Path ribbon=new Path();ribbon.moveTo(w*.65f,h*.37f);
@@ -43,11 +47,13 @@ final class SapphireTerminalArt extends Drawable {
     static Drawable sensor(float density){
         int d=Math.max(1,Math.round(density));
         LayerDrawable rings=new LayerDrawable(new Drawable[]{
-            oval(0xff092c4c,0xff071a38,0xff174b70,2*d),
-            oval(0xff0d4265,0xff071b3b,0xff36e8f4,2*d),
-            oval(0xff0b2e4e,0xff04152e,0xff1e739c,1*d)});
+            oval(0xff103d62,0xff071a38,0xff245c91,2*d),
+            oval(0xff1d79a7,0xff0b3664,0xff74edff,2*d),
+            oval(0xff164e79,0xff092c4d,0xff31c8ec,2*d),
+            oval(0xff0d365e,0xff04152e,0xff216c9f,1*d)});
         rings.setLayerInset(1,4*d,4*d,4*d,4*d);
-        rings.setLayerInset(2,9*d,9*d,9*d,9*d);return rings;
+        rings.setLayerInset(2,9*d,9*d,9*d,9*d);
+        rings.setLayerInset(3,15*d,15*d,15*d,15*d);return rings;
     }
     static Drawable success(float density){
         return oval(0xff0b3d37,0xff062a2c,0xff39e992,Math.max(1,Math.round(3*density)));
@@ -77,3 +83,4 @@ final class SapphireTerminalArt extends Drawable {
         };
     }
 }
+

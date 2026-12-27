@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import {clock, validatePunch, smartPlan, intentPunch, automaticPunch, shiftInsights, breakReturnSnapshot, testWindow, requireScope, makeChallenge, readChallenge, installAttendancePilot} from '../src/attendance-pilot.js';
+import {clock, validatePunch, smartPlan, intentPunch, automaticPunch, shiftInsights, breakReturnSnapshot, departureSnapshot, testWindow, requireScope, makeChallenge, readChallenge, installAttendancePilot} from '../src/attendance-pilot.js';
 const row={is_submitted:false,status:'PRESENT',branch_id:'B'};
 const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
 const env={ATTENDANCE_PILOT_ENABLED:'1',ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY:publicKey.export({format:'der',type:'spki'}).toString('base64')};
@@ -516,6 +516,17 @@ test('V6.3 queued pilot: gated grant, signed capture time, durable receipt, lost
  fixed=new Date(beforeReturn.payload.serverTimeMs+2000);
  assert.equal((await call('device/queued-punch',returnProof,device)).payload.outcome,'COMMITTED');
  assert.equal(committedWrites,3);
+ // MAIN OUT guidance is read-only and bound to the already authorized action.
+ fixed=new Date(day+'T12:30:00Z');
+ const leave=await call('device/challenge',{automatic:true,queuedCapture:true,flexibleReview:true,intent:'MAIN'},device);
+ assert.equal(leave.status,200);assert.equal(leave.payload.action,'MAIN OUT');
+ const seconds=t=>Number(t.slice(0,2))*3600+Number(t.slice(3,5))*60+Number(t.slice(6,8));
+ assert.deepEqual(leave.payload.departureSnapshot,{mainInSeconds:seconds(saved.check_in),completedBreakSeconds:seconds(saved.morning_out)-seconds(saved.morning_in)});
+ assert.equal(committedWrites,3);
+ const leaveProof=signCapture(leave.payload.queueGrant,leave.payload.serverTimeMs+1000);
+ fixed=new Date(leave.payload.serverTimeMs+2000);
+ assert.equal((await call('device/queued-punch',leaveProof,device)).payload.outcome,'COMMITTED');
+ assert.equal(committedWrites,4);
 
 });
 
@@ -571,4 +582,16 @@ test('break-return snapshots use the actual completed intervals and roster allow
  assert.equal(breakReturnSnapshot({...r,afternoon_out:'13:10:00'},stamp,null,'AFTERNOON OUT',{breakAllowanceMinutes:90}),null);
  assert.equal(breakReturnSnapshot({...r,check_out:'13:20:00'},stamp,null,'AFTERNOON OUT',{breakAllowanceMinutes:90}),null);
  assert.equal(breakReturnSnapshot({...r,status:'OFF'},stamp,null,'AFTERNOON OUT',{breakAllowanceMinutes:90}),null);
+});
+
+test('departure estimate excludes actual completed breaks, refuses missing or invalid attendance',()=>{
+ const stamp={time:'21:00:00'};
+ const complete={...row,check_in:'09:00',morning_in:'10:00',morning_out:'10:25',afternoon_in:'13:00',afternoon_out:'13:35',overtime_in:'17:00',overtime_out:'17:30'};
+ assert.deepEqual(departureSnapshot(complete,stamp),{mainInSeconds:32400,completedBreakSeconds:5400});
+ assert.equal(departureSnapshot({...complete,overtime_out:null},stamp),null);
+ assert.equal(departureSnapshot({...complete,afternoon_out:'12:00'},stamp),null);
+ assert.equal(departureSnapshot({...complete,check_out:'21:00'},stamp),null);
+ assert.equal(departureSnapshot({...complete,status:'OFF'},stamp),null);
+ assert.equal(departureSnapshot({...complete,check_in:'22:00'},stamp),null);
+ assert.equal(departureSnapshot(null,stamp),null);
 });

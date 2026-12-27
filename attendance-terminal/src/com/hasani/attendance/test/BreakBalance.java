@@ -9,8 +9,9 @@ final class BreakBalance {
     return "MORNING OUT".equals(action)||"AFTERNOON OUT".equals(action)||"EVENING OUT".equals(action);
   }
   static final class Result {
-    final long remainingSeconds; final boolean provisional;
-    Result(long remaining,boolean provisional){remainingSeconds=remaining;this.provisional=provisional;}
+    final long remainingSeconds,allowanceSeconds,usedSeconds; final boolean provisional;
+    Result(long allowance,long used,boolean provisional){allowanceSeconds=allowance;usedSeconds=used;remainingSeconds=allowance-used;this.provisional=provisional;}
+    int remainingPercent(){return allowanceSeconds==0?0:(int)Math.max(0,Math.min(100,remainingSeconds*100/allowanceSeconds));}
     String label(){
       String title=remainingSeconds<0?"BREAK ALLOWANCE EXCEEDED":"DAILY BREAK BALANCE";
       long secs=Math.abs(remainingSeconds);
@@ -25,7 +26,7 @@ final class BreakBalance {
       if(captured==null||!captured.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}"))return null;
       long end=LocalTime.parse(captured).toSecondOfDay(),used=previous+end-start;
       if(end<start||used<0||used>86400)return null;
-      return new Result(allowance-used,"PROVISIONAL".equals(source));
+      return new Result(allowance,used,"PROVISIONAL".equals(source));
     }catch(Exception invalid){return null;}
   }
 }

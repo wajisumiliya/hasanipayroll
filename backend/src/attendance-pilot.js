@@ -126,6 +126,14 @@ export function breakReturnSnapshot(row,stamp,roster,action,fallback=null){
  if(!Number.isSafeInteger(allowanceSeconds)||allowanceSeconds<0||allowanceSeconds>86400||previousUsedSeconds<0||previousUsedSeconds>86400)return null;
  return {allowanceSeconds,previousUsedSeconds,breakStartSeconds:start,source};
 }
+// Same-day departure guidance only; the signed punch and payroll stay authoritative.
+export function departureSnapshot(row,stamp){
+ const start=clockSeconds(row?.check_in),at=clockSeconds(stamp.time);
+ if(start===null||at===null||start>at||present(row?.check_out))return null;
+ const i=shiftInsights(row,stamp,null);
+ if(i.shift.state==='NON_WORKING'||i.activeBreak!==null||i.actualNetSeconds===null||i.usedSeconds===null)return null;
+ return {mainInSeconds:start,completedBreakSeconds:i.usedSeconds};
+}
 export function smartPlan(row,stamp,canCreate,testing=false,shiftEnd=null){
  const choices=Object.keys(ACTION_FIELDS).filter(action=>{try{if(!row&&!canCreate)return false;validatePunch(action,row,stamp.minute,testing);return true;}catch{return false;}});
  const seconds=clockSeconds(stamp.time);
@@ -434,6 +442,9 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
     const fallback=absentRoster(balanceRoster)?pilotBranchFallback(env.ATTENDANCE_PILOT_BRANCH_FALLBACKS,device.branch):null;
     response.breakReturnSnapshot=breakReturnSnapshot(row,s,balanceRoster,action,fallback);
    }catch{}
+  }
+  if(device&&action==='MAIN OUT'&&row?.branch_id===device.branch){
+   try{response.departureSnapshot=departureSnapshot(row,s);}catch{}
   }
   if(automatic&&req.body?.queuedCapture===true&&env.ATTENDANCE_PILOT_QUEUE_V63_ENABLED==='1'&&await queueTable()){
    // The timestamp is generated after the read-only DB work, immediately
