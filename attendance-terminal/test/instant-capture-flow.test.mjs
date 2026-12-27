@@ -1,0 +1,36 @@
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+const source=readFileSync(new URL('../src/com/hasani/attendance/test/MainActivity.java',import.meta.url),'utf8');
+const between=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)+a.length));
+test('primary scanner enters only a pre-authorized ready path',()=>{
+ const primary=between('private void startSmartScan(String ignored)','private void startOnlineScan()');
+ assert.match(primary,/if\(!instantReady\(at\)\)\{showTab\(\);return;\}/);
+ assert.match(primary,/showLiveBiometric\(token,session,null,at,true,warmed\)/);
+ assert.doesNotMatch(primary,/challengeWorker|\.https\(|\.get\(|requestAutomaticChallenge\(/);
+ assert.match(source,/enable\(scanButton,eligible&&queueGrantReady\)/);
+});
+test('verified fingerprint branches to the local-only worker before the online worker',()=>{
+ const callback=between('private void showLiveBiometric(long token,PayrollApi.Session session,Future','private void loadMatchPhoto(');
+ assert.match(callback,/if\(instant!=null\)\{\s*captureWorker\.execute\(\(\)->persistInstant\(token,session,instant,sig,verifiedAt\)\);\s*return;/);
+ assert.ok(callback.indexOf('captureWorker.execute')<callback.indexOf('payrollWorker.execute'));
+ const local=between('private void persistInstant(','private void requestLivePunch(String action)');
+ assert.match(local,/prepared\.queueUsable\(verifiedAt\)/);
+ assert.doesNotMatch(local,/\.https\(|future\.get|payrollWorker|loadPayroll\(/);
+ assert.ok(local.indexOf('queueStore.save(entry)')<local.indexOf('verified_to_durable_queue_ms='));
+ assert.ok(local.indexOf('queueStore.save(entry)')<local.indexOf('displayPending(entry,session)'));
+});
+test('online fallback is explicitly selected and never replaces unresolved local capture',()=>{
+ assert.match(source,/setPositiveButton\("Use online save",\(d,w\)->startOnlineScan\(\)\)/);
+ const fallback=between('private void startOnlineScan()','private void persistInstant(');
+ assert.match(fallback,/if\(busy\|\|queuePending\|\|/);
+ assert.match(fallback,/capture_path=EXPLICIT_ONLINE/);
+ assert.match(fallback,/showLiveBiometric\(token,session,challenge,at,true,null\)/);
+});
+test('stale grants and failed prefetch do not silently activate online capture',()=>{
+ const warm=between('private void warmChallenge()','private void startSmartScan()');
+ assert.match(warm,/QueuedPunchProtocol\.readyForPrompt/);
+ assert.match(warm,/PREFETCH_REFRESH_MS:QueuedPunchProtocol\.PREFETCH_RETRY_MS/);
+ assert.match(warm,/queue_grant_state=/);
+ assert.doesNotMatch(warm,/showLiveBiometric\(/);
+});

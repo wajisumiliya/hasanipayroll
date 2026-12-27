@@ -31,6 +31,22 @@ public final class QueuedPunchProtocolTest {
         check(!QueuedPunchProtocol.receiptMatches("a",at,"2026-12-27","MAIN IN","08:15:00","a",at,"2026-12-27","MAIN OUT","08:15:00"));
         check(!QueuedPunchProtocol.receiptMatches("a",at,"2026-12-27","MAIN IN","08:15:00","a",at,"2026-12-27","MAIN IN","08:15:01"));
         check(QueuedPunchProtocol.needsReview(409));check(QueuedPunchProtocol.needsReview(403));check(!QueuedPunchProtocol.needsReview(503));check(!QueuedPunchProtocol.needsReview(429));
+        String date="2026-12-27",grant="test-prefetched-grant";
+        check(QueuedPunchProtocol.readyForPrompt(grant,at,1000,2000,2000,date,date));
+        check(QueuedPunchProtocol.readyForPrompt(grant,at,1000,2000,50999,date,date));
+        check(!QueuedPunchProtocol.readyForPrompt(grant,at,1000,2000,51000,date,date));
+        check(!QueuedPunchProtocol.readyForPrompt("",at,1000,2000,2000,date,date));
+        check(!QueuedPunchProtocol.readyForPrompt(null,at,1000,2000,2000,date,date));
+        check(!QueuedPunchProtocol.readyForPrompt(grant,at,1000,2000,1999,date,date));
+        check(!QueuedPunchProtocol.readyForPrompt(grant,at,1000,21001,21001,date,date));
+        check(!QueuedPunchProtocol.readyForPrompt(grant,at,2000,1000,2000,date,date));
+        check(!QueuedPunchProtocol.readyForPrompt(grant,at,1000,2000,2000,date,"2026-12-28"));
+        check(!QueuedPunchProtocol.readyForPrompt(grant,0,1000,2000,2000,date,date));
+        check(!QueuedPunchProtocol.readyForPrompt(grant,midnight,1000,2000,2000,date,date));
+        check(!QueuedPunchProtocol.readyForPrompt(grant,at,1000,2000,Long.MAX_VALUE,date,date));
+        check(QueuedPunchProtocol.PREFETCH_REFRESH_MS<QueuedPunchProtocol.CLIENT_CAPTURE_MS-QueuedPunchProtocol.PROMPT_RESERVE_MS);
+        check(QueuedPunchProtocol.PREFETCH_RETRY_MS<QueuedPunchProtocol.PREFETCH_REFRESH_MS);
+        check(QueuedPunchProtocol.POST_PUNCH_PREFETCH_MS<30000);
         KeyGenerator gen=KeyGenerator.getInstance("AES");gen.init(256);SecretKey key=gen.generateKey(),other=gen.generateKey();
         byte[] plain="synthetic signed attendance proof".getBytes(StandardCharsets.UTF_8),sealed=QueueCipher.seal(key,plain),again=QueueCipher.seal(key,plain);
         check(!Arrays.equals(sealed,again));check(Arrays.equals(plain,QueueCipher.open(key,sealed)));check(!Arrays.equals(plain,sealed));
@@ -39,6 +55,6 @@ public final class QueuedPunchProtocolTest {
         byte[] version=sealed.clone();version[0]=2;reject(()->QueueCipher.open(key,version));
         reject(()->QueueCipher.open(key,Arrays.copyOf(sealed,12)));
         reject(()->QueueCipher.seal(key,new byte[12001]));
-        System.out.println("V6.3 queue protocol and encryption checks: "+assertions);
+        System.out.println("V6.4 queue readiness, protocol and encryption checks: "+assertions);
     }
 }
