@@ -75,7 +75,7 @@ final class PayrollApi {
           throw new Failure(status,msg);
         }
         try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-          byte[] buf=new byte[4096];for(int n;(n=in.read(buf))!=-1;){if(out.size()+n>((path.equals("/api/attendance-pilot/device/punch")||path.equals("/api/attendance-payroll-v53/punch"))?800000:524288))throw new Failure(503,"Payroll response too large.");out.write(buf,0,n);}
+          byte[] buf=new byte[4096];for(int n;(n=in.read(buf))!=-1;){if(out.size()+n>((path.equals("/api/attendance-pilot/device/punch")||path.equals("/api/attendance-pilot/device/punch-profile")||path.equals("/api/attendance-payroll-v53/punch"))?800000:524288))throw new Failure(503,"Payroll response too large.");out.write(buf,0,n);}
           return new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
         }
       }finally{c.disconnect();}

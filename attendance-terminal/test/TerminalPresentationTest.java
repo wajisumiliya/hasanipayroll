@@ -38,8 +38,8 @@ public final class TerminalPresentationTest {
         check(TerminalPresentation.recordedClock("99:00:00").equals("—"));
         check(TerminalPresentation.recordedClock(null).equals("—"));
         check(TerminalPresentation.preparedChallengeUsable(1000,1000,"2026-12-23","2026-12-23"));
-        check(TerminalPresentation.preparedChallengeUsable(1000,40999,"2026-12-23","2026-12-23"));
-        check(!TerminalPresentation.preparedChallengeUsable(1000,41000,"2026-12-23","2026-12-23"));
+        check(TerminalPresentation.preparedChallengeUsable(1000,60999,"2026-12-23","2026-12-23"));
+        check(!TerminalPresentation.preparedChallengeUsable(1000,61000,"2026-12-23","2026-12-23"));
         check(!TerminalPresentation.preparedChallengeUsable(1000,999,"2026-12-23","2026-12-23"));
         check(!TerminalPresentation.preparedChallengeUsable(1000,1001,"2026-12-23","2026-12-24"));
         System.out.println("Terminal presentation checks passed: "+checks);
