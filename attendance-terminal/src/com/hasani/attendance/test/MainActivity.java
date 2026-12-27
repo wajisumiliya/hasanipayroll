@@ -64,6 +64,8 @@ public final class MainActivity extends Activity {
     private TextView matchName, matchDetails, photoNotice, matchId, matchAction, returnHint, matchHeadline, matchSaveStatus, queueStatus;
     private LinearLayout royalClock, matchIdentity, dualThumbGuide;
     private TextView captureState, lastCaptureStatus, matchSymbol;
+    private Button intentMain,intentBreak;
+    private String selectedIntent="";
     private android.widget.ProgressBar captureProgress;
     private android.widget.FrameLayout matchPhotoFrame;
     private boolean royalWide;
@@ -201,7 +203,7 @@ public final class MainActivity extends Activity {
       header.addView(logo,new LinearLayout.LayoutParams(wide?dp(Math.max(124,Math.min(210,cfg.screenWidthDp/6))):-1,dp(wide?Math.max(42,Math.min(72,heroHeight/6)):54)));logo.setVisibility(View.VISIBLE);
       LinearLayout heading=new LinearLayout(this);heading.setOrientation(LinearLayout.VERTICAL);heading.setPadding(dp(wide?18:0),dp(8),dp(8),dp(6));
       heading.addView(text("Hasani Smart Attendance",wide?22:19,INK,true));
-      gap(heading,text("V6.5.2 • Executive Readiness",wide?14:12,GOLD,true),3);
+      gap(heading,text("V6.6 • Flexible Workforce",wide?14:12,GOLD,true),3);
       header.addView(heading,new LinearLayout.LayoutParams(wide?0:-1,-2,wide?1f:0f));
       header.setBackgroundColor(Color.TRANSPARENT);header.setElevation(0);header.setPadding(0,0,0,0);
       LinearLayout clock=new LinearLayout(this);royalClock=clock;clock.setOrientation(LinearLayout.VERTICAL);clock.setGravity(wide?Gravity.CENTER_VERTICAL:Gravity.CENTER);
@@ -233,7 +235,7 @@ public final class MainActivity extends Activity {
       state=text("",15,TEAL,true);gap(profilePanel,state,5);
       modeStatus=text("",12,GOLD,true);gap(profilePanel,modeStatus,5);
       managementPanel=new LinearLayout(this);managementPanel.setOrientation(LinearLayout.VERTICAL);
-      gap(managementPanel,text("V6.5.2  •  HED2073 PILOT",12,GOLD,true),8);
+      gap(managementPanel,text("V6.6  •  HED2073 PILOT",12,GOLD,true),8);
       gap(managementPanel,text("Register the device through Administrator setup. No employee login required.",14,MUTED,false),8);
       Button adminSetup=button("ADMIN LOGIN • Employee setup",Color.rgb(44,67,91),INK);gap(managementPanel,adminSetup,12);
       adminSetup.setOnClickListener(v->startActivity(new Intent(this,AdminActivity.class)));
@@ -253,8 +255,14 @@ public final class MainActivity extends Activity {
       if(finger!=null){int icon=dp(wide?Math.min(140,circle/2):68);finger.setBounds(0,0,icon,icon);finger.setTint(GOLD);scanButton.setCompoundDrawables(null,finger,null,null);scanButton.setCompoundDrawablePadding(dp(wide?12:10));}
       captureState=text("SECURE CAPTURE",wide?15:14,GOLD,true);captureState.setGravity(Gravity.CENTER);
       captureState.setPadding(dp(12),dp(5),dp(12),dp(5));captureState.setBackground(bg(0xff182d44,14));gap(tabs,captureState,4);
+      LinearLayout intentRow=new LinearLayout(this);intentRow.setOrientation(LinearLayout.HORIZONTAL);
+      intentMain=button("MAIN",0xff293f57,GOLD);intentBreak=button("BREAK",0xff293f57,GOLD);
+      intentRow.addView(intentMain,new LinearLayout.LayoutParams(0,dp(48),1));
+      intentRow.addView(intentBreak,new LinearLayout.LayoutParams(0,dp(48),1));
+      gap(tabs,intentRow,6);
+      intentMain.setOnClickListener(v->selectIntent("MAIN"));intentBreak.setOnClickListener(v->selectIntent("BREAK"));
       if(wide)tabs.addView(scanButton,new LinearLayout.LayoutParams(dp(circle),dp(circle)));else gap(tabs,scanButton,10);scanButton.setOnClickListener(v->startSmartScan());
-      TextView pilotLabel=text("Android pilot • HED2073\nEither enrolled thumb · automatic punch",wide?12:13,MUTED,false);pilotLabel.setGravity(Gravity.CENTER);gap(tabs,pilotLabel,6);
+      TextView pilotLabel=text("Android pilot • HED2073\nChoose MAIN or BREAK · use enrolled fingerprint",wide?12:13,MUTED,false);pilotLabel.setGravity(Gravity.CENTER);gap(tabs,pilotLabel,6);
       queueStatus=text("",14,GOLD,true);queueStatus.setGravity(Gravity.CENTER);gap(tabs,queueStatus,8);
       captureProgress=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);captureProgress.setMax(30);
       captureProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(GOLD));
@@ -297,7 +305,7 @@ public final class MainActivity extends Activity {
       timelineText=text("Awaiting payroll status.",14,MUTED,false);gap(timelinePanel,timelineText,8);
       homeButton=button("‹  Back to clock",Color.rgb(44,67,91),INK);gap(root,homeButton,12);
       homeButton.setOnClickListener(v->showHome());
-      managementButton=button("⚙  Setup / Management • V6.5.2",BG,MUTED);gap(root,managementButton,24);
+      managementButton=button("⚙  Setup / Management • V6.6",BG,MUTED);gap(root,managementButton,24);
       managementButton.setOnClickListener(v->{if(!busy&&!choosingAction){clearMatch();handler.removeCallbacks(returnToClock);managementOpen=true;actionSelected=false;feedback.setText("");showTab();loadPayroll();}});
       feedback=text("",wide?17:16,TEAL,true);if(wide)feedback.setGravity(Gravity.CENTER);gap(right,feedback,10);
       matchCard=panel();gap(wide?right:left,matchCard,wide?0:12);matchCard.setVisibility(View.GONE);
@@ -433,7 +441,7 @@ public final class MainActivity extends Activity {
       else payrollStatus.setText(liveMode?pilotError(ex):"Connection failed. Check internet and try again.");
       updatePayrollControls();refresh();
     }
-    private void signOutPayroll(){clearProfileCache();invalidatePreparedChallenge();acceptInsights(null);liveMode=false;liveRow=null;liveCanCreate=false;payrollEpoch++;payrollSession=null;payrollBusy=false;payrollRows.removeAllViews();payrollStatus.setText("Signed out of payroll.");updatePayrollControls();refresh();}
+    private void signOutPayroll(){selectedIntent="";clearProfileCache();invalidatePreparedChallenge();acceptInsights(null);liveMode=false;liveRow=null;liveCanCreate=false;payrollEpoch++;payrollSession=null;payrollBusy=false;payrollRows.removeAllViews();payrollStatus.setText("Signed out of payroll.");updatePayrollControls();refresh();}
     private String minuteTime(String time){return time!=null&&time.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?")?time.substring(0,5):time;}
     private String val(JSONObject row,String key){String v=row.optString(key,"");return row.isNull(key)||v.trim().isEmpty()||"-".equals(v.trim())||"null".equalsIgnoreCase(v)?"—":minuteTime(v);}
     private void renderPayrollRows(JSONArray rows){
@@ -536,9 +544,11 @@ public final class MainActivity extends Activity {
       if(!insights.isNull("allowanceSeconds"))info+="\nAllowance: "+duration(insights.optLong("allowanceSeconds"));
       if(!insights.isNull("remainingBreakSeconds")){
         long remaining=insights.optLong("remainingBreakSeconds")-add;
-        info+="\n"+(active.isEmpty()?"":active+" • ")+(remaining<0?"Exceeded: ":"Remaining: ")+duration(Math.abs(remaining));
+        info+="\n"+(active.isEmpty()?"":displayAction(active+" IN")+" • ")+(remaining<0?"Exceeded: ":"Remaining: ")+duration(Math.abs(remaining));
         breakInfo.setTextColor(remaining<0?GOLD:TEAL);
       }else{info+="\nNo configured break allowance";breakInfo.setTextColor(TEAL);}
+      if(!insights.isNull("plannedNetSeconds"))info+="\nPlanned net: "+duration(insights.optLong("plannedNetSeconds"));
+      if(!insights.isNull("actualNetSeconds"))info+="\nRecorded net (as of last sync): "+duration(insights.optLong("actualNetSeconds"));
       breakInfo.setText(info);
       StringBuilder warnings=new StringBuilder();
       JSONArray arr=insights.optJSONArray("warnings");
@@ -553,7 +563,7 @@ public final class MainActivity extends Activity {
       matchVisible=true;
       matchHeadline.setText("ATTENDANCE RECORDED");matchSaveStatus.setText("Saved to payroll");matchSaveStatus.setTextColor(TEAL);if(matchSymbol!=null){matchSymbol.setText("✓");matchSymbol.setTextColor(TEAL);matchSymbol.setBackground(RoyalGoldArt.roundControl(true,getResources().getDisplayMetrics().density));}
       String name=profile==null?EMPLOYEE:profile.optString("name",EMPLOYEE);
-      matchName.setText(name);matchId.setText(EMPLOYEE);matchAction.setText(action);matchDetails.setText(TerminalPresentation.recordedClock(stamp)+" MYT");
+      matchName.setText(name);matchId.setText(EMPLOYEE);matchAction.setText(displayAction(action));matchDetails.setText(TerminalPresentation.recordedClock(stamp)+" MYT");
       matchPhoto.setImageBitmap(bitmap);matchPhoto.setVisibility(bitmap==null?View.GONE:View.VISIBLE);
       if(matchPhotoFrame!=null)matchPhotoFrame.setVisibility(bitmap==null?View.GONE:View.VISIBLE);
       photoNotice.setText("Payroll photo unavailable");photoNotice.setVisibility(bitmap==null?View.VISIBLE:View.GONE);
@@ -581,6 +591,16 @@ public final class MainActivity extends Activity {
       updateCapturePanel();
     }
     // Monotonic local countdown only; a valid server grant is still mandatory.
+    private void selectIntent(String intent){
+      if(busy||queuePending||(!"MAIN".equals(intent)&&!"BREAK".equals(intent)))return;
+      if(!intent.equals(selectedIntent)){selectedIntent=intent;invalidatePreparedChallenge();nextWarmAt=Math.max(android.os.SystemClock.elapsedRealtime(),cooldownUntil);}
+      updateCapturePanel();warmChallenge();
+    }
+    private static String displayAction(String action){
+      return action.replace("MORNING IN","BREAK 1 START").replace("MORNING OUT","BREAK 1 END")
+        .replace("AFTERNOON IN","BREAK 2 START").replace("AFTERNOON OUT","BREAK 2 END")
+        .replace("EVENING IN","BREAK 3 START").replace("EVENING OUT","BREAK 3 END");
+    }
     private void updateCapturePanel(){
       if(captureState==null||captureProgress==null||lastCaptureStatus==null)return;
       long at=android.os.SystemClock.elapsedRealtime();
@@ -593,7 +613,8 @@ public final class MainActivity extends Activity {
       else if(!registered){label="DEVICE SETUP";status="Register to enable instant capture";buttonText="NOT READY";}
       else if(queueEncryptionFailed){label="STORAGE ERROR";status="Secure local storage unavailable • administrator review";buttonText="NOT READY";}
       else if(seconds>0){label="DUPLICATE PROTECTION";status="Secure authorization follows cooldown";buttonText=seconds+"s";}
-      else if(queueGrantReady){label="READY TO SCAN";status="Secure capture ready • automatic sync";buttonText="TOUCH TO SCAN";}
+      else if(selectedIntent.isEmpty()){label="CHOOSE PUNCH TYPE";status="MAIN for arrival / departure · BREAK for start / return";buttonText="SELECT ABOVE";}
+      else if(queueGrantReady){label="READY TO SCAN";status=displayAction(preparedChallenge.action)+" • automatic sync";buttonText="TOUCH TO SCAN";}
       else{label="SECURE AUTHORIZATION";status=!queueEncryptionReady?"Preparing encrypted local storage…":warmStatus;buttonText="PREPARING";}
       boolean green=queueGrantReady&&!queuePending;
       if(queuePending&&seconds>0)status+="\nCooldown: "+seconds+"s";
@@ -608,8 +629,10 @@ public final class MainActivity extends Activity {
       scanButton.setText(buttonText);scanButton.setContentDescription(label+". "+status+(seconds>0?". "+seconds+" seconds remaining":""));
       enable(scanButton,eligible&&queueGrantReady);
       if(seconds>0&&!busy)scanButton.setAlpha(.8f);
-      onlineFallback.setVisibility(eligible&&!queueGrantReady?View.VISIBLE:View.GONE);
-      enable(onlineFallback,eligible&&!queueGrantReady);
+      onlineFallback.setVisibility(View.GONE);enable(onlineFallback,false);
+      enable(intentMain,home&&!busy&&!queuePending&&registered);enable(intentBreak,home&&!busy&&!queuePending&&registered);
+      intentMain.setText("MAIN".equals(selectedIntent)?"MAIN ✓":"MAIN");
+      intentBreak.setText("BREAK".equals(selectedIntent)?"BREAK ✓":"BREAK");
     }
     @Override public void onBackPressed(){if(busy)return;if(actionSelected||managementOpen)showHome();else super.onBackPressed();}
 
@@ -814,21 +837,24 @@ public final class MainActivity extends Activity {
       if(e instanceof PayrollApi.Failure||e instanceof SecurityException)return e.getMessage();
       return "Connection or device key unavailable; check internet and device link";
     }
-    private PreparedChallenge requestAutomaticChallenge(PayrollApi.Session session,long requestedAt,boolean queued)throws Exception {
-      JSONObject result=PayrollApi.https("/api/attendance-pilot/device/challenge",session.token,new JSONObject().put("automatic",true).put("queuedCapture",queued).put("flexibleReview",queued));
+    private PreparedChallenge requestAutomaticChallenge(PayrollApi.Session session,long requestedAt,boolean queued,String intent)throws Exception {
+      JSONObject body=new JSONObject().put("automatic",true).put("queuedCapture",queued).put("flexibleReview",queued);
+      if(!intent.isEmpty())body.put("intent",intent);
+      JSONObject result=PayrollApi.https("/api/attendance-pilot/device/challenge",session.token,body);
+      if(!intent.equals(result.optString("intent","")))throw new SecurityException("Punch intent not confirmed");
       final long received=android.os.SystemClock.elapsedRealtime();
       String action=result.optString("action"),challenge=result.optString("challenge"),day=result.optString("date");
-      if(!result.optBoolean("ok")||!QueuedPunchProtocol.validQueueAction(action)||(!QueuedPunchProtocol.reviewAction(action)&&challenge.isEmpty())||!day.equals(now().toLocalDate().toString()))throw new SecurityException("Automatic challenge unavailable");
+      if(!result.optBoolean("ok")||!QueuedPunchProtocol.validQueueAction(action)||(intent.isEmpty()&&!QueuedPunchProtocol.reviewAction(action)&&challenge.isEmpty())||!day.equals(now().toLocalDate().toString()))throw new SecurityException("Automatic challenge unavailable");
       String grant=result.optString("queueGrant",""),grantId=result.optString("grantId","");
       long server=result.optLong("serverTimeMs",0);
       if(grant.length()>4096||!grantId.matches("[-_a-zA-Z0-9]{32}")||server<=0||result.optLong("captureWindowMs",0)!=QueuedPunchProtocol.CAPTURE_WINDOW_MS||
          received<requestedAt||received-requestedAt>20000){grant="";grantId="";server=0;}
-      if(QueuedPunchProtocol.reviewAction(action)&&(!queued||grant.isEmpty()))throw new SecurityException("Review capture authorization unavailable");
+      if((!intent.isEmpty()||QueuedPunchProtocol.reviewAction(action))&&(!queued||grant.isEmpty()))throw new SecurityException("Review capture authorization unavailable");
       return new PreparedChallenge(session,action,challenge,day,requestedAt,received,server,grant,grantId);
     }
     private boolean instantReady(long at){
       PreparedChallenge c=preparedChallenge;
-      return QueuedPunchProtocol.cooldownSeconds(cooldownUntil,at)==0&&!queuePending&&!busy&&queueEncryptionReady&&c!=null&&c.session==payrollSession&&
+      return !selectedIntent.isEmpty()&&QueuedPunchProtocol.cooldownSeconds(cooldownUntil,at)==0&&!queuePending&&!busy&&queueEncryptionReady&&c!=null&&c.session==payrollSession&&
         QueuedPunchProtocol.readyForPrompt(c.grant,c.serverAt,c.requestedAt,c.receivedAt,at,c.day,now().toLocalDate().toString());
     }
     private void invalidatePreparedChallenge(){preparedChallenge=null;queueGrantReady=false;warmingFuture=null;warmingSession=null;warmEpoch++;warmStatus="Preparing secure instant capture…";}
@@ -836,12 +862,12 @@ public final class MainActivity extends Activity {
       final long at=android.os.SystemClock.elapsedRealtime();
       boolean fresh=instantReady(at);
       if(queueGrantReady!=fresh){queueGrantReady=fresh;if(!fresh)warmStatus="Refreshing secure instant capture…";if(!queuePending&&!busy)showTab();}
-      if(!foreground||busy||queuePending||managementOpen||matchVisible||payrollSession==null||warmingChallenge||at<nextWarmAt||at<cooldownUntil)return;
+      if(selectedIntent.isEmpty()||!foreground||busy||queuePending||managementOpen||matchVisible||payrollSession==null||warmingChallenge||at<nextWarmAt||at<cooldownUntil)return;
       if(!ready()||!linked())return;
       warmingChallenge=true;
-      final PayrollApi.Session session=payrollSession;final long epoch=warmEpoch;
+      final PayrollApi.Session session=payrollSession;final long epoch=warmEpoch;final String intent=selectedIntent;
       warmingSession=session;warmingEpoch=epoch;
-      FutureTask<PreparedChallenge> task=new FutureTask<>(()->requestAutomaticChallenge(session,at,true));
+      FutureTask<PreparedChallenge> task=new FutureTask<>(()->requestAutomaticChallenge(session,at,true,intent));
       warmingFuture=task;
       challengeWorker.execute(()->{
         task.run();
@@ -891,14 +917,14 @@ public final class MainActivity extends Activity {
       showLiveBiometric(token,session,null,at,true,warmed);
     }
     private void startOnlineScan(){
-      if(busy||queuePending||payrollSession==null||!ready()||!linked()||QueuedPunchProtocol.cooldownSeconds(cooldownUntil,android.os.SystemClock.elapsedRealtime())>0)return;
+      if(onlineFallback.getVisibility()!=View.VISIBLE||busy||queuePending||payrollSession==null||!ready()||!linked()||QueuedPunchProtocol.cooldownSeconds(cooldownUntil,android.os.SystemClock.elapsedRealtime())>0)return;
       final long at=android.os.SystemClock.elapsedRealtime();
       handler.removeCallbacks(returnToClock);handler.removeCallbacks(deferredRefresh);
       payrollEpoch++;payrollBusy=false;clearMatch();smartFlow=true;actionSelected=true;managementOpen=false;
       final PayrollApi.Session session=payrollSession;final long token=++generation;
       Future<PreparedChallenge> challenge;
       if(warmingFuture!=null&&warmingEpoch==warmEpoch&&warmingSession==session)challenge=warmingFuture;
-      else challenge=challengeWorker.submit(()->requestAutomaticChallenge(session,at,false));
+      else challenge=challengeWorker.submit(()->requestAutomaticChallenge(session,at,false,""));
       invalidatePreparedChallenge();busy=true;feedback.setText("Online payroll save • scan your fingerprint");refresh();
       android.util.Log.i("HasaniPunchLatency","capture_path=EXPLICIT_ONLINE");
       showLiveBiometric(token,session,challenge,at,true,null);
@@ -1152,7 +1178,7 @@ public final class MainActivity extends Activity {
     private void finishAttempt(long t,String message){
       if(!active(t))return;busy=false;cancellation=null;invalidatePreparedChallenge();
       long at=android.os.SystemClock.elapsedRealtime();
-      if(message.startsWith("LIVE SAVED")||message.startsWith("PENDING LOCAL"))cooldownUntil=at+QueuedPunchProtocol.POST_PUNCH_PREFETCH_MS;
+      if(message.startsWith("LIVE SAVED")||message.startsWith("PENDING LOCAL")){cooldownUntil=at+QueuedPunchProtocol.POST_PUNCH_PREFETCH_MS;selectedIntent="";}
       nextWarmAt=Math.max(at,cooldownUntil);feedback.setText(message);refresh();
       if(actionSelected&&(message.startsWith("LIVE SAVED")||message.startsWith("LOCAL SAVED")||message.startsWith("PENDING LOCAL"))){
         handler.removeCallbacks(returnToClock);handler.postDelayed(returnToClock,3000);
@@ -1172,6 +1198,7 @@ public final class MainActivity extends Activity {
     @Override public void onPause(){foreground=false;clearProfileCache();invalidatePreparedChallenge();nextWarmAt=0;handler.removeCallbacks(ticker);clearMatch();if(matchCard!=null)matchCard.setVisibility(View.GONE);super.onPause();}
     @Override public void onDestroy(){payrollEpoch++;payrollSession=null;payrollWorker.shutdownNow();statusWorker.shutdownNow();challengeWorker.shutdownNow();profileWorker.shutdownNow();queueWorker.shutdownNow();captureWorker.shutdown();handler.removeCallbacks(queueTicker);invalidatePreparedChallenge();handler.removeCallbacks(deferredRefresh);generation++;busy=false;if(cancellation!=null)cancellation.cancel();handler.removeCallbacks(ticker);handler.removeCallbacks(returnToClock);if(speech!=null)speech.shutdown();super.onDestroy();}
 }
+
 
 
 

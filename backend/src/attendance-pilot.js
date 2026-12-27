@@ -88,6 +88,7 @@ export function shiftInsights(row,stamp,roster){
  const intervals=[];let activeBreak=null,breakValid=true;
  for(const period of ['MORNING','AFTERNOON','EVENING']){
   const i=clockSeconds(row?.[ACTION_FIELDS[period+' IN']]),o=clockSeconds(row?.[ACTION_FIELDS[period+' OUT']]);
+  if((present(row?.[ACTION_FIELDS[period+' IN']])&&i===null)||(present(row?.[ACTION_FIELDS[period+' OUT']])&&o===null)){breakValid=false;warnings.push(period+' break has invalid times.');continue;}
   if(i===null&&o===null)continue;
   if(i===null||inTime===null||i<inTime||i>now||(o!==null&&(o<i||o>now||outTime!==null&&o>outTime))){
    warnings.push(period+' break has missing or inconsistent times.');breakValid=false;continue;
@@ -103,7 +104,11 @@ export function shiftInsights(row,stamp,roster){
  const usedSeconds=breakValid?used:null;
  const remainingBreakSeconds=allowanceSeconds!==null&&usedSeconds!==null?allowanceSeconds-usedSeconds:null;
  if(remainingBreakSeconds!==null&&remainingBreakSeconds<0)warnings.push('Assigned daily break allowance exceeded.');
- return {shift,allowanceSeconds,usedSeconds,remainingBreakSeconds,activeBreak:breakValid?activeBreak:null,lateSeconds,earlySeconds,potentialOvertimeSeconds,warnings};
+ const plannedGrossSeconds=scheduled?end-start:null;
+ const plannedNetSeconds=plannedGrossSeconds!==null&&allowanceSeconds!==null&&allowanceSeconds<=plannedGrossSeconds?plannedGrossSeconds-allowanceSeconds:null;
+ const actualGrossSeconds=inTime!==null&&now!==null&&inTime<=now&&(outTime===null&&!present(row?.check_out)||outTime!==null&&outTime>=inTime&&outTime<=now)?(outTime??now)-inTime:null;
+ const actualNetSeconds=actualGrossSeconds!==null&&usedSeconds!==null&&usedSeconds<=actualGrossSeconds?actualGrossSeconds-usedSeconds:null;
+ return {shift,plannedGrossSeconds,plannedNetSeconds,actualGrossSeconds,actualNetSeconds,allowanceSeconds,usedSeconds,remainingBreakSeconds,activeBreak:breakValid?activeBreak:null,lateSeconds,earlySeconds,potentialOvertimeSeconds,warnings};
 }
 export function smartPlan(row,stamp,canCreate,testing=false,shiftEnd=null){
  const choices=Object.keys(ACTION_FIELDS).filter(action=>{try{if(!row&&!canCreate)return false;validatePunch(action,row,stamp.minute,testing);return true;}catch{return false;}});
@@ -128,6 +133,37 @@ export function smartPlan(row,stamp,canCreate,testing=false,shiftEnd=null){
  const recommended=open??(finish?'MAIN OUT':choices.includes(band)?band:null)??(choices.includes('MAIN OUT')?'MAIN OUT':choices[0]);
  const ordered=[recommended,...choices.filter(a=>a!==recommended)];
  return {choices:ordered,auto:null,recommended,message:open&&choices.includes('MAIN OUT')?'An open break remains. Confirm break OUT or MAIN OUT; an unfinished break needs administrator review.':'Confirm the intended operation. A missed punch must not be guessed.'};
+}
+// V6.6: explicit intent is never inferred from time or employee nationality.
+export function intentPunch(row,stamp,canCreate,testing,roster,intent,fallback=null){
+ const reject=message=>({action:null,message});
+ if(!['MAIN','BREAK'].includes(intent))return reject('Choose MAIN or BREAK.');
+ const plan=smartPlan(row,stamp,canCreate,testing);
+ if(!plan.choices.length&&!(intent==="BREAK"&&present(row?.check_in)&&!present(row?.check_out)&&plan.message.startsWith("No eligible punch.")))return reject(plan.message);
+ const insights=shiftInsights(row,stamp,roster);
+ if(['NON_WORKING','OVERNIGHT_REVIEW'].includes(insights.shift.state)||['ROSTER_DUPLICATE','ROSTER_BRANCH_MISMATCH','ROSTER_UNAVAILABLE'].includes(roster?.source)||(!absentRoster(roster)&&insights.shift.state!=='ASSIGNED'))return reject('Roster requires administrator review.');
+ if(insights.shift.state!=='ASSIGNED'&&!fallback)return reject('Shift not assigned and branch fallback hours not configured. Contact payroll administrator.');
+ const capture=clockSeconds(stamp.time);
+ if(Object.values(ACTION_FIELDS).some(f=>present(row?.[f])&&(clockSeconds(row[f])===null||clockSeconds(row[f])>capture))||insights.usedSeconds===null)return reject('Existing attendance times require administrator review.');
+ const choose=action=>plan.choices.includes(action)?{action,message:null}:reject('Selected punch is not permitted by attendance rules.');
+ const periods=['MORNING','AFTERNOON','EVENING'];
+ let next=null,open=null,lastEnd=clockSeconds(row?.check_in)??0;
+ for(const period of periods){
+  const i=present(row?.[ACTION_FIELDS[period+' IN']]),o=present(row?.[ACTION_FIELDS[period+' OUT']]);
+  if((o&&!i)||((i||o)&&(next||open)))return reject('Existing break sequence requires administrator review.');
+  if(!i)next=next??period;
+  else{if(clockSeconds(row[ACTION_FIELDS[period+" IN"]])<lastEnd)return reject("Existing break sequence requires administrator review.");
+   if(!o)open=period;else lastEnd=clockSeconds(row[ACTION_FIELDS[period+" OUT"]]);}
+ }
+ if(intent==='MAIN'){
+  if(open)return reject('End the active BREAK before MAIN OUT.');
+  return choose(present(row?.check_in)?'MAIN OUT':'MAIN IN');
+ }
+ if(!present(row?.check_in)||present(row?.check_out))return reject('BREAK requires active MAIN attendance.');
+ if(open)return choose(open+' OUT');
+ if(next)return choose(next+' IN');
+ try{validatePunch('MAIN OUT',row,Math.max(stamp.minute,840),testing);}catch{return reject(plan.message);}
+ return {action:null,review:true,message:'All three break pairs are used. Additional break requires administrator review.'};
 }
 // Opt-in terminal mode: use the current shift and clock band, not the next
 // unused break. Never silently invent a missed break or an early departure.
@@ -302,7 +338,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   // Decode the signed envelope without applying the upload deadline yet:
   // an exact committed receipt must remain recoverable even after a lost ACK.
   const p=decodeDevice(challengeSecret,grant,'queued-punch-v63',0);
-  if(p.key!==fingerprintKey(key)||!queueAction(p.action)||!Number.isSafeInteger(p.issuedAt)||
+  if((p.intent!==undefined&&!['MAIN','BREAK'].includes(p.intent))||p.key!==fingerprintKey(key)||!queueAction(p.action)||!Number.isSafeInteger(p.issuedAt)||
      p.exp!==p.issuedAt+QUEUE_GRANT_MS||!/^[-_a-zA-Z0-9]{32}$/.test(p.nonce??'')||
      !/^[a-f0-9]{64}$/.test(p.tokenHash??'')||captureMs<p.issuedAt||captureMs>p.issuedAt+QUEUE_CAPTURE_MS||
      clock(new Date(captureMs)).date!==p.date)throw fail(403,'Queued punch grant invalid.');
@@ -333,6 +369,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
  }
  // Only the exact out-of-window decision can authorize an unclassified event.
  // This is never an ACTION_FIELDS entry or a normal online challenge.
+ const intentEnabled=()=>env.ATTENDANCE_PILOT_INTENT_V66_ENABLED==='1';
  const reviewEnabled=()=>env.ATTENDANCE_PILOT_FLEX_V651_ENABLED==='1';
  async function reviewReady(db=pool){
   if(!reviewEnabled())return false;
@@ -349,13 +386,19 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   const canCreate=!row&&!!await creationBranch(pool,s.date);
   if(!row&&!canCreate)throw fail(409,'No eligible attendance row; ask payroll admin to review employee and branch.');
   const automatic=!!device&&req.body?.automatic===true;
+  const intent=req.body?.intent;
+  if(intent!==undefined){
+   if(!['MAIN','BREAK'].includes(intent)||!automatic||req.body?.queuedCapture!==true)throw fail(400,'Explicit intent requires registered automatic queue.');
+   if(!intentEnabled()||env.ATTENDANCE_PILOT_QUEUE_V63_ENABLED!=='1'||!await queueTable())throw fail(503,'V6.6 flexible punch is not enabled.');
+  }
   if(req.body?.automatic===true&&!device)throw fail(403,'Automatic mode requires registered device.');
   if(automatic){
    if(row&&row.branch_id!==device.branch)throw fail(403,'Registered branch has changed.');
    if(action!==undefined)throw fail(400,'Automatic mode does not accept manual action.');
-   const selected=automaticForBranch(row,s,canCreate,testWindow(device,s.date),await scheduledRoster(s.date,device.branch),device.branch);
+   const roster=await scheduledRoster(s.date,device.branch);
+   const selected=intent===undefined?automaticForBranch(row,s,canCreate,testWindow(device,s.date),roster,device.branch):intentPunch(row,s,canCreate,testWindow(device,s.date),roster,intent,absentRoster(roster)?pilotBranchFallback(env.ATTENDANCE_PILOT_BRANCH_FALLBACKS,device.branch):null);
    if(!selected.action){
-    if(selected.message!==OUTSIDE_WINDOW||req.body?.flexibleReview!==true||req.body?.queuedCapture!==true||
+    if(!(intent===undefined?selected.message===OUTSIDE_WINDOW:selected.review===true)||req.body?.flexibleReview!==true||req.body?.queuedCapture!==true||
        env.ATTENDANCE_PILOT_QUEUE_V63_ENABLED!=='1'||!await queueTable()||!await reviewReady())throw fail(409,selected.message);
     action=REVIEW_ACTION;
    }else action=selected.action;
@@ -365,19 +408,19 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   else if(!automatic||req.body?.flexibleReview!==true||req.body?.queuedCapture!==true)throw fail(400,'Review capture requires authorized automatic queue.');
   const smart=!!device&&(req.body?.smart===true||automatic);
   if(action!==REVIEW_ACTION&&smart&&!smartPlan(row,s,canCreate,testWindow(device,s.date)).choices.includes(action))throw fail(409,'Smart punch is not available. Refresh attendance and try again.');
-  const response={challenge:action===REVIEW_ACTION?null:makeChallenge(challengeSecret,action,s,issued.getTime(),smart,automatic),date:s.date,action};
+  const response={challenge:action===REVIEW_ACTION||intent!==undefined?null:makeChallenge(challengeSecret,action,s,issued.getTime(),smart,automatic),date:s.date,action,...(intent===undefined?{}:{intent})};
   if(automatic&&req.body?.queuedCapture===true&&env.ATTENDANCE_PILOT_QUEUE_V63_ENABLED==='1'&&await queueTable()){
    // The timestamp is generated after the read-only DB work, immediately
    // before returning the response, to reduce the terminal's clock uncertainty.
    const at=now().getTime();
    if(clock(new Date(at)).date===s.date){
     const p={kind:'queued-punch-v63',employee:EMPLOYEE,branch:device.branch,key:device.key,
-     tokenHash:tokenFingerprint(req.headers.authorization.slice(7)),date:s.date,action,issuedAt:at,exp:at+QUEUE_GRANT_MS,nonce:randomBytes(24).toString('base64url')};
+     tokenHash:tokenFingerprint(req.headers.authorization.slice(7)),date:s.date,action,...(intent===undefined?{}:{intent}),issuedAt:at,exp:at+QUEUE_GRANT_MS,nonce:randomBytes(24).toString('base64url')};
     response.queueGrant=encodeDevice(challengeSecret,p);
     response.grantId=p.nonce;response.serverTimeMs=at;response.captureWindowMs=QUEUE_CAPTURE_MS;
    }
   }
-  if(action===REVIEW_ACTION&&!response.queueGrant)throw fail(409,'Review capture authorization expired; retry.');
+  if((action===REVIEW_ACTION||intent!==undefined)&&!response.queueGrant)throw fail(409,'Review capture authorization expired; retry.');
   return response;
  };
  app.post(prefix+'challenge',authenticate,run(challengeHandler));
@@ -454,6 +497,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
    if(!await queueTable(client))throw fail(503,'Queued attendance ledger unavailable; pending data retained.');
    const prior=await queueReceipt(client,q);
    if(prior){await client.query('COMMIT');return queuedAck(q,prior,employee,device,req);}
+   if(q.p.intent!==undefined&&!intentEnabled())throw fail(503,'V6.6 flexible punch disabled; pending data retained.');
    const current=now(),currentStamp=clock(current);
    if(q.captureMs>current.getTime())throw fail(503,'Capture time not yet confirmed; retry shortly.');
    // Only bounded, same-MYT-day captures may post automatically. Late
@@ -480,7 +524,7 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
     return queuedAck(q,'PENDING_REVIEW',employee,device,req);
    }
    if(reviewEnabled()&&await reviewReady(client))await rejectRecentReview(client,device.branch,q.captureMs);
-   if(automaticForBranch(row,q.stamp,!!branchId,testWindow(device,q.p.date),roster,device.branch).action!==q.p.action)throw fail(409,'Automatic operation changed; administrator review required.');
+   if((q.p.intent===undefined?automaticForBranch(row,q.stamp,!!branchId,testWindow(device,q.p.date),roster,device.branch):intentPunch(row,q.stamp,!!branchId,testWindow(device,q.p.date),roster,q.p.intent,absentRoster(roster)?pilotBranchFallback(env.ATTENDANCE_PILOT_BRANCH_FALLBACKS,device.branch):null)).action!==q.p.action)throw fail(409,'Automatic operation changed; administrator review required.');
    const field=validatePunch(q.p.action,row,q.stamp.minute,testWindow(device,q.p.date));
    const result=row
     ?await client.query('UPDATE public.attendance SET '+field+'=$1 WHERE employee_id=$2 AND attendance_date=$3::date AND branch_id=$4 AND is_submitted=false RETURNING '+field+' AS saved_time',[q.stamp.time,EMPLOYEE,q.p.date,branchId])
@@ -560,4 +604,5 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
   return profile;
  }
 }
+
 
