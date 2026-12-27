@@ -52,7 +52,14 @@ public final class QueuedPunchProtocolTest {
         check(!QueuedPunchProtocol.readyForPrompt(grant,at,1000,2000,Long.MAX_VALUE,date,date));
         check(QueuedPunchProtocol.PREFETCH_REFRESH_MS<QueuedPunchProtocol.CLIENT_CAPTURE_MS-QueuedPunchProtocol.PROMPT_RESERVE_MS);
         check(QueuedPunchProtocol.PREFETCH_RETRY_MS<QueuedPunchProtocol.PREFETCH_REFRESH_MS);
-        check(QueuedPunchProtocol.POST_PUNCH_PREFETCH_MS<30000);
+        check(QueuedPunchProtocol.POST_PUNCH_PREFETCH_MS==30000);
+        check(QueuedPunchProtocol.cooldownSeconds(31000,1000)==30);
+        check(QueuedPunchProtocol.cooldownSeconds(31000,1001)==30);
+        check(QueuedPunchProtocol.cooldownSeconds(31000,2000)==29);
+        check(QueuedPunchProtocol.cooldownSeconds(31000,30999)==1);
+        check(QueuedPunchProtocol.cooldownSeconds(31000,31000)==0);
+        check(QueuedPunchProtocol.cooldownSeconds(0,1000)==0);
+        check(QueuedPunchProtocol.cooldownSeconds(999999,1000)==30);
         KeyGenerator gen=KeyGenerator.getInstance("AES");gen.init(256);SecretKey key=gen.generateKey(),other=gen.generateKey();
         byte[] plain="synthetic signed attendance proof".getBytes(StandardCharsets.UTF_8),sealed=QueueCipher.seal(key,plain),again=QueueCipher.seal(key,plain);
         check(!Arrays.equals(sealed,again));check(Arrays.equals(plain,QueueCipher.open(key,sealed)));check(!Arrays.equals(plain,sealed));
@@ -61,7 +68,8 @@ public final class QueuedPunchProtocolTest {
         byte[] version=sealed.clone();version[0]=2;reject(()->QueueCipher.open(key,version));
         reject(()->QueueCipher.open(key,Arrays.copyOf(sealed,12)));
         reject(()->QueueCipher.seal(key,new byte[12001]));
-        System.out.println("V6.4 queue readiness, protocol and encryption checks: "+assertions);
+        System.out.println("V6.5.2 queue readiness, protocol and encryption checks: "+assertions);
     }
 }
+
 

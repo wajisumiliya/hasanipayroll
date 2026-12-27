@@ -45,3 +45,13 @@ test('V6.5 profile preloads independently, never authorizes a punch or a payroll
  assert.match(source,/foreground=false;clearProfileCache\(\);invalidatePreparedChallenge/);
  assert.match(source,/cachedProfileDay.equals\(now\(\).toLocalDate\(\).toString\(\)\)/);
 });
+
+
+test('V6.5.2 countdown does not replace server readiness',()=>{
+ const ui=between('private void updateCapturePanel()','public void onBackPressed()');
+ assert.match(ui,/cooldownSeconds\(cooldownUntil,at\)/);
+ assert.match(ui,/queueGrantReady=instantReady\(at\)/);
+ assert.match(ui,/enable\(scanButton,eligible&&queueGrantReady\)/);
+ assert.match(source,/nextWarmAt=Math.max\(at,cooldownUntil\)/);
+ assert.match(source,/seconds==0/);
+});
