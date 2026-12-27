@@ -4,6 +4,7 @@ const CONTROL='app_private.attendance_hq_device_v22';
 const RECEIPTS='app_private.attendance_pilot_v63_receipts';
 const DEVICES='app_private.attendance_v53_devices';
 const PILOT='HED2073';
+const verifiedHeartbeat=(b,pilot,branchId)=>b.branchId===branchId&&['RECENT_HEARTBEAT','STALE_HEARTBEAT'].includes(pilot.health)?pilot.lastSeen:null;
 const count=value=>Number.isSafeInteger(Number(value))&&Number(value)>=0?Number(value):0;
 const exists=async(db,name)=>(await db.query('SELECT to_regclass($1) IS NOT NULL AS exists',[name])).rows[0]?.exists===true;
 export function pilotHealth({configured,controlReady,enabled,lastSeen},nowMs){
@@ -40,7 +41,7 @@ export async function readEnterpriseStatus(pool,env,stamp,nowMs){
  for(const b of branchRows){
   if(b.expiredRegistrations>0) alerts.push({code:'EXPIRED_REGISTRATION',severity:'warning',branchId:b.branchId,count:b.expiredRegistrations});
   if(b.pendingReview>0) alerts.push({code:'PAYROLL_REVIEW_REQUIRED',severity:'warning',branchId:b.branchId,count:b.pendingReview});
-  b.deviceMonitoring={heartbeat:b.pilotHealth,localPending:null,apkVersion:null,lastSuccessfulSync:null,scannerHealth:'UNKNOWN'};
+  b.deviceMonitoring={heartbeat:b.pilotHealth,lastHeartbeat:verifiedHeartbeat(b,pilot,branchId),localPending:null,apkVersion:null,lastSuccessfulSync:null,scannerHealth:'UNKNOWN'};
  }
  const sum=key=>receiptRows.rows.reduce((n,r)=>n+count(r[key]),0);
  return {deviceMonitoringVersion:'8.3',alerts,date:stamp.date,time:stamp.time,plannedTerminals:12,activeBranches:branchRows.length,pilot,
