@@ -3,13 +3,16 @@ public final class UltraReceiptTest {
   private static int n;
   private static void check(boolean ok){n++;if(!ok)throw new AssertionError("Ultra receipt check "+n);}
   public static void main(String[] args){
-    check("WELCOME TO WORK".equals(UltraReceipt.greeting("MAIN IN")));
+    check("WELCOME TO HASANI BOOKS".equals(UltraReceipt.greeting("MAIN IN")));
     check("ENJOY YOUR BREAK".equals(UltraReceipt.greeting("MORNING IN")));
     check("WELCOME BACK".equals(UltraReceipt.greeting("AFTERNOON OUT")));
     check("THANK YOU FOR TODAY".equals(UltraReceipt.greeting("MAIN OUT")));
     check("ATTENDANCE CAPTURED".equals(UltraReceipt.greeting("PENDING REVIEW")));
-    check(UltraReceipt.voice("MAIN IN",false).contains("Payroll sync pending"));
-    check(UltraReceipt.voice("MAIN OUT",true).contains("Attendance recorded"));
+    check("Welcome to Hasani Books".equals(UltraReceipt.voice("MAIN IN",false)));
+    check("Welcome to Hasani Books".equals(UltraReceipt.voice("MAIN IN",true)));
+    check("Enjoy your break.".equals(UltraReceipt.voice("MORNING IN",false)));
+    check("Welcome back.".equals(UltraReceipt.voice("AFTERNOON OUT",false)));
+    check("Thank you. See you again.".equals(UltraReceipt.voice("MAIN OUT",true)));
     check(UltraReceipt.voice("PENDING REVIEW",false).contains("Administrator review"));
     check(UltraReceipt.netSeconds(32400,5400,"21:00:00")==37800);
     check(UltraReceipt.netSeconds(32400,3600,"17:30:00")==27000);
