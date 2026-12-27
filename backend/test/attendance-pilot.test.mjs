@@ -595,3 +595,31 @@ test('departure estimate excludes actual completed breaks, refuses missing or in
  assert.equal(departureSnapshot({...complete,check_in:'22:00'},stamp),null);
  assert.equal(departureSnapshot(null,stamp),null);
 });
+
+test('V8.3 telemetry upload requires registered pilot, enabled flag and bounded payload',async()=>{
+ const routes={},settings={...env};let active=true,ready=true,writes=0;
+ const app={get:(p,...h)=>routes[p]=h.at(-1),post:(p,...h)=>routes[p]=h.at(-1)};
+ const query=async(sql,params)=>{
+  if(sql.startsWith('SELECT e.branch_id'))return {rows:active&&params[1]==='B'?[{branch_id:'B'}]:[]};
+  if(sql.includes('to_regclass'))return {rows:[{ready}]};
+  assert.match(sql,/^INSERT INTO app_private.attendance_v83_pilot_telemetry /);
+  assert.deepEqual(params,['HED2073','B','8.3',1]);writes++;return {rows:[],rowCount:1};
+ };
+ installAttendancePilot(app,{authenticate(){},pool:{query},challengeSecret:'telemetry-test',env:settings,now:()=>new Date('2026-12-27T08:00:00Z')});
+ const call=async(path,body,identity={})=>{let status=200,payload;await routes['/api/attendance-pilot/'+path]({...identity,body},{set(){},status(n){status=n;return this;},json(p){payload=p;return this;}});return {status,payload};};
+ const admin={user:{role:'admin',isActive:true}};
+ const c=(await call('register-challenge',{employeeId:'HED2073',branchId:'B',publicKey:env.ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY},admin)).payload.challenge;
+ const signature=sign('sha256',Buffer.from(c),privateKey).toString('base64');
+ const token=(await call('register',{challenge:c,signature},admin)).payload.deviceToken;
+ assert.ok(token);
+ const device={headers:{authorization:'Bearer '+token}},body={apkVersion:'8.3',localPending:1};
+ assert.equal((await call('device/telemetry',body)).status,401);
+ assert.equal((await call('device/telemetry',body,device)).status,403);
+ settings.ATTENDANCE_PILOT_TELEMETRY_V83_ENABLED='1';
+ for(const invalid of [{...body,localPending:2},{...body,localPending:-1},{...body,localPending:'1'},{...body,apkVersion:'<script>'}])assert.equal((await call('device/telemetry',invalid,device)).status,400);
+ ready=false;assert.equal((await call('device/telemetry',body,device)).status,503);ready=true;
+ active=false;assert.equal((await call('device/telemetry',body,device)).status,403);active=true;
+ assert.equal(writes,0);
+ assert.equal((await call('device/telemetry',{...body,branchId:'OTHER'},device)).payload.accepted,true);
+ assert.equal(writes,1);
+});

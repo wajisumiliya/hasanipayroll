@@ -122,6 +122,8 @@ public final class MainActivity extends Activity {
     private final ExecutorService challengeWorker=Executors.newSingleThreadExecutor();
     private PreparedChallenge preparedChallenge;
     private PendingPunchStore queueStore;
+    private final ExecutorService telemetryWorker=Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.atomic.AtomicBoolean telemetryBusy=new java.util.concurrent.atomic.AtomicBoolean(false);
     private final ExecutorService queueWorker=Executors.newSingleThreadExecutor();
     // Local biometric proof never waits on either payroll or sync HTTP workers.
     private final ExecutorService captureWorker=Executors.newSingleThreadExecutor();
@@ -509,6 +511,7 @@ public final class MainActivity extends Activity {
       payrollBusy=true;if(liveMode){liveRow=null;liveCanCreate=false;serverActions=null;testWindow=false;confirmedStatus=false;smartChoices=null;}payrollRows.removeAllViews();payrollStatus.setText("Loading "+period+" from payroll…");updatePayrollControls();refresh();
       statusWorker.execute(()->{try{
          JSONObject pilot=readingLive?verifiedPilotStatus(session):null;
+         if(pilot!=null)reportPilotTelemetry(session);
          JSONArray rows=new JSONArray();if(pilot!=null&&pilot.optJSONObject("row")!=null){JSONObject row=pilot.optJSONObject("row");row.put("employee_id",EMPLOYEE);rows.put(row);}
          runOnUiThread(()->{if(isDestroyed()||epoch!=payrollEpoch)return;payrollBusy=false;payrollStatus.setText("Connected • "+session.name+(liveMode?" • LIVE PILOT • ":" • VIEW ONLY • ")+now().format(DateTimeFormatter.ofPattern("HH:mm:ss",Locale.ENGLISH))+" MYT");renderPayrollRows(rows);if(liveMode)captureLiveRow(rows,pilot);android.util.Log.i("HasaniPayrollStatus","status_check="+(freshStatus()?"VERIFIED":"UNVERIFIED"));updatePayrollControls();refresh();});
       }catch(Exception ex){runOnUiThread(()->payrollFailure(epoch,ex));}});
@@ -987,6 +990,18 @@ public final class MainActivity extends Activity {
       if(!EMPLOYEE.equals(st.optString("employeeId")))throw new SecurityException("Unexpected registered employee.");
       return st;
     }
+    private void reportPilotTelemetry(PayrollApi.Session session){
+      if(!telemetryBusy.compareAndSet(false,true))return;
+      try{telemetryWorker.execute(()->{try{
+        JSONObject capabilities=PayrollApi.https("/api/attendance-pilot/device/telemetry-capabilities",session.token,null);
+        if(!capabilities.optBoolean("ok")||!capabilities.optBoolean("telemetryUploadEnabled"))return;
+        String version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;
+        if(version==null||!version.matches("[-a-zA-Z0-9._+]{1,64}"))return;
+        JSONObject report=new JSONObject().put("apkVersion",version).put("localPending",queueStore.hasPending()?1:0);
+        PayrollApi.https("/api/attendance-pilot/device/telemetry",session.token,report);
+      }catch(Exception ignored){/* Monitoring failure must never invalidate payroll status. */}
+      finally{telemetryBusy.set(false);}});}catch(java.util.concurrent.RejectedExecutionException ignored){telemetryBusy.set(false);}
+    }
     private void enableLivePilot(){
       if(busy||payrollBusy||payrollSession==null||!linked())return;
       final PayrollApi.Session session=payrollSession;final long epoch=++payrollEpoch;
@@ -1362,7 +1377,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onResume(){super.onResume();foreground=true;queuePending=queueStore.hasPending();if(!queuePending&&queueMessage.startsWith("Pending"))queueMessage="";handler.removeCallbacks(ticker);handler.post(ticker);refresh();restoreDevice();if(queuePending)syncPendingPunch();}
     @Override public void onPause(){foreground=false;clearProfileCache();invalidatePreparedChallenge();setSensorPulse(false);nextWarmAt=0;handler.removeCallbacks(ticker);clearMatch();if(matchCard!=null)matchCard.setVisibility(View.GONE);super.onPause();}
-    @Override public void onDestroy(){setSensorPulse(false);payrollEpoch++;payrollSession=null;payrollWorker.shutdownNow();statusWorker.shutdownNow();challengeWorker.shutdownNow();profileWorker.shutdownNow();queueWorker.shutdownNow();captureWorker.shutdown();handler.removeCallbacks(queueTicker);invalidatePreparedChallenge();handler.removeCallbacks(deferredRefresh);generation++;busy=false;if(cancellation!=null)cancellation.cancel();handler.removeCallbacks(ticker);handler.removeCallbacks(returnToClock);if(speech!=null)speech.shutdown();super.onDestroy();}
+    @Override public void onDestroy(){setSensorPulse(false);payrollEpoch++;payrollSession=null;payrollWorker.shutdownNow();statusWorker.shutdownNow();challengeWorker.shutdownNow();profileWorker.shutdownNow();queueWorker.shutdownNow();telemetryWorker.shutdownNow();captureWorker.shutdown();handler.removeCallbacks(queueTicker);invalidatePreparedChallenge();handler.removeCallbacks(deferredRefresh);generation++;busy=false;if(cancellation!=null)cancellation.cancel();handler.removeCallbacks(ticker);handler.removeCallbacks(returnToClock);if(speech!=null)speech.shutdown();super.onDestroy();}
 }
 
 
