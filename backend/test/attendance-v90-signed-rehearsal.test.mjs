@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign} from 'node:crypto';
+import {eventEnvelope} from '../src/attendance-v90-event-envelope.js';
+import {createSignedRehearsal} from '../src/attendance-v90-signed-rehearsal.js';
+test('signed synthetic event, retry, conflict, tampering and expiry',()=>{
+ const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+ const device={active:true,readerId:'R',branchId:'B',expires:200,publicKey};
+ const registry={lookup:s=>s===1?{employeeId:'TEST-001',thumb:'RIGHT_THUMB'}:null};
+ const service=createSignedRehearsal(device,registry);
+ const e={eventId:'E',readerId:'R',branchId:'B',employeeId:'TEST-001',thumb:'RIGHT_THUMB',action:'MAIN IN',capturedAt:'2026-12-27T00:00:00.000Z'};
+ const proof=(x,slot=1)=>sign('sha256',Buffer.from(JSON.stringify(['HASANI-V90-SYNTHETIC',slot,eventEnvelope(x).digest])),privateKey).toString('base64');
+ const receipt=service.accept(e,1,proof(e),100);
+ assert.equal(receipt.payrollCommitted,false);
+ assert.equal(service.accept(e,1,proof(e),101),receipt);
+ const changed={...e,action:'MAIN OUT'};
+ assert.throws(()=>service.accept(changed,1,proof(e),101),/Signature/);
+ assert.throws(()=>service.accept(changed,1,proof(changed),101),/Conflicting/);
+ assert.throws(()=>service.accept(e,1,proof(e),200),/Authorization/);
+ assert.throws(()=>service.accept(e,2,proof(e,2),101));
+});
