@@ -33,7 +33,8 @@ public final class As608LabActivity extends Activity {
     private final As608LabIdentity identity=new As608LabIdentity();
     private LinearLayout root;
     private TextView status,summary;
-    private Button connect,enroll,identify,auto,resetJournal;
+    private Button connect,enroll,identify,auto,resetJournal,v90Enroll,v90Cancel;
+    private boolean v90Running;
     private TextView journalStatus;
     private EnterpriseLabQueueStore journal;
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -82,6 +83,8 @@ public final class As608LabActivity extends Activity {
         labels.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);label.setAdapter(labels);add(label,5);
         enroll=button("Enroll test thumb • two impressions",this::confirmEnrollment);
         identify=button("Identify one test thumb • 1:N",this::identify);
+        v90Enroll=button("V9.0 • Enroll both synthetic thumbs",this::confirmV90);
+        v90Cancel=button("Cancel V9.0 enrollment",()->{if(v90Running){generation++;info=null;identity.clear();readerName="";status.setText("Cancelled. Templates may remain. Wait for reader operation to finish, then inspect inventory.");update();}});
         auto=button("Start automatic dual-thumb test",()->{if(autoScan){stopAuto();update();}else if(active&&!busy&&info!=null){autoScan=true;update();identify();}});
         journalStatus=text("Encrypted synthetic journal • checking…",14,INK,true);add(journalStatus,10);
         resetJournal=button("Reset synthetic journal only",()->new AlertDialog.Builder(this).setTitle("Reset synthetic journal?").setMessage("Only synthetic V7 test events are removed. Stored sensor templates and production attendance are not changed.").setNegativeButton("Cancel",null).setPositiveButton("Reset",(d,w)->{if(active&&!busy&&!autoScan){busy=true;update();worker.execute(()->{try{journal.reset();runOnUiThread(()->showJournal(new EnterpriseLabQueueStore.Result("",new EnterpriseLabQueue())));}catch(Exception e){runOnUiThread(()->{if(active)journalStatus.setText("Lab reset not verified.");});}finally{runOnUiThread(()->{busy=false;update();});}});}}).show());
@@ -103,6 +106,8 @@ public final class As608LabActivity extends Activity {
         label.setEnabled(active&&!busy&&!autoScan&&info!=null);
         auto.setEnabled(active&&(autoScan||!busy&&info!=null));auto.setText(autoScan?"Stop automatic dual-thumb test":"Start automatic dual-thumb test");
         resetJournal.setEnabled(active&&!busy&&!autoScan);
+        v90Enroll.setEnabled(active&&!busy&&!autoScan&&info!=null&&info.capacity>=4);
+        v90Cancel.setEnabled(active&&busy&&v90Running);
     }
     private UsbDevice singleAdapter()throws IOException{
         if(manager==null||!getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST))throw new IOException("This device does not support USB host.");
@@ -135,7 +140,7 @@ public final class As608LabActivity extends Activity {
             }catch(Exception e){
                 final String msg=e instanceof IOException?e.getMessage():"Reader communication failed. Recheck connection.";
                 runOnUiThread(()->{if(valid(g)){stopAuto();info=null;identity.clear();readerName="";summary.setText("Reader verification required.");status.setText(msg);}});
-            }finally{runOnUiThread(()->{busy=false;update();if(autoScan&&active&&info!=null)handler.postDelayed(scanAgain,500);});}
+            }finally{runOnUiThread(()->{busy=false;v90Running=false;update();if(autoScan&&active&&info!=null)handler.postDelayed(scanAgain,500);});}
         });
     }
     private void probe(){
@@ -154,6 +159,27 @@ public final class As608LabActivity extends Activity {
         UsbDevice d=prepare(false);
         if(d==null||!d.getDeviceName().equals(readerName)){identity.clear();info=null;summary.setText("Reader changed. Recheck hardware.");update();return null;}
         return d;
+    }
+    private void confirmV90(){
+        if(!active||busy||autoScan||info==null)return;
+        new AlertDialog.Builder(this).setTitle("V9.0 supervised synthetic enrollment")
+          .setMessage("Use one consenting test volunteer, never a production employee. Two empty reserved slots are required. Templates remain on the reader even after cancellation. No payroll or employee binding.")
+          .setNegativeButton("Cancel",null).setPositiveButton("Start test",(dialog,which)->{
+            if(!active||busy||autoScan||info==null)return;
+            UsbDevice d=sameReader();if(d==null)return;
+            final int capacity=info.capacity;
+            identity.clear();v90Running=true;
+            operation(d,(device,reader,g)->{
+                if(reader.probe().capacity!=capacity)throw new IOException("Reader capacity changed.");
+                V90As608Enrollment.Result result=new V90As608Enrollment().run(reader,msg->progress(g,msg));
+                runOnUiThread(()->{if(valid(g)){
+                    info=null;readerName="";identity.clear();
+                    summary.setText("V9.0 synthetic verification complete. Recheck reader before further operations.");
+                    status.setText("RIGHT verified: slot "+result.rightSlot+"\\nLEFT verified: slot "+result.leftSlot+"\\nNo production enrollment or payroll write.");
+                    update();
+                }});
+            });
+          }).show();
     }
     private void confirmEnrollment(){
         if(!active||busy||info==null)return;UsbDevice d=sameReader();if(d==null)return;
