@@ -13,6 +13,12 @@ public final class QueuedPunchProtocolTest {
     public static void main(String[] args)throws Exception{
         long at=Instant.parse("2026-12-27T00:15:00Z").toEpochMilli();
         check(QueuedPunchProtocol.SYNC_INTERVAL_MS==10000L);
+        check(QueuedPunchProtocol.validQueueAction("PENDING REVIEW"));
+        check(!QueuedPunchProtocol.validQueueAction("UNKNOWN"));
+        check(QueuedPunchProtocol.validOutcome("PENDING REVIEW","PENDING_REVIEW"));
+        check(QueuedPunchProtocol.validOutcome("PENDING REVIEW","REVIEWED"));
+        check(!QueuedPunchProtocol.validOutcome("PENDING REVIEW","COMMITTED"));
+        check(!QueuedPunchProtocol.validOutcome("MAIN IN","PENDING_REVIEW"));
         check(QueuedPunchProtocol.captureMillis(at,1000,1000,"2026-12-27")==at);
         check(QueuedPunchProtocol.captureMillis(at,1000,6000,"2026-12-27")==at+5000);
         check(QueuedPunchProtocol.captureMillis(at,1000,60999,"2026-12-27")==at+59999);
@@ -58,3 +64,4 @@ public final class QueuedPunchProtocolTest {
         System.out.println("V6.4 queue readiness, protocol and encryption checks: "+assertions);
     }
 }
+

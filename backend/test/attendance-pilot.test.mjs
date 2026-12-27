@@ -337,6 +337,14 @@ test('V6.3 queued pilot: gated grant, signed capture time, durable receipt, lost
  const routes={};const app={get:(p,...h)=>routes[p]=h.at(-1),post:(p,...h)=>routes[p]=h.at(-1)};
  const sql=async(sql,params,tx=null)=>{
   if(sql.startsWith('SELECT to_regclass'))return {rows:[{ready:tableReady}]};
+  if(sql.startsWith('SELECT count(*)=2'))return {rows:[{ready:tableReady}]};
+  if(sql.startsWith('SELECT 1 FROM app_private.attendance_pilot_v63_receipts'))return {rows:[...(tx?tx.receipts:receiptMap).values()].filter(r=>r.employee_id===params[0]&&r.branch_id===params[1]&&Math.abs(Number(r.capture_ms)-params[2])<30000&&(params[3]||r.action==='PENDING REVIEW')).map(()=>({one:1}))};
+  if(sql.startsWith('SELECT grant_id,employee_id'))return {rows:[...receiptMap.values()].filter(r=>r.outcome==='PENDING_REVIEW')};
+  if(sql.startsWith('UPDATE app_private.attendance_pilot_v63_receipts')){
+   const m=tx?tx.receipts:receiptMap,r=m.get(params[0]);
+   if(r?.action==='PENDING REVIEW'&&r.outcome==='PENDING_REVIEW'){m.set(params[0],{...r,outcome:'REVIEWED'});return {rowCount:1,rows:[{grant_id:params[0]}]};}
+   return {rowCount:0,rows:[]};
+  }
   if(sql.startsWith('SELECT e.name, p.photo_bytes')){assert.deepEqual(params,['HED2073','B']);return {rows:active?[{name:'Synthetic Pilot',photo_bytes:Buffer.from([255,216,255,217])}]:[]};}
   if(sql.startsWith('SELECT e.branch_id'))return {rows:active?[{branch_id:'B',name:'Synthetic Pilot'}]:[]};
   const current=tx?tx.row:saved;
@@ -442,4 +450,42 @@ test('V6.3 queued pilot: gated grant, signed capture time, durable receipt, lost
  // Submitted attendance remains locked even if the grant was valid before submission.
  delete saved.morning_in; saved.is_submitted=true;
  assert.equal((await call('device/queued-punch',p3,device)).status,409);assert.equal(committedWrites,1);
+ // V6.5.1 review-only event, exact branch window, no payroll mutation.
+ saved.is_submitted=false;
+ fixed=new Date(day+'T05:00:00Z');
+ config.ATTENDANCE_PILOT_BRANCH_FALLBACKS=JSON.stringify({B:{start:'08:00',end:'20:00',breaks:{MORNING:['10:00','11:00'],AFTERNOON:['14:00','15:00']}}});
+ const flexible=()=>call('device/challenge',{automatic:true,queuedCapture:true,flexibleReview:true},device);
+ assert.equal((await flexible()).status,409);
+ config.ATTENDANCE_PILOT_FLEX_V651_ENABLED='1';
+ assert.equal((await request()).status,409); // old terminal not opted in
+ assert.equal((await call('device/challenge',{automatic:true,flexibleReview:true},device)).status,409);
+ const rv=(await flexible()).payload;
+ assert.equal(rv.action,'PENDING REVIEW');assert.equal(rv.challenge,null);assert.ok(rv.queueGrant);
+ const rp=signCapture(rv.queueGrant,rv.serverTimeMs+1000);
+ fixed=new Date(rv.serverTimeMs+2000);
+ assert.equal((await call('device/profile-preload',{grant:rv.queueGrant},device)).status,200);
+ assert.equal((await call('device/queued-punch',{...rp,signature:'AA=='},device)).status,403);
+ failCommit=true;assert.equal((await call('device/queued-punch',rp,device)).status,503);failCommit=false;
+ assert.equal(receiptMap.has(rv.grantId),false);
+ const r1=await call('device/queued-punch',rp,device);
+ assert.equal(r1.status,200,JSON.stringify(r1));assert.equal(r1.payload.outcome,'PENDING_REVIEW');assert.equal(r1.payload.profile.name,'Synthetic Pilot');
+ assert.equal(committedWrites,1);assert.equal(saved.afternoon_in,undefined);
+ assert.equal((await call('device/queued-punch',rp,device)).payload.outcome,'PENDING_REVIEW');
+ assert.equal((await flexible()).status,409); // recent review blocks another punch
+ assert.equal((await call('flex-review/pending',null,req)).status,403);
+ const inbox=await call('flex-review/pending',null,admin);
+ assert.equal(inbox.status,200);assert.equal(inbox.payload.pending.length,1);assert.equal(inbox.payload.pending[0].grant_id,rv.grantId);
+ assert.equal((await call('flex-review',{grantId:rv.grantId,acknowledge:'REVIEWED_IN_PAYROLL'},req)).status,403);
+ assert.equal((await call('flex-review',{grantId:rv.grantId},admin)).status,400);
+ assert.equal((await call('flex-review',{grantId:rv.grantId,acknowledge:'REVIEWED_IN_PAYROLL'},admin)).status,200);
+ assert.equal((await call('device/queued-punch',rp,device)).payload.outcome,'REVIEWED');
+ assert.equal(committedWrites,1);
+ fixed=new Date(rv.serverTimeMs+60000);
+ const rv2=(await flexible()).payload;assert.equal(rv2.action,'PENDING REVIEW');
+ const rp2=signCapture(rv2.queueGrant,rv2.serverTimeMs+1000);
+ fixed=new Date(rv2.serverTimeMs+86400000);
+ assert.equal((await call('device/queued-punch',rp2,device)).payload.outcome,'PENDING_REVIEW'); // offline retry
+ assert.equal(committedWrites,1);
+
 });
+

@@ -23,6 +23,13 @@ final class QueuedPunchProtocol {
         long latest=now+PROMPT_RESERVE_MS;
         return TerminalPresentation.preparedChallengeUsable(requestedAt,latest,day,today)&&captureMillis(serverAt,receivedAt,latest,day)>0;
     }
+    static final String REVIEW_ACTION="PENDING REVIEW";
+    static boolean reviewAction(String action){return REVIEW_ACTION.equals(action);}
+    static boolean validQueueAction(String action){return reviewAction(action)||PunchRules.bit(action)!=0;}
+    static boolean validOutcome(String action,String outcome){
+        return reviewAction(action)?("PENDING_REVIEW".equals(outcome)||"REVIEWED".equals(outcome)):
+            ("COMMITTED".equals(outcome)||"REVIEWED".equals(outcome));
+    }
     private QueuedPunchProtocol(){}
     static long captureMillis(long serverAt,long receivedElapsed,long verifiedElapsed,String day) {
         if(serverAt<=0||receivedElapsed<0||verifiedElapsed<receivedElapsed||verifiedElapsed-receivedElapsed>=CLIENT_CAPTURE_MS)return -1;
@@ -49,3 +56,4 @@ final class QueuedPunchProtocol {
     }
     static boolean needsReview(int status){return status==400||status==401||status==403||status==409;}
 }
+
