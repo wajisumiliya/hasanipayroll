@@ -36,7 +36,7 @@ function Invoke-ReadCommand([System.IO.Ports.SerialPort]$Port, [byte]$Command) {
 }
 function Word([byte[]]$Bytes,[int]$Offset) { return ([int]$Bytes[$Offset]*256)+[int]$Bytes[$Offset+1] }
 
-$port = New-Object System.IO.Ports.SerialPort($chosen,57600,[System.IO.Ports.Parity]::None,8,[System.IO.Ports.StopBits]::One)
+$port = [System.IO.Ports.SerialPort]::new($chosen,57600,[System.IO.Ports.Parity]::None,8,[System.IO.Ports.StopBits]::One)
 $port.ReadTimeout=2000; $port.WriteTimeout=2000; $port.Handshake=[System.IO.Ports.Handshake]::None
 $port.DtrEnable=$false; $port.RtsEnable=$false
 try {
