@@ -471,20 +471,34 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
  },'adminReview'));
  app.post(prefix+'punch',authenticate,run(punchHandler));
  app.post(prefix+'device/punch',run(punchHandler,'device',true));
- // Read only, never a punch. A challenge or registration credential cannot
- // authorize employee photo access; only a committed signed punch can mint this ticket.
+ // Profile preload is restricted to the same pilot registration, active branch
+ // and an unexpired signed queued-capture grant. No arbitrary employee lookup.
+ // The returned photo is only a presentation aid, not a punch authorization.
+ app.post(prefix+'device/profile-preload',run(async(req,key,device)=>{
+  if(env.ATTENDANCE_PILOT_QUEUE_V63_ENABLED!=='1')throw fail(503,'Instant profile preload unavailable.');
+  const at=now(),day=clock(at).date;
+  const p=decodeDevice(challengeSecret,req.body?.grant,'queued-punch-v63',at.getTime());
+  if(p.key!==device.key||p.branch!==device.branch||p.tokenHash!==tokenFingerprint(req.headers.authorization.slice(7))||
+     p.date!==day||!Number.isSafeInteger(p.issuedAt)||p.issuedAt>at.getTime()||at.getTime()>p.issuedAt+QUEUE_CAPTURE_MS||p.exp!==p.issuedAt+QUEUE_GRANT_MS||
+     !Object.hasOwn(ACTION_FIELDS,p.action)||!/^[-_a-zA-Z0-9]{32}$/.test(p.nonce??''))throw fail(403,'Profile preload authorization invalid.');
+  return {profile:await pilotProfile(device.branch),employeeId:EMPLOYEE,date:day};
+ },'device'));
+ // The ordinary receipt endpoint still requires an exact committed signed punch.
  app.post(prefix+'device/punch-profile',run(async(req,key,device)=>{
   const at=now();
   const ticket=decodeDevice(challengeSecret,req.body?.profileTicket,'punch-profile-v62',at.getTime());
   if(ticket.key!==device.key||ticket.branch!==device.branch||ticket.tokenHash!==tokenFingerprint(req.headers.authorization.slice(7))||
      ticket.date!==clock(at).date||ticket.exp>at.getTime()+60000||!Object.hasOwn(ACTION_FIELDS,ticket.action)||clockSeconds(ticket.time)===null)throw fail(403,'Profile receipt invalid.');
+  return {profile:await pilotProfile(device.branch),employeeId:EMPLOYEE,date:ticket.date,action:ticket.action,time:ticket.time};
+ },'device'));
+ async function pilotProfile(branch){
   const profile={name:EMPLOYEE,photo:null};
   // Only the active employee in the authorized branch can be disclosed.
-  const q=await pool.query("SELECT e.name, p.photo_bytes FROM public.employees e JOIN public.branches b ON b.id=e.branch_id AND b.is_active=true LEFT JOIN app_private.employee_photos p ON p.employee_id=e.employee_id AND octet_length(p.photo_bytes)<=524288 AND p.content_type IN ('image/jpeg','image/png','image/webp') WHERE e.employee_id=$1 AND e.branch_id=$2 AND e.is_active=true",[EMPLOYEE,device.branch]);
+  const q=await pool.query("SELECT e.name, p.photo_bytes FROM public.employees e JOIN public.branches b ON b.id=e.branch_id AND b.is_active=true LEFT JOIN app_private.employee_photos p ON p.employee_id=e.employee_id AND octet_length(p.photo_bytes)<=524288 AND p.content_type IN ('image/jpeg','image/png','image/webp') WHERE e.employee_id=$1 AND e.branch_id=$2 AND e.is_active=true",[EMPLOYEE,branch]);
   if(q.rows.length!==1)throw fail(403,'Employee or registered branch is no longer active.');
   const employee=q.rows[0];
   if(typeof employee.name==='string'&&employee.name.trim())profile.name=employee.name.trim().slice(0,200);
   if(Buffer.isBuffer(employee.photo_bytes)&&employee.photo_bytes.length>0&&employee.photo_bytes.length<=524288)profile.photo=employee.photo_bytes.toString('base64');
-  return {profile,employeeId:EMPLOYEE,date:ticket.date,action:ticket.action,time:ticket.time};
- },'device'));
+  return profile;
+ }
 }
