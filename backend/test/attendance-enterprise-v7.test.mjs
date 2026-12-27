@@ -37,6 +37,13 @@ test('V7 terminal registration never implies online, no fabricated local queue',
  const r=await readEnterpriseStatus(db,env,stamp,now);
  assert.equal(r.recentPilotHeartbeats,1);assert.equal(r.monitoredPilotCount,1);assert.equal(r.branches[1].validRegistrations,4);assert.equal(r.branches[1].pilotHealth,'NO_PILOT_TELEMETRY');
  assert.equal(r.committedToday,8);assert.equal(r.pendingReview,2);assert.equal(r.localUnuploaded,null);
+ assert.equal(r.deviceMonitoringVersion,'8.3');
+ assert.equal(r.branches[0].deviceMonitoring.lastHeartbeat.getTime(),now-30000);
+ assert.equal(r.branches[1].deviceMonitoring.lastHeartbeat,null);
+ assert.equal(r.branches[1].deviceMonitoring.localPending,null);
+ assert.equal(r.branches[1].deviceMonitoring.scannerHealth,'UNKNOWN');
+ assert.ok(r.alerts.some(a=>a.code==='EXPIRED_REGISTRATION'&&a.branchId==='C'&&a.count===1));
+ assert.ok(r.alerts.some(a=>a.code==='PAYROLL_REVIEW_REQUIRED'&&a.branchId==='B'&&a.count===2));
  assert.equal(r.as608ProductionEnabled,false);assert.equal(r.multiEmployeeQueueProductionEnabled,false);
  assert.ok(!JSON.stringify(r).includes(env.ATTENDANCE_PILOT_DEVICE_PUBLIC_KEY));assert.ok(calls.length>4);
 });
