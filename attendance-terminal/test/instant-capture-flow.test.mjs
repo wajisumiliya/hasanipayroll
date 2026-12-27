@@ -103,12 +103,12 @@ test('V6.6.3 status refresh works on kiosk without selection or admin access, is
  assert.match(source,/verifiedPilotStatus\(session\)/);
 });
 
-test('daily break balance is a one-second read-only receipt after durable capture',()=>{
+test('daily break balance is a three-second read-only receipt after durable capture',()=>{
  const local=between('private void persistInstant(','private void requestLivePunch(String action)');
  const balance=between('private void showBreakBalance(','private void animateReceiptConfirmation()');
  assert.ok(local.indexOf('queueStore.save(entry)')<local.indexOf('showBreakBalance(entry.action,entry.time,prepared.breakSnapshot)'));
  assert.match(balance,/!BreakBalance.isReturn\(action\)/);
- assert.match(source,/BREAK_BALANCE_VISIBLE_MS=1000L/);
+ assert.match(source,/BREAK_BALANCE_VISIBLE_MS=3000L/);
  assert.match(balance,/addOnPreDrawListener\(balanceDrawListener\)/);
  assert.match(balance,/!balanceCard.isShown\(\)/);
  assert.match(balance,/handler.postDelayed\(hideBreakBalance,BREAK_BALANCE_VISIBLE_MS\)/);
