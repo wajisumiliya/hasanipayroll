@@ -80,8 +80,8 @@ test('Sapphire Executive separates pending and confirmed visual states',()=>{
  const pending=between('private void displayPending(','private void syncPendingPunch()');
  const confirmed=between('private void displayMatch(','private void animateReceiptConfirmation()');
  assert.match(pending,/renderMatchIdentity\(/);
- assert.doesNotMatch(pending,/displayMatch\(|animateReceiptConfirmation\(|Saved to payroll/);
- assert.match(confirmed,/Saved to payroll/);
+ assert.doesNotMatch(pending,/displayMatch\(|animateReceiptConfirmation\(|Punch recorded/);
+ assert.match(confirmed,/Punch recorded/);
  const sync=between('private void finishQueueSync(','private boolean active(');
  assert.match(sync,/"COMMITTED".equals\(receipt.optString\("outcome"\)\)/);
  assert.ok(sync.indexOf('"COMMITTED".equals(receipt.optString("outcome"))')<sync.indexOf('animateReceiptConfirmation()'));
