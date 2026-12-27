@@ -350,6 +350,9 @@ export function installAttendancePilot(app,{authenticate,pool,challengeSecret,en
  };
  app.get(prefix+'status',header,authenticate,run(statusHandler));
  app.get(prefix+'device/status',header,run(statusHandler,'device'));
+ // V8.3 capability discovery only: no client telemetry is persisted until a
+ // separately reviewed storage and device-authentication design is installed.
+ app.get(prefix+'device/telemetry-capabilities',header,run(async()=>({version:'8.3',scope:'HED2073_PILOT',telemetryUploadEnabled:false,heartbeatSource:'AUTHENTICATED_STATUS',multiDeviceEnabled:false}),'device'));
  // Queue issuance is deliberately fail-closed behind a separate switch and
  // a manually installed private receipt ledger. Old clients remain unchanged.
  async function queueTable(db=pool){
