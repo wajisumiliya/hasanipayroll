@@ -5,6 +5,8 @@ on:
     branches: [attendance-v90-multi-employee]
     paths:
       - 'backend/src/attendance-v9*.js'
+      - 'backend/src/attendance-v100-*.js'
+      - 'backend/scripts/attendance-v100-*.mjs'
       - 'backend/scripts/attendance-v94-*.mjs'
       - '.github/workflows/attendance-v94-browser-lab.yml'
 permissions:
@@ -27,3 +29,5 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run synthetic browser acceptance
         run: node backend/scripts/attendance-v94-browser-acceptance.mjs
+      - name: Run V10 enterprise dashboard acceptance
+        run: node backend/scripts/attendance-v100-browser-acceptance.mjs
