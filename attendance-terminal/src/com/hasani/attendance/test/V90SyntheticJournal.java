@@ -15,7 +15,7 @@ final class V90SyntheticJournal {
    EnterpriseLabQueue q=decode(old);
    EnterpriseLabQueue.Event event=q.capture(label,time);
    next=q.encode();store.replace(old,next);
-   return new EnterpriseLabQueueStore.Result(event.action,q);
+   EnterpriseLabQueueStore.Result result=new EnterpriseLabQueueStore.Result(event.action,q);result.remainingBreakMillis=q.remainingBreakMillis(label/2,time);return result;
   }finally{Arrays.fill(old,(byte)0);if(next!=null)Arrays.fill(next,(byte)0);}
  }
  EnterpriseLabQueueStore.Result status()throws Exception{
