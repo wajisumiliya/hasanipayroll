@@ -1,5 +1,6 @@
 name: V9.4 Lab Browser Acceptance
 on:
+  pull_request:
   push:
     branches: [attendance-v90-multi-employee]
     paths:
@@ -10,6 +11,7 @@ permissions:
   contents: read
 jobs:
   browser:
+    if: github.event_name == 'push' || github.head_ref == 'attendance-v90-multi-employee'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
