@@ -9,6 +9,7 @@ export function createAuditFile(directory){
   return rows;
  }
  return Object.freeze({
+  initialize(){const fd=openSync(target,'wx',0o600);try{writeFileSync(fd,'[]');fsyncSync(fd);}finally{closeSync(fd);}},
   save(rows){
    const data=JSON.stringify(validate(rows));if(Buffer.byteLength(data)>1048576)throw Error('Audit too large');
    const temp=join(directory,'.v92-'+randomUUID());let fd;
