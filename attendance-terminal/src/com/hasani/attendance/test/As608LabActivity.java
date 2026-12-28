@@ -142,7 +142,7 @@ public final class As608LabActivity extends Activity {
     }
     private void update(){
         if(connect==null)return;
-        if(assignDevice!=null)assignDevice.setEnabled(active&&!busy&&!autoScan&&journalReady&&boundTerminal==0);
+        if(assignDevice!=null)assignDevice.setEnabled(active&&!busy&&!autoScan&&journalReady&&(boundTerminal==0||deviceProfile.terminal()!=boundTerminal));
         String blocker=captureBlocker();
         readiness.setText(blocker.isEmpty()?"READY • supervised synthetic capture only":"NOT READY • "+blocker);
         diagnostics.setText(info!=null?"Scanner: protocol verified":busy?"Scanner: operation in progress":"Scanner: not verified");
@@ -219,12 +219,14 @@ public final class As608LabActivity extends Activity {
         catch(RuntimeException e){deviceStatus.setText("Device profile unavailable; no central registration.");}
     }
     private void assignSyntheticDevice(){
-        if(!active||busy||autoScan||!journalReady||boundTerminal!=0)return;
-        String[] choices=new String[12];for(int i=0;i<12;i++)choices[i]=V91DeviceProfile.branch(i+1);
+        if(!active||busy||autoScan||!journalReady)return;
+        final int locked=boundTerminal;
+        String[] choices=new String[locked==0?12:1];for(int i=0;i<choices.length;i++)choices[i]=V91DeviceProfile.branch(locked==0?i+1:locked);
         new AlertDialog.Builder(this).setTitle("Synthetic terminal assignment")
           .setItems(choices,(dialog,index)->{
-            if(!active||busy||autoScan||!V95LabReadiness.canAssign(journalReady,boundTerminal,index+1))return;
-            try{deviceProfile.assign(index+1);refreshDeviceProfile();update();}
+            int requested=locked==0?index+1:locked;
+            if(!active||busy||autoScan||!V95LabReadiness.canAssign(journalReady,boundTerminal,requested))return;
+            try{deviceProfile.assign(requested);refreshDeviceProfile();update();}
             catch(RuntimeException e){status.setText("Assignment not verified.");}
           }).setNegativeButton("Cancel",null).show();
     }
