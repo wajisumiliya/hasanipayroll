@@ -34,10 +34,10 @@ final class V93SignedQueue {
   for(int i=0;i<rows.length();i++){JSONObject r=rows.getJSONObject(i);if(!q.capture(r.getInt("label"),r.getLong("millis")).action.equals(r.getString("classified")))throw new SecurityException("Invalid history");}
   return q;
  }
- EnterpriseLabQueueStore.Result status()throws Exception{
+ synchronized EnterpriseLabQueueStore.Result status()throws Exception{
   byte[] old=store.read();try{JSONArray entries=rows(old);EnterpriseLabQueueStore.Result result=new EnterpriseLabQueueStore.Result("",history(entries));result.boundTerminal=boundTerminal(entries);return result;}finally{Arrays.fill(old,(byte)0);}
  }
- EnterpriseLabQueueStore.Result capture(int terminal,int slot,int label,long millis)throws Exception{
+ synchronized EnterpriseLabQueueStore.Result capture(int terminal,int slot,int label,long millis)throws Exception{
   byte[] old=store.read(),next=null;
   try{
    JSONArray rows=rows(old);EnterpriseLabQueue q=history(rows);
@@ -49,8 +49,27 @@ final class V93SignedQueue {
    EnterpriseLabQueueStore.Result result=new EnterpriseLabQueueStore.Result(e.action,q);result.remainingBreakMillis=q.remainingBreakMillis(label/2,millis);result.boundTerminal=terminal;return result;
   }finally{Arrays.fill(old,(byte)0);if(next!=null)Arrays.fill(next,(byte)0);}
  }
- // Only call with a receipt from a trusted in-process rehearsal transport.
- void acknowledge(JSONObject receipt)throws Exception{
+ // Caller must match the exact submitted event and use the trusted lab transport.
+ synchronized JSONArray pending(int terminal)throws Exception{
+  byte[] old=store.read();
+  try{
+   JSONArray entries=rows(old);history(entries);
+   if(!V95LabReadiness.canAssign(true,boundTerminal(entries),terminal))throw new SecurityException("Journal terminal mismatch");
+   JSONArray pending=new JSONArray();
+   for(int i=0;i<entries.length();i++){
+    JSONObject row=entries.getJSONObject(i);
+    if(!row.getBoolean("acknowledged"))pending.put(new JSONObject().put("event",row.getJSONObject("event")).put("digest",row.getString("digest")).put("slot",row.getInt("slot")).put("signature",row.getString("signature")));
+   }
+   return pending;
+  }finally{Arrays.fill(old,(byte)0);}
+ }
+ synchronized int acknowledgedCount(int terminal)throws Exception{
+  byte[] old=store.read();
+  try{JSONArray entries=rows(old);if(!V95LabReadiness.canAssign(true,boundTerminal(entries),terminal))throw new SecurityException("Journal terminal mismatch");
+   int count=0;for(int i=0;i<entries.length();i++)if(entries.getJSONObject(i).getBoolean("acknowledged"))count++;return count;
+  }finally{Arrays.fill(old,(byte)0);}
+ }
+ synchronized void acknowledge(JSONObject receipt)throws Exception{
   if(!"SYNTHETIC_ACK".equals(receipt.optString("status"))||!Boolean.FALSE.equals(receipt.opt("payrollCommitted")))throw new SecurityException("Invalid rehearsal receipt");
   String id=receipt.getString("eventId"),digest=receipt.getString("digest");
   byte[] old=store.read(),next=null;

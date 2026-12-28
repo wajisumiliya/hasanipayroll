@@ -1,17 +1,24 @@
 import {openRegistry} from './attendance-v93-registry.js';
-// Local trusted rehearsal only. No HTTP routes, real employees or payroll.
+// Only synthetic records. Telemetry describes an authenticated lab terminal,
+// not proof of a biometric match or physical scanner presence.
 export function openControlCentre(journal,clock=Date.now){
  const registry=openRegistry(journal,clock),health=new Map();
+ function observe(id,scanner,pending,acknowledged,failed){
+  if(!registry.dashboard().some(d=>d.id===id&&d.state==='REGISTERED')||!['VERIFIED','UNVERIFIED','DISCONNECTED'].includes(scanner)||![pending,acknowledged,failed].every(n=>Number.isInteger(n)&&n>=0&&n<=128)||pending+acknowledged>128||failed>pending)throw Error('Invalid synthetic observation');
+  health.set(id,{scanner,pending,acknowledged,failed,at:clock()});
+ }
  return Object.freeze({
  register:(...args)=>registry.register(...args),
  enroll:(...args)=>registry.bind(...args),
+ enrollPair:(...args)=>registry.bindPair(...args),
  revoke:id=>registry.revoke(id),
  renew:(...args)=>registry.renew(...args),
+ resume:(...args)=>registry.resume(...args),
  accept:(...args)=>registry.accept(...args),
- // Health is a local simulator observation, not authenticated remote telemetry.
- observe(id,scanner,pending,acknowledged,failed){
-  if(!registry.dashboard().some(d=>d.id===id&&d.state==='REGISTERED')||!['VERIFIED','UNVERIFIED','DISCONNECTED'].includes(scanner)||![pending,acknowledged,failed].every(n=>Number.isInteger(n)&&n>=0&&n<=128)||pending+acknowledged>128||failed>pending)throw Error('Invalid synthetic observation');
-  health.set(id,{scanner,pending,acknowledged,failed,at:clock()});
+ observe,
+ heartbeat(id,token,scanner,pending,acknowledged,failed){
+  registry.authenticate(id,token);observe(id,scanner,pending,acknowledged,failed);
+  return {status:'SYNTHETIC_HEALTH_ACK',payrollCommitted:false};
  },
  snapshot(){
   return registry.dashboard().map(d=>{

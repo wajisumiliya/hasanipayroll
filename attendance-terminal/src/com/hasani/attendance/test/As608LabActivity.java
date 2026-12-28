@@ -24,7 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Administrator-launched, isolated AS608 hardware acceptance lab.
- * No network, payroll credentials, production employee IDs, image extraction,
+ * Only explicitly provisioned private-lab TLS; no payroll credentials, production employee IDs, image extraction,
  * template transfer or live attendance writes. Separate encrypted journal contains synthetic labels only. */
 public final class As608LabActivity extends Activity {
     private static final int BG=0xff09182a,PANEL=0xff13293f,GOLD=0xffedcb87,INK=0xffebf5ff,MUTED=0xffa5bcd2;
@@ -44,6 +44,9 @@ public final class As608LabActivity extends Activity {
     private EnterpriseLabQueueStore journal;
     private V90SyntheticJournal v90Journal;
     private V93SignedQueue signedJournal;
+    private V100SyncWorker syncWorker;
+    private TextView syncStatus;
+    private boolean scannerDisconnected;
     private boolean v90Mode=true;
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean autoScan;
@@ -63,7 +66,7 @@ public final class As608LabActivity extends Activity {
             if(UsbManager.ACTION_USB_DEVICE_DETACHED.equals(intent.getAction())){
                 UsbDevice d=Build.VERSION.SDK_INT>=33?intent.getParcelableExtra(UsbManager.EXTRA_DEVICE,UsbDevice.class):intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
                 if(d!=null&&d.getDeviceName().equals(readerName)){
-                    stopAuto();generation++;identity.clear();info=null;readerName="";status.setText("Reader disconnected. Recheck hardware. Test labels cleared.");update();
+                    stopAuto();generation++;identity.clear();info=null;readerName="";scannerDisconnected=true;status.setText("Reader disconnected. Recheck hardware. Test labels cleared.");update();
                 }
             }else if(PERMISSION.equals(intent.getAction())){
                 // Do not trust result extras as authorization; recheck the live
@@ -86,11 +89,11 @@ public final class As608LabActivity extends Activity {
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);outer.addView(root,new LinearLayout.LayoutParams(Math.max(dp(180),Math.min(dp(640),getResources().getDisplayMetrics().widthPixels-dp(40))),-2));
         add(text("HASANI • EXECUTIVE ATTENDANCE LAB",23,GOLD,true),6);
         clock=text("--:--:--",48,INK,true);clock.setGravity(Gravity.CENTER);add(clock,18);
-        add(text("MALAYSIA TIME • OFFLINE REHEARSAL",12,GOLD,true),4);
+        add(text("MALAYSIA TIME • SYNTHETIC REHEARSAL",12,GOLD,true),4);
         receipt=text("Ready for verified synthetic fingerprint",24,GOLD,true);receipt.setGravity(Gravity.CENTER);add(receipt,18);
         diagnostics=text("Scanner: not verified",15,INK,true);add(diagnostics,16);
         enrollmentStatus=text("TEST-001 / TEST-002: not verified",14,MUTED,false);add(enrollmentStatus,8);
-        add(text("V9.5 • Hardware acceptance only. Do not use production employee fingerprints. Use one supervised test reader and consenting test volunteers. No payroll writes.",14,MUTED,false),10);
+        add(text("V10.0 • Isolated enterprise rehearsal. Do not use production employee fingerprints. Use one supervised test reader and consenting test volunteers. No payroll writes.",14,MUTED,false),10);
         connect=button("Check AS608 connection",this::probe);
         summary=text("Reader not checked.",16,INK,true);add(summary,12);
         deviceProfile=new V91DeviceProfile(this);
@@ -117,8 +120,13 @@ public final class As608LabActivity extends Activity {
         resetJournal=button("Reset synthetic journal only",()->new AlertDialog.Builder(this).setTitle("Reset synthetic journal?").setMessage("Only synthetic V7 test events are removed. Stored sensor templates and production attendance are not changed.").setNegativeButton("Cancel",null).setPositiveButton("Reset",(d,w)->{if(active&&!busy&&!autoScan&&!v90Mode){busy=true;update();worker.execute(()->{try{journal.reset();runOnUiThread(()->showJournal(new EnterpriseLabQueueStore.Result("",new EnterpriseLabQueue())));}catch(Exception e){runOnUiThread(()->{if(active)journalStatus.setText("Lab reset not verified.");});}finally{runOnUiThread(()->{busy=false;update();});}});}}).show());
         resetJournal.setVisibility(View.GONE);
         button("Recheck encrypted journal",this::refreshJournal);
+        syncStatus=text("HQ sync disabled • offline capture",14,GOLD,true);add(syncStatus,12);
+        syncWorker=new V100SyncWorker(this,signedJournal,this::displaySync);
+        button("HQ lab provisioning",this::showProvisioning);
+        button("Disable HQ synchronization",()->syncWorker.setEnabled(false,this::displaySync));
+        button("Resume provisioned HQ sync",()->syncWorker.setEnabled(true,this::displaySync));
         status=text("Connect the AS608 through an approved CP2102 adapter, verified power supply and USB OTG.",15,INK,false);add(status,14);
-        add(text("Test templates remain on the sensor. Screen labels are session-only. Occupied slots cannot be overwritten. No real employee mapping or payroll synchronization is enabled.",13,MUTED,false),12);
+        add(text("Test templates remain on the sensor. Screen labels are session-only. Occupied slots cannot be overwritten. No real employee mapping or payroll synchronization is enabled. Isolated HQ synchronization requires explicit private-LAN provisioning.",13,MUTED,false),12);
         button("Close rehearsal lab",this::finish);
         setContentView(scroll);update();refreshJournal();
         try{
@@ -126,6 +134,30 @@ public final class As608LabActivity extends Activity {
             if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(receiver,f);
             receiverRegistered=true;
         }catch(RuntimeException e){status.setText("USB notification unavailable. Recheck manually after connection changes.");}
+    }
+    private void displaySync(String message){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()&&syncStatus!=null)syncStatus.setText(message);});}
+    private void showProvisioning(){
+        if(!active||busy||autoScan||!journalReady)return;
+        final int terminal=deviceProfile.terminal();
+        if(!V95LabReadiness.assigned(terminal)){displaySync("Assign a synthetic terminal before provisioning");return;}
+        worker.execute(()->{
+            try{
+                String key=new V92LabSigningKey().publicKey();
+                runOnUiThread(()->{
+                    if(!active||busy||autoScan||isFinishing()||deviceProfile.terminal()!=terminal)return;
+                    LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(8),dp(16),dp(8));
+                    TextView label=new TextView(this);label.setText("Terminal "+V100SyncPolicy.terminal(terminal)+" • Public signing key");
+                    panel.addView(label);
+                    EditText publicKey=new EditText(this);publicKey.setText(key);publicKey.setKeyListener(null);publicKey.setTextIsSelectable(true);panel.addView(publicKey);
+                    Button copy=new Button(this);copy.setText("Copy public key");panel.addView(copy);
+                    copy.setOnClickListener(v->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cb!=null)cb.setPrimaryClip(android.content.ClipData.newPlainText("Lab public key",key));});
+                    EditText input=new EditText(this);input.setHint("Paste HQ provisioning JSON privately");input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4096)});panel.addView(input);
+                    new AlertDialog.Builder(this).setTitle("Private lab HTTPS provisioning").setMessage("Use the local V10.0 HQ dashboard. Only synthetic events and status will be sent to its pinned private network address. No real payroll writes.").setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save and enable",(d,w)->{
+                        if(active&&!busy&&!autoScan&&deviceProfile.terminal()==terminal){String json=input.getText().toString();input.setText("");syncWorker.provision(json,terminal,this::displaySync);}
+                    }).show();
+                });
+            }catch(Exception e){displaySync("Lab public key unavailable");}
+        });
     }
     private String captureBlocker(){
         int pairs=0;
@@ -142,6 +174,7 @@ public final class As608LabActivity extends Activity {
     }
     private void update(){
         if(connect==null)return;
+        if(syncWorker!=null)syncWorker.state(deviceProfile.terminal(),info!=null?"VERIFIED":scannerDisconnected?"DISCONNECTED":"UNVERIFIED");
         if(assignDevice!=null)assignDevice.setEnabled(active&&!busy&&!autoScan&&journalReady&&(boundTerminal==0||deviceProfile.terminal()!=boundTerminal));
         String blocker=captureBlocker();
         readiness.setText(blocker.isEmpty()?"READY • supervised synthetic capture only":"NOT READY • "+blocker);
@@ -204,7 +237,7 @@ public final class As608LabActivity extends Activity {
             StringBuilder inventory=new StringBuilder();
             if(p.capacity>=4)for(int i=0;i<4;i++)inventory.append("\n").append(As608LabIdentity.LABELS[i]).append(": slot ").append(p.capacity-4+i).append(occupied[p.capacity-4+i]?" occupied (unverified)":" empty");
             runOnUiThread(()->{if(valid(g)){
-                info=p;summary.setText("AS608 protocol response verified\nCapacity: "+p.capacity+" • Stored: "+verifiedCount+"\nSecurity level: "+p.security+" • Baud: "+p.baud+inventory.toString());
+                info=p;scannerDisconnected=false;summary.setText("AS608 protocol response verified\nCapacity: "+p.capacity+" • Stored: "+verifiedCount+"\nSecurity level: "+p.security+" • Baud: "+p.baud+inventory.toString());
                 status.setText("Read-only probe complete. Physical identity security is not yet verified.");update();
             }});
         });
@@ -215,7 +248,7 @@ public final class As608LabActivity extends Activity {
         return d;
     }
     private void refreshDeviceProfile(){
-        try{deviceStatus.setText("Offline device: "+deviceProfile.id()+"\nAssignment: "+V91DeviceProfile.branch(deviceProfile.terminal())+"\nLocal only • not centrally registered");}
+        try{deviceStatus.setText("Offline device: "+deviceProfile.id()+"\nAssignment: "+V91DeviceProfile.branch(deviceProfile.terminal())+"\nSynthetic profile • HQ status below");}
         catch(RuntimeException e){deviceStatus.setText("Device profile unavailable; no central registration.");}
     }
     private void assignSyntheticDevice(){
@@ -304,12 +337,12 @@ public final class As608LabActivity extends Activity {
     }
     private void showJournal(EnterpriseLabQueueStore.Result r){if(!isFinishing()&&!isDestroyed()){
         boundTerminal=r.boundTerminal;journalCount=r.count;journalReady=true;
-        journalStatus.setText("Encrypted signed test events: "+r.count+" / "+EnterpriseLabQueue.LIMIT+" • TEST-001: "+r.first+" • TEST-002: "+r.second+"\nJournal terminal: "+V91DeviceProfile.branch(boundTerminal)+" • Synthetic only · no upload");update();
+        journalStatus.setText("Encrypted signed test events: "+r.count+" / "+EnterpriseLabQueue.LIMIT+" • TEST-001: "+r.first+" • TEST-002: "+r.second+"\nJournal terminal: "+V91DeviceProfile.branch(boundTerminal)+" • Synthetic only · HQ lab only if provisioned");update();
     }}
     private void showReceipt(int label,EnterpriseLabQueueStore.Result result){
         String action=result.action;
         String greeting="MAIN IN".equals(action)?"Welcome": "MAIN OUT".equals(action)?"Thank you":action.endsWith(" START")?"Enjoy your break":action.endsWith(" END")?"Welcome back":"Review required";
-        String message="TEST-00"+(label/2+1)+"\n"+action+" • "+greeting;
+        String message="Test Volunteer "+(label/2+1)+" • TEST-00"+(label/2+1)+"\n"+action+" • "+greeting;
         if(action.endsWith(" END")&&result.remainingBreakMillis>=0){
             long minutes=result.remainingBreakMillis/60000;
             message+=String.format(java.util.Locale.US,"\nRemaining break: %02d:%02d",minutes/60,minutes%60);
@@ -332,13 +365,13 @@ public final class As608LabActivity extends Activity {
             if(!active||generation!=g||!journalReady)return;
             try{
                 EnterpriseLabQueueStore.Result result=v90Mode?signedJournal.capture(terminal,match.slot,test,System.currentTimeMillis()):journal.capture(test,System.currentTimeMillis());
-                runOnUiThread(()->{showJournal(result);if(valid(g)){showReceipt(test,result);status.setText(As608LabIdentity.LABELS[test]+"\nAutomatic "+result.action+" • score "+match.score+"\n"+elapsed+" ms including finger placement\nEncrypted TEST CAPTURE ONLY — no payroll write.");}});
+                syncWorker.kick();runOnUiThread(()->{showJournal(result);if(valid(g)){showReceipt(test,result);status.setText(As608LabIdentity.LABELS[test]+"\nAutomatic "+result.action+" • score "+match.score+"\n"+elapsed+" ms including finger placement\nEncrypted TEST CAPTURE ONLY — no payroll write.");}});
             }catch(IllegalStateException e){progress(g,e.getMessage()+" No test capture.");if(e.getMessage()!=null&&e.getMessage().contains("journal full"))runOnUiThread(()->{if(valid(g)){stopAuto();update();}});}
             catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){journalReady=false;stopAuto();status.setText("Encrypted test journal save not verified. Preserve data and recheck; no payroll write.");update();}});}
         });
     }
-    @Override protected void onResume(){super.onResume();active=true;update();handler.removeCallbacks(tick);handler.post(tick);}
-    @Override protected void onPause(){active=false;handler.removeCallbacks(tick);handler.removeCallbacks(clearReceipt);clearReceipt.run();stopAuto();generation++;identity.clear();info=null;readerName="";if(summary!=null)summary.setText("Reader recheck required after returning.");if(status!=null)status.setText("Test session paused. Local labels cleared; sensor templates retained.");super.onPause();}
-    @Override protected void onDestroy(){active=false;stopAuto();generation++;worker.shutdownNow();if(receiverRegistered)try{unregisterReceiver(receiver);}catch(RuntimeException ignored){}super.onDestroy();}
+    @Override protected void onResume(){super.onResume();active=true;update();if(syncWorker!=null)syncWorker.start();handler.removeCallbacks(tick);handler.post(tick);}
+    @Override protected void onPause(){active=false;if(syncWorker!=null)syncWorker.pause();handler.removeCallbacks(tick);handler.removeCallbacks(clearReceipt);clearReceipt.run();stopAuto();generation++;identity.clear();info=null;readerName="";if(summary!=null)summary.setText("Reader recheck required after returning.");if(status!=null)status.setText("Test session paused. Local labels cleared; sensor templates retained.");super.onPause();}
+    @Override protected void onDestroy(){active=false;if(syncWorker!=null)syncWorker.close();stopAuto();generation++;worker.shutdownNow();if(receiverRegistered)try{unregisterReceiver(receiver);}catch(RuntimeException ignored){}super.onDestroy();}
 }
 

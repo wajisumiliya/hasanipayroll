@@ -14,6 +14,7 @@ export function createSyntheticHttps(control,tls){
    const chunks=[];let size=0;
    for await(const chunk of req){size+=chunk.length;if(size>8192){req.destroy();return;}chunks.push(chunk);}
    const request=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+   if(request?.operation==='renew')return reply(400,{error:'Key-bound recovery required'});
    return reply(200,sync.dispatch(id,token,request));
   }catch{if(!res.destroyed&&!res.headersSent)reply(400,{error:'Request rejected'});}
  });

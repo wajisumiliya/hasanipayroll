@@ -1,7 +1,8 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.hasani.attendance.v90lab" android:versionCode="53" android:versionName="9.5.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.hasani.attendance.v90lab" android:versionCode="54" android:versionName="10.0.0">
   <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
   <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
-  <application android:label="Hasani Attendance V9.5 Lab" android:theme="@style/AppTheme" android:icon="@drawable/app_icon" android:allowBackup="false" android:usesCleartextTraffic="false">
+  <application android:label="Hasani Attendance V10.0 Lab" android:theme="@style/AppTheme" android:icon="@drawable/app_icon" android:allowBackup="false" android:usesCleartextTraffic="false">
     <activity android:name="com.hasani.attendance.test.As608LabActivity" android:exported="true">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>
