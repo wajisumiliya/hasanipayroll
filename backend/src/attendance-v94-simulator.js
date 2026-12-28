@@ -1,7 +1,7 @@
 import {generateKeyPairSync,sign,randomUUID,createPrivateKey} from 'node:crypto';
 import {eventEnvelope} from './attendance-v90-event-envelope.js';
 import {createLabClient} from './attendance-v92-client-rehearsal.js';
-// In-memory test terminal only. Restart requires a new supervised simulator session.
+// Synthetic terminal only; optional encrypted restart checkpoint.
 export function createSimulator(control,terminal,clock=Date.now,vault=null,restore=false){
  if(!Number.isInteger(terminal)||terminal<1||terminal>12)throw Error('Invalid terminal');
  const suffix=String(terminal).padStart(2,'0'),id='LAB-'+suffix;
@@ -10,8 +10,9 @@ export function createSimulator(control,terminal,clock=Date.now,vault=null,resto
  const pair=saved?null:generateKeyPairSync('ec',{namedCurve:'prime256v1'});
  const privateKey=saved?createPrivateKey(saved.privateKey):pair.privateKey;
  const credential=saved?saved.client.credential:control.register(id,terminal,pair.publicKey);
- const client=createLabClient(control,id,credential,clock,saved?.client);
- const persist=()=>vault?.save({id,privateKey:privateKey.export({type:'pkcs8',format:'pem'}),client:client.checkpoint()});
+ const saveCheckpoint=checkpoint=>vault.save({id,privateKey:privateKey.export({type:'pkcs8',format:'pem'}),client:checkpoint});
+ const client=createLabClient(control,id,credential,clock,saved?.client,vault?saveCheckpoint:null);
+ const persist=()=>vault&&saveCheckpoint(client.checkpoint());
  if(!restore)persist();
  let failed=0;
  const report=()=>{const s=client.status();control.observe(id,'UNVERIFIED',s.pending,s.acknowledged,failed);return {...s,failed};};
