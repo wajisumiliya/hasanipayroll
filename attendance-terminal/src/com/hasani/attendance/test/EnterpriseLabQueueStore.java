@@ -31,7 +31,7 @@ final class EnterpriseLabQueueStore {
         if(!exists())return new EnterpriseLabQueue();
         byte[] plain=EnterpriseLabQueue.open(key(false),file.readFully());try{return EnterpriseLabQueue.decode(plain);}finally{Arrays.fill(plain,(byte)0);}
     }
-    static final class Result{final String action;final int count,first,second;long remainingBreakMillis=-1;Result(String action,EnterpriseLabQueue q){this.action=action;count=q.size();first=q.count(0);second=q.count(1);}}
+    static final class Result{final String action;final int count,first,second;long remainingBreakMillis=-1;int boundTerminal;Result(String action,EnterpriseLabQueue q){this.action=action;count=q.size();first=q.count(0);second=q.count(1);}}
     Result capture(int label,long time)throws Exception{synchronized(LOCK){
         EnterpriseLabQueue q=read();EnterpriseLabQueue.Event event=q.capture(label,time);
         byte[] plain=q.encode(),encrypted;try{encrypted=EnterpriseLabQueue.seal(key(!exists()),plain);}finally{Arrays.fill(plain,(byte)0);}
