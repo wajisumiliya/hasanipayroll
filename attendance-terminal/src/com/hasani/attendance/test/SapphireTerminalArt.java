@@ -14,7 +14,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 
-/** Native, resolution-independent artwork for the approved Sapphire Executive design. */
+/** Native, resolution-independent artwork for the Executive Diamond edition. */
 final class SapphireTerminalArt extends Drawable {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     @Override public void draw(Canvas canvas){
@@ -22,19 +22,19 @@ final class SapphireTerminalArt extends Drawable {
         if(w<=0||h<=0)return;
         canvas.save();canvas.translate(r.left,r.top);
         paint.setStyle(Paint.Style.FILL);
-        paint.setShader(new LinearGradient(0,0,w,h,new int[]{0xff03142d,0xff071e42,0xff03142d},new float[]{0,.62f,1},Shader.TileMode.CLAMP));
+        paint.setShader(new LinearGradient(0,0,w,h,new int[]{0xff080e14,0xff1d2730,0xff090e14},new float[]{0,.62f,1},Shader.TileMode.CLAMP));
         canvas.drawRect(0,0,w,h,paint);paint.setShader(null);
-        // A soft sapphire glow provides depth without competing with text.
-        paint.setShader(new RadialGradient(w*.77f,h*.34f,Math.max(w,h)*.58f,new int[]{0x402a8df0,0x14184e93,0x00031a36},null,Shader.TileMode.CLAMP));
+        // A restrained platinum glow provides depth without competing with text.
+        paint.setShader(new RadialGradient(w*.77f,h*.34f,Math.max(w,h)*.58f,new int[]{0x406f94af,0x183f5666,0x00090e14},null,Shader.TileMode.CLAMP));
         canvas.drawRect(0,0,w,h,paint);paint.setShader(null);
-        // Satin blue sweep concentrated at the right edge, behind functional content.
+        // Angular champagne facets at the right edge, behind functional content.
         Path ribbon=new Path();ribbon.moveTo(w*.65f,h*.37f);
-        ribbon.cubicTo(w*.80f,h*.22f,w*.93f,h*.24f,w,h*.04f);
-        ribbon.lineTo(w,h*.30f);ribbon.cubicTo(w*.89f,h*.50f,w*.80f,h*.44f,w*.65f,h*.37f);ribbon.close();
-        paint.setShader(new LinearGradient(w*.65f,h*.38f,w,h*.08f,new int[]{0x00075bb3,0x661a66c5,0x991a75ed},null,Shader.TileMode.CLAMP));
+        ribbon.lineTo(w*.90f,h*.16f);ribbon.lineTo(w,h*.04f);
+        ribbon.lineTo(w,h*.30f);ribbon.lineTo(w*.86f,h*.47f);ribbon.close();
+        paint.setShader(new LinearGradient(w*.65f,h*.38f,w,h*.08f,new int[]{0x001e2830,0x555b6973,0x88b59660},null,Shader.TileMode.CLAMP));
         canvas.drawPath(ribbon,paint);paint.setShader(null);
-        Path rim=new Path();rim.moveTo(w*.65f,h*.37f);rim.cubicTo(w*.80f,h*.22f,w*.93f,h*.24f,w,h*.04f);
-        paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,w/1100f));paint.setColor(0x9945cfff);canvas.drawPath(rim,paint);
+        Path rim=new Path();rim.moveTo(w*.65f,h*.37f);rim.lineTo(w*.90f,h*.16f);rim.lineTo(w,h*.04f);
+        paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,w/1100f));paint.setColor(0x99e6c88b);canvas.drawPath(rim,paint);
         paint.setStyle(Paint.Style.FILL);canvas.restore();
     }
     @Override public void setAlpha(int alpha){/* decorative opaque surface */}
@@ -47,10 +47,10 @@ final class SapphireTerminalArt extends Drawable {
     static Drawable sensor(float density){
         int d=Math.max(1,Math.round(density));
         LayerDrawable rings=new LayerDrawable(new Drawable[]{
-            oval(0xff103d62,0xff071a38,0xff245c91,2*d),
-            oval(0xff1d79a7,0xff0b3664,0xff74edff,2*d),
-            oval(0xff164e79,0xff092c4d,0xff31c8ec,2*d),
-            oval(0xff0d365e,0xff04152e,0xff216c9f,1*d)});
+            oval(0xff39444d,0xff141b22,0xff8b714b,2*d),
+            oval(0xffe1c48d,0xff957345,0xfff8e5b6,2*d),
+            oval(0xff465968,0xff222f3a,0xffa5beca,2*d),
+            oval(0xff263744,0xff0f1720,0xffd3b67b,1*d)});
         rings.setLayerInset(1,4*d,4*d,4*d,4*d);
         rings.setLayerInset(2,9*d,9*d,9*d,9*d);
         rings.setLayerInset(3,15*d,15*d,15*d,15*d);return rings;

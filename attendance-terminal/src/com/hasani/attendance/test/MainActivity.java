@@ -53,6 +53,8 @@ import android.security.keystore.KeyProperties;
 public final class MainActivity extends Activity {
     private final int BG=0xff0a1422, PANEL=0xff182a3e, INK=0xfff5f8ff,
       MUTED=0xffbacce5, TEAL=0xff39e992, AMBER=0xffffcf70, GOLD=0xff36e8f4; // legacy accent identifier: electric cyan
+    private static final int DIAMOND_ACCENT=0xffe6c88b;
+    private static final String DESIGN_EDITION="V10.1";
     private final Handler handler=new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
     private TextView time, date, device, feedback, state, history, linkStatus;
@@ -240,6 +242,8 @@ public final class MainActivity extends Activity {
       brandName.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));brandName.setLetterSpacing(.12f);
       heading.addView(brandName);
       TextView subtitle=text("SMART ATTENDANCE",wide?11:10,INK,true);subtitle.setLetterSpacing(.09f);heading.addView(subtitle);
+      TextView edition=text("EXECUTIVE DIAMOND  •  "+DESIGN_EDITION,wide?12:10,DIAMOND_ACCENT,true);
+      edition.setLetterSpacing(.04f);heading.addView(edition);
       brand.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
       LinearLayout headerActions=new LinearLayout(this);headerActions.setOrientation(LinearLayout.HORIZONTAL);headerActions.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
       LinearLayout.LayoutParams headerParams=new LinearLayout.LayoutParams(wide?-2:-1,-2);headerParams.topMargin=dp(wide?0:8);header.addView(headerActions,headerParams);
@@ -248,13 +252,13 @@ public final class MainActivity extends Activity {
       headerActions.addView(terminalConnection,new LinearLayout.LayoutParams(wide?-2:0,-2,wide?0f:1f));
       LinearLayout clock=new LinearLayout(this);royalClock=clock;clock.setOrientation(LinearLayout.VERTICAL);clock.setGravity(Gravity.CENTER);
       clock.setPadding(dp(wide?18:10),dp(8),dp(wide?18:10),dp(8));
-      clock.setBackground(raised(0xff24384c,0xff152437,0xff52647b,20));
+      clock.setBackground(raised(0xff313b45,0xff111820,0xffba985f,24));
       time=text("",wide?116:54,INK,true);time.setGravity(Gravity.CENTER);time.setSingleLine(true);
       time.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));time.setFontFeatureSettings("tnum");
       time.setAutoSizeTextTypeUniformWithConfiguration(22,wide?116:54,1,android.util.TypedValue.COMPLEX_UNIT_SP);
       clock.addView(time,new LinearLayout.LayoutParams(-1,dp(wide?Math.max(82,heroHeight*.39f):77)));
       date=text("",wide?Math.max(13,Math.min(22,cfg.screenWidthDp/47)):14,INK,false);date.setGravity(Gravity.CENTER);clock.addView(date,0);
-      clockPeriod=text("",wide?16:12,GOLD,true);clockPeriod.setGravity(Gravity.CENTER);gap(clock,clockPeriod,0);
+      clockPeriod=text("",wide?16:12,DIAMOND_ACCENT,true);clockPeriod.setGravity(Gravity.CENTER);gap(clock,clockPeriod,0);
       dualThumbGuide=DualThumbGuide.create(this,false);gap(clock,dualThumbGuide,0);
       time.setOnLongClickListener(v->{if(!busy){clearMatch();handler.removeCallbacks(returnToClock);managementOpen=true;actionSelected=false;feedback.setText("");showTab();loadPayroll();}return true;});
       LinearLayout body=new LinearLayout(this);body.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
@@ -264,7 +268,7 @@ public final class MainActivity extends Activity {
       LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(wide?0:-1,-2,wide?0.55f:0);
       if(wide)lp.rightMargin=dp(10);body.addView(left,lp);
       if(wide){
-        heroDivider=new View(this);heroDivider.setBackgroundColor(0x6685b4e7);
+        heroDivider=new View(this);heroDivider.setBackgroundColor(0x88e6c88b);
         LinearLayout.LayoutParams dividerParams=new LinearLayout.LayoutParams(dp(1),dp(heroHeight));dividerParams.gravity=Gravity.CENTER_VERTICAL;
         body.addView(heroDivider,dividerParams);
       }
@@ -286,7 +290,7 @@ public final class MainActivity extends Activity {
       hq.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://hasaniworkhub.onrender.com/attendance-hq")));}catch(Exception e){android.widget.Toast.makeText(this,"Open the HQ page in your browser.",android.widget.Toast.LENGTH_LONG).show();}});
 
       tabs=panel();gap(right,tabs,0);
-      tabs.setBackground(raised(0xff203449,0xff101e30,0xff34475c,20));tabs.setElevation(dp(2));tabs.setGravity(Gravity.CENTER);
+      tabs.setBackground(raised(0xff292f36,0xff10151c,0xff9a8057,24));tabs.setElevation(dp(2));tabs.setGravity(Gravity.CENTER);
       tabs.setPadding(dp(8),dp(6),dp(8),dp(6));if(wide)tabs.setMinimumHeight(dp(heroHeight));
       mainTab=button("MAIN",GOLD,BG);breakTab=button("BREAK",GOLD,BG);
       final int circle=wide?Math.max(144,Math.min(heroHeight-80,Math.min(330,(int)(Math.min(cfg.screenWidthDp,1280)*.39f)-46))):Math.max(160,Math.min(226,cfg.screenWidthDp-90));
@@ -470,12 +474,12 @@ public final class MainActivity extends Activity {
       reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Clear local test history?").setMessage("This affects only this test app.").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{clearTestHistory();feedback.setText("Local pilot history cleared.");refresh();}).show());
       gap(managementPanel,text("No fingerprint images stored · Live punches require verified device signatures",12,MUTED,false),18);
       kioskFooter=new LinearLayout(this);kioskFooter.setOrientation(LinearLayout.VERTICAL);gap(root,kioskFooter,wide?10:8);
-      View footerRule=new View(this);footerRule.setBackgroundColor(0x6685b4e7);kioskFooter.addView(footerRule,new LinearLayout.LayoutParams(-1,dp(1)));
+      View footerRule=new View(this);footerRule.setBackgroundColor(0x88e6c88b);kioskFooter.addView(footerRule,new LinearLayout.LayoutParams(-1,dp(1)));
       LinearLayout footerRow=new LinearLayout(this);footerRow.setGravity(Gravity.CENTER_VERTICAL);gap(kioskFooter,footerRow,4);
       TextView footerText=text("Secure capture • Auto sync",wide?12:11,MUTED,false);footerRow.addView(footerText,new LinearLayout.LayoutParams(0,-2,1));
-      footerRow.addView(text("MYT  |  "+installedVersion(),wide?12:11,MUTED,false));
+      footerRow.addView(text("MYT  |  DESIGN "+DESIGN_EDITION,wide?12:11,DIAMOND_ACCENT,true));
       methods.setText("Other attendance methods");methods.setTextSize(11);methods.setMinHeight(dp(48));methods.setMinimumHeight(dp(48));
-      methods.setBackground(raised(0xff0b2344,0xff07172e,0xff31517a,8));methods.setTextColor(INK);
+      methods.setBackground(raised(0xff27323d,0xff141c24,0xff655942,8));methods.setTextColor(INK);
       LinearLayout.LayoutParams methodsParams=new LinearLayout.LayoutParams(-2,dp(48));methodsParams.gravity=Gravity.CENTER_HORIZONTAL;methodsParams.topMargin=dp(4);kioskFooter.addView(methods,methodsParams);
       setContentView(scroll);speech=new android.speech.tts.TextToSpeech(this,status->{speechReady=status==android.speech.tts.TextToSpeech.SUCCESS;});updateClock();refresh();restoreDevice();handler.post(queueTicker);
     }
@@ -816,7 +820,7 @@ public final class MainActivity extends Activity {
         b.setText(styled);
         b.setTextColor(selected?BG:INK);
         boolean main="MAIN".equals(title);
-        b.setBackground(selected?(main?raised(0xff65f7ff,0xff24dce9,0xffaefbff,14):raised(0xff78f1be,0xff39e992,0xffa2f9d8,14)):(main?raised(0xff133963,0xff092344,0xff70a0cd,14):raised(0xff133f48,0xff0a2939,0xff398d92,14)));
+        b.setBackground(selected?(main?raised(0xff65f7ff,0xff24dce9,0xffaefbff,14):raised(0xff78f1be,0xff39e992,0xffa2f9d8,14)):(main?raised(0xff34414c,0xff1a242e,0xffac9367,14):raised(0xff133f48,0xff0a2939,0xff398d92,14)));
         android.graphics.drawable.Drawable icon=SapphireTerminalArt.intentIcon("MAIN".equals(title),selected?BG:INK);
         int iconSize=dp(royalWide?28:22);icon.setBounds(0,0,iconSize,iconSize);b.setCompoundDrawables(null,icon,null,null);b.setCompoundDrawablePadding(dp(2));
         b.setSelected(selected);
