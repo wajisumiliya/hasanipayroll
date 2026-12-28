@@ -14,6 +14,12 @@ final class V90JournalRegressionTest {
  check(restored.capture(2,t+1000).action.equals("MAIN IN"));
  check(restored.capture(1,t+30000).action.equals("BREAK 1 START"));
  check(EnterpriseLabQueue.decode(restored.encode()).size()==3);
+ check(restored.remainingBreakMillis(0,t+30000)==5400000L);
+ check(restored.capture(1,t+1830000).action.equals("BREAK 1 END"));
+ check(restored.remainingBreakMillis(0,t+1830000)==3600000L);
+ check(restored.remainingBreakMillis(1,t+1830000)==5400000L);
+ check(EnterpriseLabQueue.decode(restored.encode()).remainingBreakMillis(0,t+1830000)==3600000L);
+ check(restored.remainingBreakMillis(0,t+86400000)==5400000L);
  System.out.println("V9 synthetic journal restart and duplicate regression passed");
  }
 }
