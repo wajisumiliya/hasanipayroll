@@ -25,4 +25,21 @@ final class V93SignedQueue {
    next=rows.toString().getBytes(StandardCharsets.UTF_8);store.replace(old,next);return id;
   }finally{Arrays.fill(old,(byte)0);if(next!=null)Arrays.fill(next,(byte)0);}
  }
+ // Only call with a receipt from a trusted in-process rehearsal transport.
+ void acknowledge(JSONObject receipt)throws Exception{
+  if(!"SYNTHETIC_ACK".equals(receipt.optString("status"))||!Boolean.FALSE.equals(receipt.opt("payrollCommitted")))throw new SecurityException("Invalid rehearsal receipt");
+  String id=receipt.getString("eventId"),digest=receipt.getString("digest");
+  byte[] old=store.read(),next=null;
+  try{
+   JSONArray rows=old.length==0?new JSONArray():new JSONArray(new String(old,StandardCharsets.UTF_8));
+   for(int i=0;i<rows.length();i++){
+    JSONObject row=rows.getJSONObject(i);
+    if(!id.equals(row.getJSONObject("event").getString("eventId")))continue;
+    if(!digest.equals(row.getString("digest")))throw new SecurityException("Receipt digest mismatch");
+    if(row.getBoolean("acknowledged"))return;
+    row.put("acknowledged",true);next=rows.toString().getBytes(StandardCharsets.UTF_8);store.replace(old,next);return;
+   }
+   throw new SecurityException("Unknown receipt");
+  }finally{Arrays.fill(old,(byte)0);if(next!=null)Arrays.fill(next,(byte)0);}
+ }
 }
