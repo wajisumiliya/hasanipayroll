@@ -39,7 +39,7 @@ public final class As608LabActivity extends Activity {
     private TextView journalStatus;
     private EnterpriseLabQueueStore journal;
     private V90SyntheticJournal v90Journal;
-    private boolean v90Mode;
+    private boolean v90Mode=true;
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean autoScan;
     private final Runnable scanAgain=()->{if(autoScan&&this.active&&!this.busy&&this.info!=null)identify();};
@@ -93,7 +93,7 @@ public final class As608LabActivity extends Activity {
         label=new Spinner(this);
         ArrayAdapter<String> labels=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,As608LabIdentity.LABELS);
         labels.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);label.setAdapter(labels);add(label,5);
-        enroll=button("Enroll test thumb • two impressions",this::confirmEnrollment);
+        enroll=button("Legacy single-thumb enrollment disabled",()->{});
         identify=button("Identify one test thumb • 1:N",this::identify);
         v90Enroll=button("V9.0 • Enroll both synthetic thumbs",this::confirmV90);
         v90Cancel=button("Cancel V9.0 enrollment",()->{if(v90Running){generation++;info=null;identity.clear();readerName="";status.setText("Cancelled. Templates may remain. Wait for reader operation to finish, then inspect inventory.");update();}});
@@ -103,7 +103,7 @@ public final class As608LabActivity extends Activity {
         status=text("Connect the AS608 through an approved CP2102 adapter, verified power supply and USB OTG.",15,INK,false);add(status,14);
         add(text("Test templates remain on the sensor. Screen labels are session-only. Occupied slots cannot be overwritten. No real employee mapping or payroll synchronization is enabled.",13,MUTED,false),12);
         button("Close rehearsal lab",this::finish);
-        setContentView(scroll);update();worker.execute(()->{try{EnterpriseLabQueueStore.Result r=journal.status();runOnUiThread(()->showJournal(r));}catch(Exception e){runOnUiThread(()->{if(active)journalStatus.setText("Lab journal unavailable; do not overwrite.");});}});
+        setContentView(scroll);update();worker.execute(()->{try{EnterpriseLabQueueStore.Result r=v90Journal.status();runOnUiThread(()->showJournal(r));}catch(Exception e){runOnUiThread(()->{if(active)journalStatus.setText("Lab journal unavailable; do not overwrite.");});}});
         try{
             IntentFilter f=new IntentFilter(PERMISSION);f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
             if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(receiver,f);
@@ -117,7 +117,7 @@ public final class As608LabActivity extends Activity {
         for(int i=0;i<4;i++){mappings.append("\n").append(As608LabIdentity.LABELS[i]).append(": ").append(info!=null&&info.capacity>=4&&identity.labelFor(As608LabIdentity.slotFor(info.capacity,i))==i?"Mapped":"Not verified");}
         enrollmentStatus.setText(mappings.toString());
         connect.setEnabled(active&&!busy&&!autoScan);
-        enroll.setEnabled(active&&!busy&&!autoScan&&info!=null&&info.capacity>=4);
+        enroll.setEnabled(false);
         identify.setEnabled(active&&!busy&&!autoScan&&info!=null);
         label.setEnabled(active&&!busy&&!autoScan&&info!=null);
         employee.setEnabled(active&&!busy&&!autoScan&&info!=null);
@@ -165,9 +165,11 @@ public final class As608LabActivity extends Activity {
         // Every explicit re-probe clears synthetic identity bindings, not sensor templates.
         identity.clear();info=null;readerName=d.getDeviceName();summary.setText("Reading sensor parameters…");
         operation(d,(device,reader,g)->{
-            As608Protocol.Parameters p=reader.probe();int count=reader.templateCount(p);
+            As608Protocol.Parameters p=reader.probe();int count=reader.templateCount(p);boolean[] occupied=reader.occupied(p);
+            StringBuilder inventory=new StringBuilder();
+            if(p.capacity>=4)for(int i=0;i<4;i++)inventory.append("\n").append(As608LabIdentity.LABELS[i]).append(": slot ").append(p.capacity-4+i).append(occupied[p.capacity-4+i]?" occupied (unverified)":" empty");
             runOnUiThread(()->{if(valid(g)){
-                info=p;summary.setText("AS608 protocol response verified\nCapacity: "+p.capacity+" • Stored: "+count+"\nSecurity level: "+p.security+" • Baud: "+p.baud);
+                info=p;summary.setText("AS608 protocol response verified\nCapacity: "+p.capacity+" • Stored: "+count+"\nSecurity level: "+p.security+" • Baud: "+p.baud+inventory.toString());
                 status.setText("Read-only probe complete. Physical identity security is not yet verified.");update();
             }});
         });
