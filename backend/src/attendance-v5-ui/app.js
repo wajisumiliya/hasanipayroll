@@ -2,8 +2,44 @@
 const $=id=>document.getElementById(id);let token='',branches=[],employees=[],selected=null,busy=false;
 let privateDeviceToken='';
 let terminalRows=null;
+// Read only the selected employee's authenticated photo. No URL/token is persisted.
+let employeePhotoSeq=0,employeePhotoController=null;
+function clearSelectedPhoto(status=''){
+ employeePhotoSeq++;employeePhotoController?.abort();employeePhotoController=null;
+ const image=$('selectedEmployeePhoto');image.onload=null;image.onerror=null;image.hidden=true;image.alt='';image.removeAttribute('src');
+ $('selectedPhotoFallback').removeAttribute('hidden');$('selectedPhotoStatus').textContent=status;
+}
+async function loadSelectedPhoto(employee){
+ clearSelectedPhoto('Loading profile photo…');
+ const id=String(employee?.employee_id??''),session=token,seq=employeePhotoSeq;
+ const current=()=>seq===employeePhotoSeq&&session===token&&selected===employee&&String(employee.branch_id)===$('branch').value&&!$('studioPanel').hidden;
+ if(!session||!current()||!/^[A-Za-z0-9_-]{1,80}$/.test(id)){clearSelectedPhoto();return;}
+ const controller=new AbortController();employeePhotoController=controller;
+ try{
+  const response=await fetch('/api/employee-photos/'+encodeURIComponent(id),{method:'GET',headers:{Authorization:'Bearer '+session,Accept:'image/jpeg, image/png, image/webp'},cache:'no-store',redirect:'error',signal:controller.signal});
+  if(!current())return;
+  if(response.status===401){signout();message('Session expired. Sign in again.');return;}
+  if(response.status===404){$('selectedPhotoStatus').textContent='No profile photo saved';return;}
+  if(!response.ok)throw Error('Photo unavailable');
+  const type=String(response.headers.get('content-type')||'').split(';')[0].toLowerCase();
+  const length=Number(response.headers.get('content-length'));
+  if(!['image/jpeg','image/png','image/webp'].includes(type)||length>512*1024)throw Error('Photo unavailable');
+  const blob=await response.blob();
+  if(!current())return;
+  if(!blob.size||blob.size>512*1024)throw Error('Photo unavailable');
+  const address=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Photo unavailable'));reader.readAsDataURL(blob);});
+  if(!current()||typeof address!=='string'||!address.startsWith('data:'+type+';base64,'))return;
+  const image=$('selectedEmployeePhoto');
+  image.onload=()=>{if(!current())return;image.hidden=false;$('selectedPhotoFallback').setAttribute('hidden','');$('selectedPhotoStatus').textContent='Payroll profile photo';};
+  image.onerror=()=>{if(current())clearSelectedPhoto('Photo unavailable');};
+  image.alt='Profile photo of '+(employee.name||id);image.src=address;
+ }catch(error){if(current()&&error.name!=='AbortError')clearSelectedPhoto('Photo unavailable');}
+ finally{if(seq===employeePhotoSeq)employeePhotoController=null;}
+}
+
 function showWorkspace(view){
  const isTerminal=view==='terminals';$('terminalPanel').hidden=!isTerminal;$('studioPanel').hidden=isTerminal;
+ if(isTerminal)clearSelectedPhoto();else if(selected&&token)void loadSelectedPhoto(selected);
  $('showStudio').setAttribute('aria-pressed',String(!isTerminal));$('showTerminals').setAttribute('aria-pressed',String(isTerminal));
  $('workspaceTitle').textContent=isTerminal?'Terminal Management':'Employee Registration Studio';
  $('workspaceSubtitle').textContent=isTerminal?'Review and control branch authorizations.':'Select an active employee and manage approved credentials.';
@@ -29,7 +65,7 @@ async function api(path,body,auth=true){
  if(!res.ok||r.ok!==true){if(res.status===401&&auth)signout();throw Error(typeof r.message==='string'?r.message.slice(0,200):'Request not accepted.');}return r;
 }
 function admin(u){return u&&String(u.role).toLowerCase()==='admin'&&u.isActive===true&&!u.isReviewer&&!u.adminScoped&&!u.mustChangePassword&&u.staffScope==null;}
-function signout(){clearSensitive();token='';branches=[];employees=[];selected=null;$('workspace').hidden=true;$('loginPanel').hidden=false;$('logout').hidden=true;$('employees').replaceChildren();$('branch').replaceChildren();$('detail').hidden=true;$('selectedBranchName').textContent='';$('credentials').textContent='Checking registration…';$('employeeTitle').textContent='Choose an employee';$('search').value='';$('deviceLabel').value='';$('branchMetric').textContent='—';$('employeeMetric').textContent='—';for(const n of ['password','pin','card','testPin','testCard'])$(n).value='';}
+function signout(){clearSelectedPhoto();clearSensitive();token='';branches=[];employees=[];selected=null;$('workspace').hidden=true;$('loginPanel').hidden=false;$('logout').hidden=true;$('employees').replaceChildren();$('branch').replaceChildren();$('detail').hidden=true;$('selectedBranchName').textContent='';$('credentials').textContent='Checking registration…';$('employeeTitle').textContent='Choose an employee';$('search').value='';$('deviceLabel').value='';$('branchMetric').textContent='—';$('employeeMetric').textContent='—';for(const n of ['password','pin','card','testPin','testCard'])$(n).value='';}
 function working(v){busy=v;document.querySelectorAll('button,input,select').forEach(el=>{if(el.id==='logout')return;if(v){if(!el.disabled){el.dataset.busyDisabled='1';el.disabled=true;}}else if(el.dataset.busyDisabled==='1'){delete el.dataset.busyDisabled;el.disabled=false;}});}
 async function op(fn){if(busy)return;working(true);try{await fn();}catch(e){message(e.message);}finally{working(false);}}
 $('logout').onclick=()=>{if(!busy){signout();message('Signed out.');}};
@@ -47,14 +83,14 @@ $('login').onsubmit=e=>{e.preventDefault();op(async()=>{
  }catch(e){signout();throw e;}
 });};
 function render(resetTerminals=true){
- if(resetTerminals)clearSensitive();else clearQr();
+ if(resetTerminals)clearSensitive();else clearQr();clearSelectedPhoto();
  selected=null;$('detail').hidden=true;$('employeeTitle').textContent='Choose an employee';$('selectedBranchName').textContent='';
  const q=$('search').value.trim().toLowerCase(),b=$('branch').value;
  $('branchMetric').textContent=String(branches.length);
  $('employeeMetric').textContent=b?String(employees.filter(e=>String(e.branch_id)===b).length):'Select branch';
  const list=employees.filter(e=>String(e.branch_id)===b&&b&&[e.name,e.employee_id].some(v=>String(v??'').toLowerCase().includes(q)));
  $('count').textContent=list.length+' matching active employees (directory capped at 500)';
- $('employees').replaceChildren(...list.map(e=>{const btn=document.createElement('button');btn.textContent=(e.name||e.employee_id)+' · '+e.employee_id;btn.setAttribute('aria-pressed','false');btn.onclick=()=>op(async()=>{clearQr();selected=e;for(const row of $('employees').querySelectorAll('button'))row.setAttribute('aria-pressed',String(row===btn));$('employeeTitle').textContent=(e.name||e.employee_id)+' · '+e.employee_id;$('selectedBranchName').textContent=(branches.find(b=>String(b.id)===String(e.branch_id))?.name||'Selected branch')+' · Active employee';$('detail').hidden=false;await refresh();});return btn;}));
+ $('employees').replaceChildren(...list.map(e=>{const btn=document.createElement('button');btn.textContent=(e.name||e.employee_id)+' · '+e.employee_id;btn.setAttribute('aria-pressed','false');btn.onclick=()=>op(async()=>{clearQr();selected=e;for(const row of $('employees').querySelectorAll('button'))row.setAttribute('aria-pressed',String(row===btn));$('employeeTitle').textContent=(e.name||e.employee_id)+' · '+e.employee_id;$('selectedBranchName').textContent=(branches.find(b=>String(b.id)===String(e.branch_id))?.name||'Selected branch')+' · Active employee';$('detail').hidden=false;void loadSelectedPhoto(e);await refresh();});return btn;}));
 }
 $('branch').onchange=()=>{render();if($('branch').value)op(listDevices);};$('search').oninput=()=>render(false);
 setInterval(()=>{if(!token||busy||document.hidden||!$('branch').value||privateDeviceToken)return;op(listDevices);},60000);
