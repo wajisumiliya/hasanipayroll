@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync} from 'node:crypto';
+import {openRegistry} from '../src/attendance-v93-registry.js';
+import {createLabClient} from '../src/attendance-v92-client-rehearsal.js';
+test('interrupted rotation resumes exact persisted intent after restart',()=>{
+ let now=1000000;const clock=()=>now,rows=[];
+ const journal={load:()=>structuredClone(rows),append:r=>rows.push(structuredClone(r))};
+ let registry=openRegistry(journal,clock);
+ const {publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+ const id='LAB-01',initial=registry.register(id,1,publicKey);
+ let saved;
+ const persist=s=>{saved=structuredClone(s);};
+ const interrupted={renew(...args){registry.renew(...args);throw Error('Simulated interruption after commit');}};
+ const client=createLabClient(interrupted,id,initial,clock,null,persist);
+ now+=250000;
+ assert.throws(()=>client.flush(),/Simulated interruption/);
+ assert.equal(saved.credential.token,initial.token);
+ assert.match(saved.renewalIntent,/^[a-f0-9]{64}$/);
+ const next=saved.renewalIntent;
+ registry=openRegistry(journal,clock);
+ assert.throws(()=>registry.renew(id,initial.token,'a'.repeat(64)),/Unauthorized/);
+ const recovered=createLabClient(registry,id,saved.credential,clock,saved,persist);
+ recovered.flush();
+ assert.equal(saved.credential.token,next);
+ assert.equal(saved.renewalIntent,null);
+ assert.equal(rows.filter(r=>r.op==='renew').length,1);
+ assert.ok(!JSON.stringify(rows).includes(next));
+ registry.revoke(id);
+ assert.throws(()=>registry.renew(id,initial.token,next),/Unauthorized/);
+});
+test('failed intent persistence prevents rotation',()=>{
+ let now=1000000,calls=0;
+ const client=createLabClient({renew(){calls++;}},'LAB-01',{token:'b'.repeat(64),expires:now+300000},()=>now,null,()=>{throw Error('Disk unavailable');});
+ now+=250000;
+ assert.throws(()=>client.flush(),/Disk unavailable/);
+ assert.equal(calls,0);
+});
