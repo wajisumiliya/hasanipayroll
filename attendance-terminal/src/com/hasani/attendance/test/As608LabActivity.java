@@ -43,7 +43,7 @@ public final class As608LabActivity extends Activity {
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean autoScan;
     private final Runnable scanAgain=()->{if(autoScan&&this.active&&!this.busy&&this.info!=null)identify();};
-    private Spinner label;
+    private Spinner label,employee;
     private UsbManager manager;
     private As608Protocol.Parameters info;
     private String readerName="";
@@ -84,7 +84,12 @@ public final class As608LabActivity extends Activity {
         add(text("V9.1 • Hardware acceptance only. Do not use production employee fingerprints. Use one supervised test reader and consenting test volunteers. No payroll writes.",14,MUTED,false),10);
         connect=button("Check AS608 connection",this::probe);
         summary=text("Reader not checked.",16,INK,true);add(summary,12);
-        add(text("Synthetic enrollment label",15,GOLD,true),12);
+        add(text("Branch: TEST-HQ (offline synthetic only)",15,GOLD,true),12);
+        add(text("Select synthetic employee for dual-thumb enrollment",14,INK,true),8);
+        employee=new Spinner(this);
+        ArrayAdapter<String> employees=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"TEST-001","TEST-002"});
+        employees.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);employee.setAdapter(employees);add(employee,5);
+        add(text("Single-thumb diagnostic label",15,GOLD,true),12);
         label=new Spinner(this);
         ArrayAdapter<String> labels=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,As608LabIdentity.LABELS);
         labels.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);label.setAdapter(labels);add(label,5);
@@ -115,6 +120,7 @@ public final class As608LabActivity extends Activity {
         enroll.setEnabled(active&&!busy&&!autoScan&&info!=null&&info.capacity>=4);
         identify.setEnabled(active&&!busy&&!autoScan&&info!=null);
         label.setEnabled(active&&!busy&&!autoScan&&info!=null);
+        employee.setEnabled(active&&!busy&&!autoScan&&info!=null);
         auto.setEnabled(active&&(autoScan||!busy&&info!=null));auto.setText(autoScan?"Stop automatic dual-thumb test":"Start automatic dual-thumb test");
         resetJournal.setEnabled(active&&!busy&&!autoScan&&!v90Mode);
         v90Enroll.setEnabled(active&&!busy&&!autoScan&&info!=null&&info.capacity>=4);
@@ -173,7 +179,9 @@ public final class As608LabActivity extends Activity {
     }
     private void confirmV90(){
         if(!active||busy||autoScan||info==null)return;
-        new AlertDialog.Builder(this).setTitle("V9.0 supervised synthetic enrollment")
+        final int selectedEmployee=employee.getSelectedItemPosition();
+        if(selectedEmployee<0||selectedEmployee>1)return;
+        new AlertDialog.Builder(this).setTitle("Enroll TEST-00"+(selectedEmployee+1))
           .setMessage("Use one consenting test volunteer, never a production employee. Two empty reserved slots are required. Templates remain on the reader even after cancellation. No payroll or employee binding.")
           .setNegativeButton("Cancel",null).setPositiveButton("Start test",(dialog,which)->{
             if(!active||busy||autoScan||info==null)return;
@@ -182,10 +190,10 @@ public final class As608LabActivity extends Activity {
             v90Running=true;
             operation(d,(device,reader,g)->{
                 if(reader.probe().capacity!=capacity)throw new IOException("Reader capacity changed.");
-                V90As608Enrollment.Result result=new V90As608Enrollment().run(reader,msg->progress(g,msg));
+                V90As608Enrollment.Result result=new V90As608Enrollment().run(reader,msg->progress(g,msg),selectedEmployee);
                 runOnUiThread(()->{if(valid(g)){
                     int right=result.rightSlot-(capacity-4),left=result.leftSlot-(capacity-4);
-                    if(right<0||right>2||right%2!=0||left!=right+1){
+                    if(right!=selectedEmployee*2||left!=right+1){
                         info=null;readerName="";identity.clear();
                         summary.setText("Unexpected test slot pair. Recheck reader; no capture enabled.");update();return;
                     }
