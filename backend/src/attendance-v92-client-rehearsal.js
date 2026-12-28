@@ -1,7 +1,9 @@
+import {randomBytes} from 'node:crypto';
 import {eventEnvelope} from './attendance-v90-event-envelope.js';
 // Direct trusted in-process lab interface only. Not a network client.
-export function createLabClient(lab,id,initial,clock=Date.now,checkpoint=null){
- let credential={...initial};const pending=new Map(),acknowledged=new Map();
+export function createLabClient(lab,id,initial,clock=Date.now,checkpoint=null,persist=null){
+ let credential={...initial},intent=checkpoint?.renewalIntent??null;
+ if(intent!==null&&(typeof intent!=='string'||!/^[a-f0-9]{64}$/.test(intent)||intent===credential.token||!persist))throw Error('Invalid renewal checkpoint');const pending=new Map(),acknowledged=new Map();
  if(checkpoint){
  for(const [target,rows] of [[pending,checkpoint.pending],[acknowledged,checkpoint.acknowledged]]){
  if(!Array.isArray(rows))throw Error('Invalid checkpoint');
@@ -11,8 +13,15 @@ export function createLabClient(lab,id,initial,clock=Date.now,checkpoint=null){
  function renewIfNeeded(){
   const now=clock();
   if(now>=credential.expires)throw Error('Expired; supervised reauthorization required');
-  if(credential.expires-now<=60000)credential=lab.renew(id,credential.token);
+  if(!persist){if(credential.expires-now<=60000)credential=lab.renew(id,credential.token);return;}
+  if(intent===null&&credential.expires-now>60000)return;
+  if(intent===null)intent=randomBytes(32).toString('hex');
+  persist(snapshot());
+  credential=lab.renew(id,credential.token,intent);
+  intent=null;
+  persist(snapshot());
  }
+ const snapshot=()=>({credential:{...credential},renewalIntent:intent,pending:[...pending.values()],acknowledged:[...acknowledged.values()]});
  return Object.freeze({
   enqueue(input,slot,signature){
    const {event,digest}=eventEnvelope(input);
@@ -29,7 +38,7 @@ export function createLabClient(lab,id,initial,clock=Date.now,checkpoint=null){
     acknowledged.set(key,p);pending.delete(key);
    }
   },
-  checkpoint(){return {credential:{...credential},pending:[...pending.values()],acknowledged:[...acknowledged.values()]};},
+  checkpoint(){return snapshot();},
   status(){return {pending:pending.size,acknowledged:acknowledged.size,expires:credential.expires};}
  });
 }
