@@ -12,17 +12,34 @@ final class V93SignedQueue {
  private final V93SignedStore store;
  private final V92LabSigningKey signer=new V92LabSigningKey();
  V93SignedQueue(Context c){store=new V93SignedStore(c);}
- String enqueue(int terminal,int slot,int employee,boolean right,String action,long millis)throws Exception{
+ private JSONObject signedRow(int terminal,int slot,int employee,boolean right,String action,long millis)throws Exception{
   if(terminal<1||terminal>12||slot<0||slot>1023||employee<1||employee>2||millis<=0||action==null||!(right?action.matches("MAIN (IN|OUT)"):action.matches("(MORNING|AFTERNOON|EVENING) (IN|OUT)")))throw new SecurityException("Invalid synthetic event");
   String suffix=String.format(java.util.Locale.US,"%02d",terminal),id=UUID.randomUUID().toString(),reader="LAB-"+suffix;
   JSONObject event=new JSONObject().put("eventId",id).put("readerId",reader).put("branchId","TEST-BRANCH-"+suffix).put("employeeId","TEST-00"+employee).put("thumb",right?"RIGHT_THUMB":"LEFT_THUMB").put("action",action).put("capturedAt",new DateTimeFormatterBuilder().appendInstant(3).toFormatter().format(Instant.ofEpochMilli(millis)));
   String canonical="{\"eventId\":"+JSONObject.quote(id)+",\"readerId\":"+JSONObject.quote(reader)+",\"branchId\":"+JSONObject.quote("TEST-BRANCH-"+suffix)+",\"employeeId\":"+JSONObject.quote("TEST-00"+employee)+",\"thumb\":"+JSONObject.quote(right?"RIGHT_THUMB":"LEFT_THUMB")+",\"action\":"+JSONObject.quote(action)+",\"capturedAt\":"+JSONObject.quote(event.getString("capturedAt"))+"}";
   byte[] digestBytes=MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));StringBuilder hex=new StringBuilder();for(byte b:digestBytes)hex.append(String.format(java.util.Locale.US,"%02x",b&255));
   String digest=hex.toString();
+  return new JSONObject().put("event",event).put("digest",digest).put("slot",slot).put("signature",signer.signSynthetic(reader,slot,digest)).put("acknowledged",false);
+ }
+ private JSONArray rows(byte[] old)throws Exception{return old.length==0?new JSONArray():new JSONArray(new String(old,StandardCharsets.UTF_8));}
+ private EnterpriseLabQueue history(JSONArray rows)throws Exception{
+  EnterpriseLabQueue q=new EnterpriseLabQueue();
+  for(int i=0;i<rows.length();i++){JSONObject r=rows.getJSONObject(i);if(!q.capture(r.getInt("label"),r.getLong("millis")).action.equals(r.getString("classified")))throw new SecurityException("Invalid history");}
+  return q;
+ }
+ EnterpriseLabQueueStore.Result status()throws Exception{
+  byte[] old=store.read();try{return new EnterpriseLabQueueStore.Result("",history(rows(old)));}finally{Arrays.fill(old,(byte)0);}
+ }
+ EnterpriseLabQueueStore.Result capture(int terminal,int slot,int label,long millis)throws Exception{
   byte[] old=store.read(),next=null;
-  try{JSONArray rows=old.length==0?new JSONArray():new JSONArray(new String(old,StandardCharsets.UTF_8));if(rows.length()>=128)throw new IllegalStateException("Queue full");
-   rows.put(new JSONObject().put("event",event).put("digest",digest).put("slot",slot).put("signature",signer.signSynthetic(reader,slot,digest)).put("acknowledged",false));
-   next=rows.toString().getBytes(StandardCharsets.UTF_8);store.replace(old,next);return id;
+  try{
+   JSONArray rows=rows(old);EnterpriseLabQueue q=history(rows);
+   if(rows.length()>0&&rows.getJSONObject(0).getInt("terminal")!=terminal)throw new SecurityException("Terminal assignment changed");
+   EnterpriseLabQueue.Event e=q.capture(label,millis);
+   JSONObject row=signedRow(terminal,slot,label/2+1,label%2==0,V93ActionBridge.wire(e.action),millis);
+   rows.put(row.put("label",label).put("millis",millis).put("classified",e.action).put("terminal",terminal));
+   next=rows.toString().getBytes(StandardCharsets.UTF_8);store.replace(old,next);
+   EnterpriseLabQueueStore.Result result=new EnterpriseLabQueueStore.Result(e.action,q);result.remainingBreakMillis=q.remainingBreakMillis(label/2,millis);return result;
   }finally{Arrays.fill(old,(byte)0);if(next!=null)Arrays.fill(next,(byte)0);}
  }
  // Only call with a receipt from a trusted in-process rehearsal transport.
