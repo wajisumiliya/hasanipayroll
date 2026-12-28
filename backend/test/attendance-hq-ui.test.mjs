@@ -19,7 +19,7 @@ function fixture(){
  const elements=Object.fromEntries([...HQ_HTML.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element()]));
  const document={getElementById:id=>{assert.ok(elements[id],id);return elements[id];},createElement:tag=>new Element(tag),querySelectorAll:()=>[]};
  const printed=[];const ctx=vm.createContext({document,Node:Element,setInterval(fn,ms){assert.equal(ms,60000);},window:{print(){printed.push(true);}},console});
- vm.runInContext(HQ_JS+'\n;globalThis.fixture={set(v){data=v;render();},renderDetail,breakInfo,signOut,setAnalytics(v){analytics=v;renderAnalytics();},clearAnalytics,setRecon(v){recon=v;renderRecon(true);},workforceSummary,overbreak,breakAllowance};',ctx);
+ vm.runInContext(HQ_JS+'\n;globalThis.fixture={set(v){data=v;render();},renderDetail,breakInfo,signOut,setAnalytics(v){analytics=v;renderAnalytics();},clearAnalytics,setRecon(v){recon=v;renderRecon(true);},workforceSummary,overbreak,breakAllowance,platinumDuration,tickBreak(age){updatePlatinumTimers(platinumAt+age*1000);},stale(){snapshotStale=true;updatePlatinumTimers(platinumAt+30000);}};',ctx);
  return {elements,ui:ctx.fixture,printed};
 }
 const stamp={date:'2026-12-20',time:'17:30:00'};
@@ -129,4 +129,32 @@ test('V6 command centre uses recorded data and clears private presentation on si
  e.navToggle.onclick();assert.equal(e.app.dataset.compact,'true');e.navToggle.onclick();assert.equal(e.app.dataset.compact,'false');
  ui.signOut();for(const id of ['v60Activity','v60Overview','v60Branches','v60Trend','v60Breaks','v60ProfileMetrics'])assert.equal(e[id].children.length,0);
  assert.equal(e.v60ProfileMeta.textContent,'');
+});
+
+
+test('Platinum highlights only changed snapshot values and new recorded punches',()=>{
+ const {elements:e,ui}=fixture();ui.set(data);
+ assert.equal(e.stats.children.filter(c=>c.dataset.updated==='true').length,0);
+ assert.equal(e.v60Activity.children.filter(c=>c.dataset.new==='true').length,0);
+ assert.equal(e.v60Trend.children.length,24);
+ const nextRecords=[...records,{...employees[4],status:'Present',check_in:'17:29'}];
+ const next={...stamp,...summarize(branches,employees,nextRecords,[],roster,stamp)};
+ ui.set(next);
+ assert.equal(e.stats.children.find(c=>c.dataset.metric==='present').dataset.updated,'true');
+ assert.equal(e.stats.children.find(c=>c.dataset.metric==='total').dataset.updated,undefined);
+ assert.match(e.v60Activity.children.find(c=>c.dataset.new==='true').text,/Hana Test.*MAIN IN.*17:29/s);
+ ui.set(next);
+ assert.equal(e.stats.children.filter(c=>c.dataset.updated==='true').length,0);
+ assert.equal(e.v60Activity.children.filter(c=>c.dataset.new==='true').length,0);
+ ui.signOut();ui.set(next);
+ assert.equal(e.v60Activity.children.filter(c=>c.dataset.new==='true').length,0);
+});
+test('Platinum break estimates are bounded to the recorded snapshot, and clear on logout',()=>{
+ const {elements:e,ui}=fixture();ui.set(data);
+ const timer=e.v60Breaks.children[0].children.at(-1);
+ assert.match(timer.textContent,/01:10:00 elapsed · 00:10:00 over · est\./);
+ ui.tickBreak(30);assert.match(timer.textContent,/01:10:30 elapsed · 00:10:30 over · est\./);
+ ui.tickBreak(61);assert.match(timer.textContent,/01:10:00 elapsed · 00:10:00 over · snapshot/);
+ ui.stale();assert.match(timer.textContent,/snapshot/);
+ ui.signOut();assert.equal(e.v60Breaks.children.length,0);
 });

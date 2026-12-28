@@ -46,3 +46,26 @@ test('enrollment panels retain all sensitive controls and label unsupported meth
  assert.match(html,/External SDK required/);assert.match(html,/Matching and liveness SDK pending/);
  assert.match(html,/id="renewalMetric">Not checked/);assert.match(source,/r\.renewalEnabled===true\?'Auto · 30 days':r\.renewalEnabled===false\?'Manual · 30 days':'Policy unknown'/);assert.match(html,/does not confirm online connectivity/);
 });
+
+
+test('selected employee photos use private authenticated reads and reject late or missing images',async()=>{
+ const elements=Object.fromEntries(['selectedEmployeePhoto','selectedPhotoFallback','selectedPhotoStatus','branch','studioPanel'].map(id=>[id,{hidden:false,attributes:{},textContent:'',setAttribute(k,v){this.attributes[k]=v;},removeAttribute(k){delete this.attributes[k];if(k==='src')delete this.src;}}]));
+ elements.branch.value='B';const requests=[];
+ class FakeReader{readAsDataURL(){this.result='data:image/png;base64,dGVzdA==';this.onload();}}
+ const context=vm.createContext({$:id=>elements[id],AbortController,FileReader:FakeReader,fetch:(path,options)=>new Promise(resolve=>requests.push({path,options,resolve})),signout(){},message(){}});
+ vm.runInContext("let token='fixture-token',selected=null;"+source.slice(source.indexOf('let employeePhotoSeq='),source.indexOf('function showWorkspace'))+";globalThis.photo={select(p){selected=p;return loadSelectedPhoto(p);},clear(){selected=null;clearSelectedPhoto();}};",context);
+ const a=context.photo.select({employee_id:'TEST1',branch_id:'B',name:'First'});
+ const b=context.photo.select({employee_id:'TEST2',branch_id:'B',name:'Second'});
+ assert.equal(requests[0].path,'/api/employee-photos/TEST1');assert.equal(requests[0].options.method,'GET');
+ assert.equal(requests[0].options.headers.Authorization,'Bearer fixture-token');assert.equal(requests[0].options.cache,'no-store');assert.equal(requests[0].options.redirect,'error');assert.equal(requests[0].options.signal.aborted,true);
+ const ok={ok:true,status:200,headers:{get:k=>k==='content-type'?'image/png':'10'},blob:async()=>({size:10})};
+ requests[1].resolve(ok);await b;elements.selectedEmployeePhoto.onload();
+ assert.match(elements.selectedEmployeePhoto.alt,/Second/);assert.equal(elements.selectedEmployeePhoto.hidden,false);assert.equal(elements.selectedPhotoFallback.attributes.hidden,'');
+ requests[0].resolve(ok);await a;assert.match(elements.selectedEmployeePhoto.alt,/Second/,'late response never replaces current employee photo');
+ const missing=context.photo.select({employee_id:'TEST3',branch_id:'B',name:'Third'});requests[2].resolve({ok:false,status:404});await missing;
+ assert.equal(elements.selectedEmployeePhoto.src,undefined);assert.equal(elements.selectedPhotoStatus.textContent,'No profile photo saved');
+ const invalid=context.photo.select({employee_id:'TEST4',branch_id:'B',name:'Fourth'});requests[3].resolve({ok:true,status:200,headers:{get:()=> 'text/html'}});await invalid;
+ assert.equal(elements.selectedPhotoStatus.textContent,'Photo unavailable');assert.equal(elements.selectedEmployeePhoto.src,undefined);
+ const pending=context.photo.select({employee_id:'TEST5',branch_id:'B'});context.photo.clear();requests[4].resolve(ok);await pending;
+ assert.equal(elements.selectedEmployeePhoto.src,undefined);assert.equal(elements.selectedPhotoStatus.textContent,'');
+});
