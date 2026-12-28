@@ -92,4 +92,26 @@ input,select,textarea,button{border-radius:8px}input,select,textarea{background:
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 }
 @media print{#platinumFleet{display:none!important}}
+
+/* Executive Diamond: screen-only visual refinement. */
+@media screen {
+:root{--platinum-bg:#0a1422;--platinum-surface:#132236;--platinum-border:#34475c;--platinum-gold:#e4c99b}
+body{background:radial-gradient(ellipse at 80% 0,#29445c55,transparent 48%),var(--platinum-bg)}
+header{background:linear-gradient(110deg,#101f31,#0b1726);box-shadow:0 5px 22px #0003}
+#hqNavigation{background:linear-gradient(160deg,#17283b,#101c2c);border-radius:12px}
+#hqNavigation button.active,#hqNavigation button.active:hover{background:linear-gradient(110deg,#f0dbb4,#d4b27b);color:#142235}
+.card,.executive,.v60-panel,.workforce-panel,#platinumFleet{background:linear-gradient(145deg,#1b2d41,#122033 80%);border-color:#34475c;box-shadow:inset 0 1px 0 #ffffff0c,0 8px 24px #0003}
+#stats .stat,.workforce-grid .stat,.exec-kpis .stat{background:linear-gradient(145deg,#24384c,#152437 75%);box-shadow:inset 0 1px 0 #ffffff15,0 5px 12px #0003}
+#stats .stat strong{color:#f4f7fb;font-weight:700}
+#stats .stat span.stat-label{color:#d1dce8}
+#stats .stat:hover,.workforce-grid .stat:hover,.exec-kpis .stat:hover{background:linear-gradient(145deg,#30485f,#1a2d42)}
+.v61-dashboard .v60-panel h2{color:#f0f4f9;font-weight:650}
+.v61-dashboard .v60-row{transition:background .18s ease}
+.v61-dashboard .v60-row img{border-radius:50%;object-fit:cover;box-shadow:0 0 0 1px #d4b27b88}
+.platinum-hour-fill{background:linear-gradient(0deg,#268e80,#8cdec6)}
+.platinum-fleet-row{background:linear-gradient(145deg,#20364a,#152538)}
+.primary,.exec-actions button,#refresh{background:linear-gradient(110deg,#f0dbb4,#d4b27b);color:#142235;border-color:#e4c99b}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #f0dbb4;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+}
 `;
