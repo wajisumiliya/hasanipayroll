@@ -1,0 +1,38 @@
+import {createPublicKey,createHash,randomBytes,verify} from 'node:crypto';
+import {eventEnvelope} from './attendance-v90-event-envelope.js';
+// Single writer, trusted local administrator, synthetic identities only.
+export function openRegistry(journal,clock=Date.now){
+ const devices=new Map(),receipts=new Map();
+ const hash=x=>createHash('sha256').update(x).digest('hex');
+ function apply(r){
+  if(r.op==='register')devices.set(r.id,{...r,bindings:new Map(),active:true});
+  else if(r.op==='bind')devices.get(r.id).bindings.set(r.slot,{employee:r.employee,thumb:r.thumb});
+  else if(r.op==='renew')Object.assign(devices.get(r.id),{tokenHash:r.tokenHash,expires:r.expires});
+  else if(r.op==='revoke')devices.get(r.id).active=false;
+  else if(r.op==='receipt')receipts.set(r.id+':'+r.receipt.eventId,r.receipt);
+  else throw Error('Unknown journal operation');
+ }
+ for(const r of journal.load())apply(r);
+ const commit=r=>{journal.append(r);apply(r);};
+ const credential=()=>{const token=randomBytes(32).toString('hex');return {token,tokenHash:hash(token),expires:clock()+300000};};
+ const auth=(id,token)=>{const d=devices.get(id);if(!d?.active||typeof token!=='string'||hash(token)!==d.tokenHash||clock()>=d.expires)throw Error('Unauthorized');return d;};
+ return Object.freeze({
+ register(id,terminal,key){
+  if(!/^LAB-[0-9]{2}$/.test(id)||!Number.isInteger(terminal)||terminal<1||terminal>12||devices.has(id)||[...devices.values()].some(d=>d.terminal===terminal)||key?.type!=='public'||key.asymmetricKeyDetails?.namedCurve!=='prime256v1')throw Error('Invalid registration');
+  const {token,tokenHash,expires}=credential();commit({op:'register',id,terminal,key:key.export({type:'spki',format:'pem'}),tokenHash,expires});return {token,expires};
+ },
+ bind(id,slot,employee,thumb){
+  const d=devices.get(id);if(!d?.active||!Number.isInteger(slot)||slot<0||slot>1023||!/^TEST-00[12]$/.test(employee)||!['RIGHT_THUMB','LEFT_THUMB'].includes(thumb)||d.bindings.has(slot)||[...d.bindings.values()].some(b=>b.employee===employee&&b.thumb===thumb))throw Error('Invalid binding');
+  commit({op:'bind',id,slot,employee,thumb});
+ },
+ renew(id,token){auth(id,token);const c=credential();commit({op:'renew',id,tokenHash:c.tokenHash,expires:c.expires});return {token:c.token,expires:c.expires};},
+ revoke(id){if(!devices.get(id)?.active)throw Error('Unknown device');commit({op:'revoke',id});},
+ accept(id,token,input,slot,signature){
+  const d=auth(id,token),{event,digest}=eventEnvelope(input),b=d.bindings.get(slot);
+  if(!b||event.readerId!==id||event.branchId!=='TEST-BRANCH-'+String(d.terminal).padStart(2,'0')||event.employeeId!==b.employee||event.thumb!==b.thumb||typeof signature!=='string'||signature.length>512||!verify('sha256',Buffer.from(JSON.stringify(['HASANI-V92-LAB',id,slot,digest])),createPublicKey(d.key),Buffer.from(signature,'base64')))throw Error('Invalid proof');
+  const prior=receipts.get(id+':'+event.eventId);if(prior){if(prior.digest!==digest)throw Error('Conflicting replay');return {...prior};}
+  const receipt={eventId:event.eventId,digest,status:'SYNTHETIC_ACK',payrollCommitted:false};commit({op:'receipt',id,receipt});return {...receipt};
+ },
+ dashboard(){return Array.from({length:12},(_,i)=>{const d=[...devices.values()].find(d=>d.terminal===i+1);return {terminal:i+1,id:d?.id??null,state:d?(d.active?'REGISTERED':'REVOKED'):'UNASSIGNED',bindings:d?.bindings.size??0};});}
+ });
+}
