@@ -1,10 +1,10 @@
 import {randomBytes,createHash,verify} from 'node:crypto';
 import {eventEnvelope} from './attendance-v90-event-envelope.js';
 // In-memory synthetic rehearsal only. No routes, real identities, or payroll writes.
-export function createSecurityLab(clock=Date.now){
- const devices=new Map(),slots=new Map(),receipts=new Map(),audit=[];
+export function createSecurityLab(clock=Date.now,auditStore=null){
+ const devices=new Map(),slots=new Map(),receipts=new Map(),audit=auditStore?auditStore.load():[];
  const hash=t=>createHash('sha256').update(t).digest('hex');
- const record=(type,id,detail)=>{if(audit.length>=4096)throw Error('Audit full');audit.push({type,id,detail,at:clock()});};
+ const record=(type,id,detail)=>{if(audit.length>=4096)throw Error('Audit full');const entry={type,id,detail,at:clock()};if(auditStore)auditStore.save([...audit,entry]);audit.push(entry);};
  const issue=d=>{const token=randomBytes(32).toString('hex');d.token=hash(token);d.expires=clock()+300000;return {token,expires:d.expires};};
  const auth=(id,token)=>{const d=devices.get(id);if(!d||!d.active||typeof token!=='string'||hash(token)!==d.token||clock()>=d.expires)throw Error('Unauthorized');return d;};
  return Object.freeze({
