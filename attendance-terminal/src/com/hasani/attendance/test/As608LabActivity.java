@@ -96,6 +96,7 @@ public final class As608LabActivity extends Activity {
         enroll=button("Legacy single-thumb enrollment disabled",()->{});
         identify=button("Identify one test thumb • 1:N",this::identify);
         v90Enroll=button("V9.0 • Enroll both synthetic thumbs",this::confirmV90);
+        button("Recover selected synthetic pair",this::recoverPair);
         v90Cancel=button("Cancel V9.0 enrollment",()->{if(v90Running){generation++;info=null;identity.clear();readerName="";status.setText("Cancelled. Templates may remain. Wait for reader operation to finish, then inspect inventory.");update();}});
         auto=button("Start automatic dual-thumb test",()->{if(autoScan){stopAuto();update();}else if(active&&!busy&&info!=null){autoScan=true;update();identify();}});
         journalStatus=text("Encrypted synthetic journal • checking…",14,INK,true);add(journalStatus,10);
@@ -178,6 +179,32 @@ public final class As608LabActivity extends Activity {
         UsbDevice d=prepare(false);
         if(d==null||!d.getDeviceName().equals(readerName)){identity.clear();info=null;summary.setText("Reader changed. Recheck hardware.");update();return null;}
         return d;
+    }
+    private void recoverPair(){
+        if(!active||busy||autoScan||info==null||info.capacity<4)return;
+        final int selected=employee.getSelectedItemPosition(),capacity=info.capacity;
+        if(selected<0||selected>1)return;
+        UsbDevice d=sameReader();if(d==null)return;
+        new AlertDialog.Builder(this).setTitle("Supervised synthetic recovery")
+          .setMessage("Only the original consenting synthetic volunteer may reverify both thumbs. Occupancy alone does not establish identity. No templates will be written.")
+          .setNegativeButton("Cancel",null).setPositiveButton("Verify both",(dialog,which)->{
+            if(!active||busy||autoScan||info==null||info.capacity!=capacity)return;
+            UsbDevice current=sameReader();if(current==null)return;
+            operation(current,(device,reader,g)->{
+                As608Protocol.Parameters p=reader.probe();
+                if(p.capacity!=capacity)throw new IOException("Reader capacity changed.");
+                int right=As608LabIdentity.slotFor(capacity,selected*2);
+                boolean[] before=reader.occupied(p);
+                if(!before[right]||!before[right+1])throw new IOException("Both reserved slots must be occupied.");
+                progress(g,"Original volunteer: verify RIGHT thumb");
+                As608Protocol.Match a=reader.identify(p,msg->progress(g,msg));
+                if(a==null||a.slot!=right)throw new IOException("Right thumb verification failed.");
+                progress(g,"Original volunteer: verify LEFT thumb");
+                As608Protocol.Match b=reader.identify(p,msg->progress(g,msg));
+                if(b==null||b.slot!=right+1||!java.util.Arrays.equals(before,reader.occupied(p)))throw new IOException("Left thumb or inventory verification failed.");
+                runOnUiThread(()->{if(valid(g)){identity.verifiedEnrollment(capacity,selected*2);identity.verifiedEnrollment(capacity,selected*2+1);status.setText("Synthetic pair reverified for this session only.");update();}});
+            });
+          }).show();
     }
     private void confirmV90(){
         if(!active||busy||autoScan||info==null)return;
