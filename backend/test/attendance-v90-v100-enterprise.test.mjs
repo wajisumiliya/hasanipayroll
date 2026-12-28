@@ -23,7 +23,7 @@ test('V10 TLS-only transport, admin provisioning, two volunteers, expiry recover
   lab=createV100HQ(journal,tls,{adminPort:19137,syncPort:19498,clock});
   const ready=Promise.all([once(lab.admin,'listening'),once(lab.sync,'listening')]);lab.listen();await ready;
   const home=await fetch(lab.origin);const html=await home.text(),nonce=html.match(/<script nonce="([a-f0-9]+)"/)?.[1];
-  assert.ok(nonce);assert.match(html,/V10.0/);
+  assert.ok(nonce);assert.match(html,/V10.1/);
   const admin=async body=>fetch(lab.origin+'/command',{method:'POST',headers:{'Content-Type':'application/json','Origin':lab.origin,'X-Lab-Token':nonce},body:JSON.stringify(body)});
   const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),key=publicKey.export({format:'der',type:'spki'}).toString('base64');
   assert.equal((await fetch(lab.origin+'/command',{method:'POST',body:'{}'})).status,403);

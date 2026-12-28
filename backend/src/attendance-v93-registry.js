@@ -20,7 +20,9 @@ export function openRegistry(journal,clock=Date.now){
  return Object.freeze({
  register(id,terminal,key){
   if(!/^LAB-(0[1-9]|1[0-2])$/.test(id)||id!=='LAB-'+String(terminal).padStart(2,'0')||!Number.isInteger(terminal)||terminal<1||terminal>12||devices.has(id)||[...devices.values()].some(d=>d.terminal===terminal)||key?.type!=='public'||key.asymmetricKeyDetails?.namedCurve!=='prime256v1')throw Error('Invalid registration');
-  const {token,tokenHash,expires}=credential();commit({op:'register',id,terminal,key:key.export({type:'spki',format:'pem'}),tokenHash,expires});return {token,expires};
+  const publicKey=key.export({type:'spki',format:'pem'});
+  if([...devices.values()].some(d=>d.key===publicKey))throw Error('Signing key already assigned');
+  const {token,tokenHash,expires}=credential();commit({op:'register',id,terminal,key:publicKey,tokenHash,expires});return {token,expires};
  },
  bind(id,slot,employee,thumb){
   const d=devices.get(id);if(!d?.active||!Number.isInteger(slot)||slot<0||slot>1023||!/^TEST-00[12]$/.test(employee)||!['RIGHT_THUMB','LEFT_THUMB'].includes(thumb)||d.bindings.has(slot)||[...d.bindings.values()].some(b=>b.employee===employee&&b.thumb===thumb))throw Error('Invalid binding');

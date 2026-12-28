@@ -1,4 +1,4 @@
-HASANI V10.0 ISOLATED NETWORK REHEARSAL
+HASANI V10.1 FLEET READINESS — ISOLATED NETWORK REHEARSAL
 Prerequisites: Node.js 22+ (built-in modules only), OpenSSL (or Git for Windows), Android SDK build-tools for APK signing, existing keystore.
 1. Extract all files. Run START.bat to sign the Android lab APK using the existing key. Install as an update to the separate V9.x lab package; never uninstall V8.4.2.
 2. Run START-HQ.bat on the trusted HQ PC. Enter its private IPv4 address (same trusted LAN as the tablet), or 127.0.0.1 for PC-only rehearsal. The launcher creates a local TLS key/certificate if absent. Do not share the private key or forward the port publicly. Allow TCP 19497 only on the private trusted network if your local firewall requires it. Admin dashboard uses loopback port 19100; never expose that port.
@@ -8,3 +8,5 @@ Prerequisites: Node.js 22+ (built-in modules only), OpenSSL (or Git for Windows)
 6. The certificate is pinned on the tablet. Do not change the PC IP/cert or use a different server on a provisioned lab. Revocation stops all future submissions; no automatic reassignment. Recovery credentials are bounded to 30 days after expiry and require the Android signing key.
 7. Keep the local data directory private. Single-writer lab only. After a crash verify no other HQ process runs before manually removing the stale .v100-writer.lock. Do not delete journals or keys to resolve an error.
 8. Windows signer/launcher execution and Android physical hardware/network acceptance require your local test. Never enable real payroll or merge/deploy the development PR.
+
+9. V10.1 HQ update uses the same V10.0 Android APK. Stop the existing HQ process (Ctrl+C), then run the updated HQ launcher from its new folder. Use exactly the same PC IP and existing LOCALAPPDATA HasaniV100Lab directory; do not delete certificates, the registry, or attendance history. A signing key can be registered only once, including revoked assignments. The dashboard reports queue/storage capacity, live vs stale telemetry and readiness; export synthetic readiness JSON. Reported readiness is not independent physical scanner acceptance.
