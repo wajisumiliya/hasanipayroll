@@ -51,7 +51,7 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 
 public final class MainActivity extends Activity {
-    private final int BG=0xff03142d, PANEL=0xff102b52, INK=0xfff5f8ff,
+    private final int BG=0xff0a1422, PANEL=0xff182a3e, INK=0xfff5f8ff,
       MUTED=0xffbacce5, TEAL=0xff39e992, AMBER=0xffffcf70, GOLD=0xff36e8f4; // legacy accent identifier: electric cyan
     private final Handler handler=new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
@@ -248,7 +248,7 @@ public final class MainActivity extends Activity {
       headerActions.addView(terminalConnection,new LinearLayout.LayoutParams(wide?-2:0,-2,wide?0f:1f));
       LinearLayout clock=new LinearLayout(this);royalClock=clock;clock.setOrientation(LinearLayout.VERTICAL);clock.setGravity(Gravity.CENTER);
       clock.setPadding(dp(wide?18:10),dp(8),dp(wide?18:10),dp(8));
-      clock.setBackground(raised(0xff112f55,0xff071c38,0xff2a587f,20));
+      clock.setBackground(raised(0xff24384c,0xff152437,0xff52647b,20));
       time=text("",wide?116:54,INK,true);time.setGravity(Gravity.CENTER);time.setSingleLine(true);
       time.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));time.setFontFeatureSettings("tnum");
       time.setAutoSizeTextTypeUniformWithConfiguration(22,wide?116:54,1,android.util.TypedValue.COMPLEX_UNIT_SP);
@@ -286,7 +286,7 @@ public final class MainActivity extends Activity {
       hq.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://hasaniworkhub.onrender.com/attendance-hq")));}catch(Exception e){android.widget.Toast.makeText(this,"Open the HQ page in your browser.",android.widget.Toast.LENGTH_LONG).show();}});
 
       tabs=panel();gap(right,tabs,0);
-      tabs.setBackground(raised(0xff0c284b,0xff061a34,0xff265477,20));tabs.setElevation(dp(2));tabs.setGravity(Gravity.CENTER);
+      tabs.setBackground(raised(0xff203449,0xff101e30,0xff34475c,20));tabs.setElevation(dp(2));tabs.setGravity(Gravity.CENTER);
       tabs.setPadding(dp(8),dp(6),dp(8),dp(6));if(wide)tabs.setMinimumHeight(dp(heroHeight));
       mainTab=button("MAIN",GOLD,BG);breakTab=button("BREAK",GOLD,BG);
       final int circle=wide?Math.max(144,Math.min(heroHeight-80,Math.min(330,(int)(Math.min(cfg.screenWidthDp,1280)*.39f)-46))):Math.max(160,Math.min(226,cfg.screenWidthDp-90));
@@ -382,7 +382,7 @@ public final class MainActivity extends Activity {
       int photoSize=wide?Math.min(248,(int)(heroHeight*.57f)):112;
       LinearLayout.LayoutParams photoParams=new LinearLayout.LayoutParams(dp(photoSize),dp(wide?photoSize:112));photoParams.gravity=Gravity.CENTER;photoParams.topMargin=dp(wide?0:14);
       {
-        matchPhotoFrame=new android.widget.FrameLayout(this);matchPhotoFrame.setBackground(raised(0xff173b65,0xff0a203f,0xff4274a4,16));matchPhotoFrame.setPadding(dp(3),dp(3),dp(3),dp(3));
+        matchPhotoFrame=new android.widget.FrameLayout(this);matchPhotoFrame.setBackground(raised(0xff293d55,0xff152437,0xffd4b27b,16));matchPhotoFrame.setPadding(dp(3),dp(3),dp(3),dp(3));
         matchPhoto.setBackground(bg(0xff0b2246,14));matchPhoto.setClipToOutline(true);matchPhotoFrame.addView(matchPhoto,new android.widget.FrameLayout.LayoutParams(-1,-1));identity.addView(matchPhotoFrame,photoParams);
       }
       photoNotice=text("Payroll photo unavailable",13,MUTED,false);photoNotice.setGravity(Gravity.CENTER);gap(identity,photoNotice,8);
@@ -558,9 +558,9 @@ public final class MainActivity extends Activity {
       GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{top,bottom});
       g.setCornerRadius(dp(radius));g.setStroke(dp(1),stroke);return g;
     }
-    private LinearLayout panel(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(14),dp(12),dp(14),dp(12));l.setBackground(raised(0xff102d53,0xff071a35,0xff33567d,14));l.setElevation(dp(3));return l;}
+    private LinearLayout panel(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(14),dp(12),dp(14),dp(12));l.setBackground(raised(0xff24384c,0xff152437,0xff34475c,14));l.setElevation(dp(3));return l;}
     private Button button(String label,int c,int fg){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(13);b.setTextColor(c==GOLD||c==TEAL?BG:INK);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));b.setPadding(dp(8),dp(10),dp(8),dp(10));b.setBackground(c==GOLD?raised(0xff6af5ff,0xff26dbe9,0xffa6faff,10):c==TEAL?raised(0xff78f1be,0xff39e992,0xffa2f9d8,10):Color.red(c)>Color.blue(c)?raised(0xffa03e4b,0xff642936,0xffc77a86,10):raised(0xff15365e,0xff0a2040,0xff5482ad,10));b.setElevation(dp(2));return b;}
-    private void goldDivider(LinearLayout l,int width,int margin,boolean center){View line=new View(this);line.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xff345277,0xffb8d4ec,0xff345277}));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(width),dp(2));p.topMargin=dp(margin);p.gravity=center?Gravity.CENTER_HORIZONTAL:Gravity.START;l.addView(line,p);}
+    private void goldDivider(LinearLayout l,int width,int margin,boolean center){View line=new View(this);line.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xff34475c,0xffe4c99b,0xff34475c}));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(width),dp(2));p.topMargin=dp(margin);p.gravity=center?Gravity.CENTER_HORIZONTAL:Gravity.START;l.addView(line,p);}
     private void gap(LinearLayout l,View v,int top){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(top);l.addView(v,p);}
     private void pair(LinearLayout l,Button a,Button b){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.rightMargin=dp(4);l.addView(a,p);LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(0,-2,1);q.leftMargin=dp(4);l.addView(b,q);}
     private ZonedDateTime now(){return ZonedDateTime.now(PunchRules.ZONE);}
