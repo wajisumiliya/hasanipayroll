@@ -1,12 +1,17 @@
 import {createServer} from 'node:http';
 import {generateKeyPairSync,randomBytes} from 'node:crypto';
-import {mkdtempSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,existsSync,statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,resolve} from 'node:path';
 import {openLabJournal} from '../src/attendance-v93-journal.js';
 import {openControlCentre} from '../src/attendance-v94-control.js';
-const directory=mkdtempSync(join(tmpdir(),'hasani-v94-'));
-const journal=openLabJournal(directory);journal.initialize();
+const supplied=process.argv[2];
+const directory=supplied?resolve(supplied):mkdtempSync(join(tmpdir(),'hasani-v94-'));
+if(supplied&&!existsSync(directory))mkdirSync(directory,{mode:0o700});
+if(!statSync(directory).isDirectory())throw Error('Invalid lab directory');
+const journal=openLabJournal(directory);
+if(!existsSync(join(directory,'v93-commands.json')))journal.initialize();
+else journal.load();
 const lab=openControlCentre(journal),csrf=randomBytes(32).toString('hex');
 const port=19494,origin='http://127.0.0.1:'+port;
 const html=`<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hasani V9.4 Lab</title><style>
@@ -37,4 +42,4 @@ createServer(async(req,res)=>{
  else throw Error('Unknown operation');
  res.end('OK');
  }catch(e){res.writeHead(400,{'Content-Type':'text/plain'}).end('Synthetic operation rejected');}
-}).listen(port,'127.0.0.1',()=>console.log(origin+' | Temporary synthetic session: '+directory));
+}).listen(port,'127.0.0.1',()=>console.log(origin+' | Synthetic journal directory: '+directory));
