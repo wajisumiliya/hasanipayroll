@@ -45,6 +45,9 @@ public final class As608LabActivity extends Activity {
     private boolean autoScan;
     private final Runnable scanAgain=()->{if(autoScan&&this.active&&!this.busy&&this.info!=null)identify();};
     private Spinner label,employee;
+    private V91DeviceProfile deviceProfile;
+    private TextView deviceStatus;
+    private Button assignDevice;
     private UsbManager manager;
     private As608Protocol.Parameters info;
     private String readerName="";
@@ -86,7 +89,11 @@ public final class As608LabActivity extends Activity {
         add(text("V9.1 • Hardware acceptance only. Do not use production employee fingerprints. Use one supervised test reader and consenting test volunteers. No payroll writes.",14,MUTED,false),10);
         connect=button("Check AS608 connection",this::probe);
         summary=text("Reader not checked.",16,INK,true);add(summary,12);
-        add(text("Branch: TEST-HQ (offline synthetic only)",15,GOLD,true),12);
+        deviceProfile=new V91DeviceProfile(this);
+        deviceStatus=text("Synthetic terminal profile",14,INK,true);add(deviceStatus,12);
+        assignDevice=button("Assign synthetic terminal (01–12)",this::assignSyntheticDevice);
+        refreshDeviceProfile();
+        add(text("Enrollment scope: synthetic volunteers only",15,GOLD,true),12);
         add(text("Select synthetic employee for dual-thumb enrollment",14,INK,true),8);
         employee=new Spinner(this);
         ArrayAdapter<String> employees=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"TEST-001","TEST-002"});
@@ -115,6 +122,7 @@ public final class As608LabActivity extends Activity {
     }
     private void update(){
         if(connect==null)return;
+        if(assignDevice!=null)assignDevice.setEnabled(active&&!busy&&!autoScan);
         diagnostics.setText(info!=null?"Scanner: protocol verified":busy?"Scanner: operation in progress":"Scanner: not verified");
         StringBuilder mappings=new StringBuilder("Session enrollment status");
         for(int i=0;i<4;i++){mappings.append("\n").append(As608LabIdentity.LABELS[i]).append(": ").append(info!=null&&info.capacity>=4&&identity.labelFor(As608LabIdentity.slotFor(info.capacity,i))==i?"Mapped":"Not verified");}
@@ -181,6 +189,20 @@ public final class As608LabActivity extends Activity {
         UsbDevice d=prepare(false);
         if(d==null||!d.getDeviceName().equals(readerName)){identity.clear();info=null;summary.setText("Reader changed. Recheck hardware.");update();return null;}
         return d;
+    }
+    private void refreshDeviceProfile(){
+        try{deviceStatus.setText("Offline device: "+deviceProfile.id()+"\nAssignment: "+V91DeviceProfile.branch(deviceProfile.terminal())+"\nLocal only • not centrally registered");}
+        catch(RuntimeException e){deviceStatus.setText("Device profile unavailable; no central registration.");}
+    }
+    private void assignSyntheticDevice(){
+        if(!active||busy||autoScan)return;
+        String[] choices=new String[12];for(int i=0;i<12;i++)choices[i]=V91DeviceProfile.branch(i+1);
+        new AlertDialog.Builder(this).setTitle("Synthetic terminal assignment")
+          .setItems(choices,(dialog,index)->{
+            if(!active||busy||autoScan)return;
+            try{deviceProfile.assign(index+1);refreshDeviceProfile();}
+            catch(RuntimeException e){status.setText("Assignment not verified.");}
+          }).setNegativeButton("Cancel",null).show();
     }
     private void recoverPair(){
         if(!active||busy||autoScan||info==null||info.capacity<4)return;
