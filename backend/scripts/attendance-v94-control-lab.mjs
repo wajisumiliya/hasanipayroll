@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {openLabJournal} from '../src/attendance-v93-journal.js';
 import {openControlCentre} from '../src/attendance-v94-control.js';
+import {openVault} from '../src/attendance-v94-vault.js';
 import {createSimulator} from '../src/attendance-v94-simulator.js';
 const supplied=process.argv[2];
 const directory=supplied?resolve(supplied):mkdtempSync(join(tmpdir(),'hasani-v94-'));
@@ -15,6 +16,15 @@ if(!existsSync(join(directory,'v93-commands.json')))journal.initialize();
 else journal.load();
 const lab=openControlCentre(journal),csrf=randomBytes(32).toString('hex');
 const simulators=new Map();
+const passphrase=process.env.HASANI_V94_LAB_PASSPHRASE;
+if(supplied&&(!passphrase||passphrase.length<20))throw Error('Persistent lab requires external passphrase of at least 20 characters');
+const vaultFor=id=>passphrase?openVault(directory,id,passphrase):null;
+for(const d of lab.snapshot()){
+ if(d.state==='REGISTERED'&&passphrase&&existsSync(join(directory,d.id+'.vault'))){
+ try{simulators.set(d.id,createSimulator(lab,d.terminal,Date.now,vaultFor(d.id),true));}
+ catch{console.error('Recovery rejected for '+d.id);}
+ }
+}
 const port=19494,origin='http://127.0.0.1:'+port;
 const html=`<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hasani V9.4 Lab</title><style>
 *{box-sizing:border-box}body{background:#101e35;color:#f5f6fa;font:15px system-ui;margin:0;padding:28px}h1{color:#dfbf82;font-size:26px}small{color:#b6c5da}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}article,section{background:#20314b;border:1px solid #52627a;border-radius:14px;padding:18px;margin-bottom:14px}button,input,select{font:inherit;padding:9px;margin:4px;border-radius:7px;border:1px solid #8796aa}button{background:#dfbf82;color:#101e35;cursor:pointer}pre{white-space:pre-wrap}label{display:block}button:focus{outline:3px solid white}
@@ -38,7 +48,7 @@ createServer(async(req,res)=>{
  const {op,terminal,employee,thumb,slot,action}=JSON.parse(body);
  if(!Number.isInteger(terminal)||terminal<1||terminal>12)throw Error('Invalid terminal');
  const id='LAB-'+String(terminal).padStart(2,'0');
- if(op==='register')simulators.set(id,createSimulator(lab,terminal));
+ if(op==='register')simulators.set(id,createSimulator(lab,terminal,Date.now,vaultFor(id)));
  else if(op==='enroll')lab.enroll(id,slot,employee,thumb);
  else if(op==='capture'||op==='sync'){
  const sim=simulators.get(id);if(!sim)throw Error('No active simulator session');
