@@ -40,6 +40,7 @@ public final class As608LabActivity extends Activity {
     private TextView journalStatus;
     private EnterpriseLabQueueStore journal;
     private V90SyntheticJournal v90Journal;
+    private V93SignedQueue signedJournal;
     private boolean v90Mode=true;
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean autoScan;
@@ -73,7 +74,7 @@ public final class As608LabActivity extends Activity {
     private void add(View view,int gap){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(gap);root.addView(view,lp);}
     private Button button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(GOLD);b.setTextSize(15);b.setMinimumHeight(dp(52));GradientDrawable g=new GradientDrawable();g.setColor(PANEL);g.setCornerRadius(dp(10));g.setStroke(dp(1),GOLD);b.setBackground(g);add(b,10);b.setOnClickListener(v->action.run());return b;}
     @Override public void onCreate(Bundle state){
-        super.onCreate(state);journal=new EnterpriseLabQueueStore(this);v90Journal=new V90SyntheticJournal(this);
+        super.onCreate(state);journal=new EnterpriseLabQueueStore(this);v90Journal=new V90SyntheticJournal(this);signedJournal=new V93SignedQueue(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         manager=(UsbManager)getSystemService(USB_SERVICE);
         ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(BG);scroll.setFillViewport(true);
@@ -113,7 +114,7 @@ public final class As608LabActivity extends Activity {
         status=text("Connect the AS608 through an approved CP2102 adapter, verified power supply and USB OTG.",15,INK,false);add(status,14);
         add(text("Test templates remain on the sensor. Screen labels are session-only. Occupied slots cannot be overwritten. No real employee mapping or payroll synchronization is enabled.",13,MUTED,false),12);
         button("Close rehearsal lab",this::finish);
-        setContentView(scroll);update();worker.execute(()->{try{EnterpriseLabQueueStore.Result r=v90Journal.status();runOnUiThread(()->showJournal(r));}catch(Exception e){runOnUiThread(()->{if(active)journalStatus.setText("Lab journal unavailable; do not overwrite.");});}});
+        setContentView(scroll);update();worker.execute(()->{try{EnterpriseLabQueueStore.Result r=signedJournal.status();runOnUiThread(()->showJournal(r));}catch(Exception e){runOnUiThread(()->{if(active)journalStatus.setText("Lab journal unavailable; do not overwrite.");});}});
         try{
             IntentFilter f=new IntentFilter(PERMISSION);f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
             if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(receiver,f);
@@ -254,7 +255,7 @@ public final class As608LabActivity extends Activity {
                     identity.verifiedEnrollment(capacity,right);
                     identity.verifiedEnrollment(capacity,left);
                     summary.setText("V9.0 synthetic pair verified. Enroll second volunteer or start automatic dual-thumb test.");
-                    worker.execute(()->{try{EnterpriseLabQueueStore.Result recovered=v90Journal.status();runOnUiThread(()->{if(valid(g))showJournal(recovered);});}catch(Exception e){runOnUiThread(()->{if(valid(g)){info=null;identity.clear();status.setText("V9 journal unavailable. Preserve data.");update();}});}});
+                    worker.execute(()->{try{EnterpriseLabQueueStore.Result recovered=signedJournal.status();runOnUiThread(()->{if(valid(g))showJournal(recovered);});}catch(Exception e){runOnUiThread(()->{if(valid(g)){info=null;identity.clear();status.setText("V9 journal unavailable. Preserve data.");update();}});}});
                     status.setText("RIGHT verified: slot "+result.rightSlot+"\\nLEFT verified: slot "+result.leftSlot+"\\nNo production enrollment or payroll write.");
                     update();
                 }});
@@ -277,7 +278,7 @@ public final class As608LabActivity extends Activity {
                 });
             }).show();
     }
-    private void showJournal(EnterpriseLabQueueStore.Result r){if(!isFinishing()&&!isDestroyed())journalStatus.setText((v90Mode?"V9 encrypted test events: ":"Encrypted V7 test events: ")+r.count+" / "+EnterpriseLabQueue.LIMIT+" • TEST-001: "+r.first+" • TEST-002: "+r.second+"\nSynthetic only · no upload");}
+    private void showJournal(EnterpriseLabQueueStore.Result r){if(!isFinishing()&&!isDestroyed())journalStatus.setText((v90Mode?"V9.3 signed test events: ":"Encrypted V7 test events: ")+r.count+" / "+EnterpriseLabQueue.LIMIT+" • TEST-001: "+r.first+" • TEST-002: "+r.second+"\nSynthetic only · no upload");}
     private void showReceipt(int label,EnterpriseLabQueueStore.Result result){
         String action=result.action;
         String greeting="MAIN IN".equals(action)?"Welcome": "MAIN OUT".equals(action)?"Thank you":action.endsWith(" START")?"Enjoy your break":action.endsWith(" END")?"Welcome back":"Review required";
@@ -302,7 +303,7 @@ public final class As608LabActivity extends Activity {
             int test=identity.labelFor(match.slot);
             if(test<0){progress(g,"Unmapped slot: no test capture accepted.");return;}
             try{
-                EnterpriseLabQueueStore.Result result=v90Mode?v90Journal.capture(test,System.currentTimeMillis()):journal.capture(test,System.currentTimeMillis());
+                EnterpriseLabQueueStore.Result result=v90Mode?signedJournal.capture(deviceProfile.terminal(),match.slot,test,System.currentTimeMillis()):journal.capture(test,System.currentTimeMillis());
                 runOnUiThread(()->{if(valid(g)){showJournal(result);showReceipt(test,result);status.setText(As608LabIdentity.LABELS[test]+"\nAutomatic "+result.action+" • score "+match.score+"\n"+elapsed+" ms including finger placement\nEncrypted TEST CAPTURE ONLY — no payroll write.");}});
             }catch(IllegalStateException e){progress(g,e.getMessage()+" No test capture.");if(e.getMessage()!=null&&e.getMessage().contains("journal full"))runOnUiThread(()->{if(valid(g)){stopAuto();update();}});}
             catch(Exception e){runOnUiThread(()->{if(valid(g)){stopAuto();status.setText("Encrypted test journal save not verified. Stop and review; no payroll write.");update();}});}
