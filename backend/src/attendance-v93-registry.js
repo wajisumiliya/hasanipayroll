@@ -7,7 +7,7 @@ export function openRegistry(journal,clock=Date.now){
  function apply(r){
   if(r.op==='register')devices.set(r.id,{...r,bindings:new Map(),active:true});
   else if(r.op==='bind')devices.get(r.id).bindings.set(r.slot,{employee:r.employee,thumb:r.thumb});
-  else if(r.op==='renew')Object.assign(devices.get(r.id),{tokenHash:r.tokenHash,expires:r.expires});
+  else if(r.op==='renew')Object.assign(devices.get(r.id),{tokenHash:r.tokenHash,expires:r.expires,priorHash:r.priorHash,priorExpires:r.priorExpires});
   else if(r.op==='revoke')devices.get(r.id).active=false;
   else if(r.op==='receipt')receipts.set(r.id+':'+r.receipt.eventId,r.receipt);
   else throw Error('Unknown journal operation');
@@ -25,7 +25,15 @@ export function openRegistry(journal,clock=Date.now){
   const d=devices.get(id);if(!d?.active||!Number.isInteger(slot)||slot<0||slot>1023||!/^TEST-00[12]$/.test(employee)||!['RIGHT_THUMB','LEFT_THUMB'].includes(thumb)||d.bindings.has(slot)||[...d.bindings.values()].some(b=>b.employee===employee&&b.thumb===thumb))throw Error('Invalid binding');
   commit({op:'bind',id,slot,employee,thumb});
  },
- renew(id,token){auth(id,token);const c=credential();commit({op:'renew',id,tokenHash:c.tokenHash,expires:c.expires});return {token:c.token,expires:c.expires};},
+ renew(id,token,nextToken){
+  if(nextToken!==undefined&&(typeof nextToken!=='string'||!/^[a-f0-9]{64}$/.test(nextToken)||nextToken===token))throw Error('Invalid renewal intent');
+  const d=devices.get(id);
+  if(nextToken!==undefined&&d?.active&&typeof token==='string'&&hash(token)===d.priorHash&&hash(nextToken)===d.tokenHash&&clock()<d.priorExpires&&clock()<d.expires)return {token:nextToken,expires:d.expires};
+  const current=auth(id,token);
+  const c=nextToken===undefined?credential():{token:nextToken,tokenHash:hash(nextToken),expires:clock()+300000};
+  commit({op:'renew',id,tokenHash:c.tokenHash,expires:c.expires,...(nextToken===undefined?{}:{priorHash:current.tokenHash,priorExpires:current.expires})});
+  return {token:c.token,expires:c.expires};
+ },
  revoke(id){if(!devices.get(id)?.active)throw Error('Unknown device');commit({op:'revoke',id});},
  accept(id,token,input,slot,signature){
   const d=auth(id,token),{event,digest}=eventEnvelope(input),b=d.bindings.get(slot);
