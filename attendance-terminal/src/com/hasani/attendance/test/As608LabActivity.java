@@ -37,7 +37,10 @@ public final class As608LabActivity extends Activity {
     private final Runnable tick=new Runnable(){public void run(){if(!active)return;clock.setText(new java.text.SimpleDateFormat("HH:mm:ss",java.util.Locale.US){{setTimeZone(java.util.TimeZone.getTimeZone("Asia/Kuala_Lumpur"));}}.format(new java.util.Date()));handler.postDelayed(this,1000);}};
     private Button connect,enroll,identify,auto,resetJournal,v90Enroll,v90Cancel;
     private boolean v90Running;
-    private TextView journalStatus;
+    private TextView journalStatus,readiness;
+    private volatile boolean journalReady;
+    private int boundTerminal,journalCount;
+    private Button recoverButton;
     private EnterpriseLabQueueStore journal;
     private V90SyntheticJournal v90Journal;
     private V93SignedQueue signedJournal;
@@ -87,56 +90,75 @@ public final class As608LabActivity extends Activity {
         receipt=text("Ready for verified synthetic fingerprint",24,GOLD,true);receipt.setGravity(Gravity.CENTER);add(receipt,18);
         diagnostics=text("Scanner: not verified",15,INK,true);add(diagnostics,16);
         enrollmentStatus=text("TEST-001 / TEST-002: not verified",14,MUTED,false);add(enrollmentStatus,8);
-        add(text("V9.1 • Hardware acceptance only. Do not use production employee fingerprints. Use one supervised test reader and consenting test volunteers. No payroll writes.",14,MUTED,false),10);
+        add(text("V9.5 • Hardware acceptance only. Do not use production employee fingerprints. Use one supervised test reader and consenting test volunteers. No payroll writes.",14,MUTED,false),10);
         connect=button("Check AS608 connection",this::probe);
         summary=text("Reader not checked.",16,INK,true);add(summary,12);
         deviceProfile=new V91DeviceProfile(this);
         deviceStatus=text("Synthetic terminal profile",14,INK,true);add(deviceStatus,12);
         assignDevice=button("Assign synthetic terminal (01–12)",this::assignSyntheticDevice);
         refreshDeviceProfile();
+        readiness=text("Checking encrypted journal…",15,GOLD,true);add(readiness,12);
         add(text("Enrollment scope: synthetic volunteers only",15,GOLD,true),12);
         add(text("Select synthetic employee for dual-thumb enrollment",14,INK,true),8);
         employee=new Spinner(this);
         ArrayAdapter<String> employees=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"TEST-001","TEST-002"});
         employees.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);employee.setAdapter(employees);add(employee,5);
-        add(text("Single-thumb diagnostic label",15,GOLD,true),12);
+        // Legacy single-thumb controls remain hidden and disabled.
         label=new Spinner(this);
         ArrayAdapter<String> labels=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,As608LabIdentity.LABELS);
-        labels.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);label.setAdapter(labels);add(label,5);
-        enroll=button("Legacy single-thumb enrollment disabled",()->{});
+        labels.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);label.setAdapter(labels);
+        enroll=button("Legacy single-thumb enrollment disabled",()->{});enroll.setVisibility(View.GONE);
         identify=button("Identify one test thumb • 1:N",this::identify);
-        v90Enroll=button("V9.0 • Enroll both synthetic thumbs",this::confirmV90);
-        button("Recover selected synthetic pair",this::recoverPair);
-        v90Cancel=button("Cancel V9.0 enrollment",()->{if(v90Running){generation++;info=null;identity.clear();readerName="";status.setText("Cancelled. Templates may remain. Wait for reader operation to finish, then inspect inventory.");update();}});
-        auto=button("Start automatic dual-thumb test",()->{if(autoScan){stopAuto();update();}else if(active&&!busy&&info!=null){autoScan=true;update();identify();}});
+        v90Enroll=button("Enroll both synthetic thumbs",this::confirmV90);
+        recoverButton=button("Recover selected synthetic pair",this::recoverPair);
+        v90Cancel=button("Cancel enrollment",()->{if(v90Running){generation++;info=null;identity.clear();readerName="";status.setText("Cancelled. Templates may remain. Wait for reader operation to finish, then inspect inventory.");update();}});
+        auto=button("Start automatic dual-thumb test",()->{if(autoScan){stopAuto();update();}else if(active&&!busy&&captureBlocker().isEmpty()){autoScan=true;update();identify();}});
         journalStatus=text("Encrypted synthetic journal • checking…",14,INK,true);add(journalStatus,10);
         resetJournal=button("Reset synthetic journal only",()->new AlertDialog.Builder(this).setTitle("Reset synthetic journal?").setMessage("Only synthetic V7 test events are removed. Stored sensor templates and production attendance are not changed.").setNegativeButton("Cancel",null).setPositiveButton("Reset",(d,w)->{if(active&&!busy&&!autoScan&&!v90Mode){busy=true;update();worker.execute(()->{try{journal.reset();runOnUiThread(()->showJournal(new EnterpriseLabQueueStore.Result("",new EnterpriseLabQueue())));}catch(Exception e){runOnUiThread(()->{if(active)journalStatus.setText("Lab reset not verified.");});}finally{runOnUiThread(()->{busy=false;update();});}});}}).show());
+        resetJournal.setVisibility(View.GONE);
+        button("Recheck encrypted journal",this::refreshJournal);
         status=text("Connect the AS608 through an approved CP2102 adapter, verified power supply and USB OTG.",15,INK,false);add(status,14);
         add(text("Test templates remain on the sensor. Screen labels are session-only. Occupied slots cannot be overwritten. No real employee mapping or payroll synchronization is enabled.",13,MUTED,false),12);
         button("Close rehearsal lab",this::finish);
-        setContentView(scroll);update();worker.execute(()->{try{EnterpriseLabQueueStore.Result r=signedJournal.status();runOnUiThread(()->showJournal(r));}catch(Exception e){runOnUiThread(()->{if(active)journalStatus.setText("Lab journal unavailable; do not overwrite.");});}});
+        setContentView(scroll);update();refreshJournal();
         try{
             IntentFilter f=new IntentFilter(PERMISSION);f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
             if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(receiver,f);
             receiverRegistered=true;
         }catch(RuntimeException e){status.setText("USB notification unavailable. Recheck manually after connection changes.");}
     }
+    private String captureBlocker(){
+        int pairs=0;
+        if(info!=null)for(int e=0;e<2;e++)if(V95LabReadiness.verifiedPair(identity,info.capacity,e))pairs++;
+        int terminal=0;try{terminal=deviceProfile.terminal();}catch(RuntimeException ignored){}
+        return V95LabReadiness.blocker(info!=null,journalReady,terminal,boundTerminal,journalCount,pairs);
+    }
+    private void refreshJournal(){
+        if(busy||autoScan||isFinishing()||isDestroyed())return;
+        journalReady=false;busy=true;update();
+        worker.execute(()->{try{EnterpriseLabQueueStore.Result r=signedJournal.status();runOnUiThread(()->showJournal(r));}
+            catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){journalReady=false;journalStatus.setText("Lab journal unavailable; preserve data and recheck.");}});}
+            finally{runOnUiThread(()->{busy=false;update();});}});
+    }
     private void update(){
         if(connect==null)return;
-        if(assignDevice!=null)assignDevice.setEnabled(active&&!busy&&!autoScan);
+        if(assignDevice!=null)assignDevice.setEnabled(active&&!busy&&!autoScan&&journalReady&&boundTerminal==0);
+        String blocker=captureBlocker();
+        readiness.setText(blocker.isEmpty()?"READY • supervised synthetic capture only":"NOT READY • "+blocker);
         diagnostics.setText(info!=null?"Scanner: protocol verified":busy?"Scanner: operation in progress":"Scanner: not verified");
         StringBuilder mappings=new StringBuilder("Session enrollment status");
         for(int i=0;i<4;i++){mappings.append("\n").append(As608LabIdentity.LABELS[i]).append(": ").append(info!=null&&info.capacity>=4&&identity.labelFor(As608LabIdentity.slotFor(info.capacity,i))==i?"Mapped":"Not verified");}
         enrollmentStatus.setText(mappings.toString());
         connect.setEnabled(active&&!busy&&!autoScan);
         enroll.setEnabled(false);
-        identify.setEnabled(active&&!busy&&!autoScan&&info!=null);
+        identify.setEnabled(active&&!busy&&!autoScan&&blocker.isEmpty());
         label.setEnabled(active&&!busy&&!autoScan&&info!=null);
         employee.setEnabled(active&&!busy&&!autoScan&&info!=null);
-        auto.setEnabled(active&&(autoScan||!busy&&info!=null));auto.setText(autoScan?"Stop automatic dual-thumb test":"Start automatic dual-thumb test");
+        auto.setEnabled(active&&(autoScan||!busy&&blocker.isEmpty()));auto.setText(autoScan?"Stop automatic dual-thumb test":"Start automatic dual-thumb test");
         resetJournal.setEnabled(active&&!busy&&!autoScan&&!v90Mode);
         v90Enroll.setEnabled(active&&!busy&&!autoScan&&info!=null&&info.capacity>=4);
         v90Cancel.setEnabled(active&&busy&&v90Running);
+        recoverButton.setEnabled(active&&!busy&&!autoScan&&info!=null&&info.capacity>=4);
     }
     private UsbDevice singleAdapter()throws IOException{
         if(manager==null||!getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST))throw new IOException("This device does not support USB host.");
@@ -173,15 +195,16 @@ public final class As608LabActivity extends Activity {
         });
     }
     private void probe(){
+        // Even a failed explicit re-probe invalidates the old session.
+        identity.clear();info=null;readerName="";summary.setText("Reader verification required.");update();
         UsbDevice d=prepare(true);if(d==null)return;
-        // Every explicit re-probe clears synthetic identity bindings, not sensor templates.
-        identity.clear();info=null;readerName=d.getDeviceName();summary.setText("Reading sensor parameters…");
+        readerName=d.getDeviceName();summary.setText("Reading sensor parameters…");
         operation(d,(device,reader,g)->{
-            As608Protocol.Parameters p=reader.probe();int count=reader.templateCount(p);boolean[] occupied=reader.occupied(p);
+            As608Protocol.Parameters p=reader.probe();boolean[] occupied=reader.occupied(p);int count=0;for(boolean used:occupied)if(used)count++;final int verifiedCount=count;
             StringBuilder inventory=new StringBuilder();
             if(p.capacity>=4)for(int i=0;i<4;i++)inventory.append("\n").append(As608LabIdentity.LABELS[i]).append(": slot ").append(p.capacity-4+i).append(occupied[p.capacity-4+i]?" occupied (unverified)":" empty");
             runOnUiThread(()->{if(valid(g)){
-                info=p;summary.setText("AS608 protocol response verified\nCapacity: "+p.capacity+" • Stored: "+count+"\nSecurity level: "+p.security+" • Baud: "+p.baud+inventory.toString());
+                info=p;summary.setText("AS608 protocol response verified\nCapacity: "+p.capacity+" • Stored: "+verifiedCount+"\nSecurity level: "+p.security+" • Baud: "+p.baud+inventory.toString());
                 status.setText("Read-only probe complete. Physical identity security is not yet verified.");update();
             }});
         });
@@ -196,12 +219,12 @@ public final class As608LabActivity extends Activity {
         catch(RuntimeException e){deviceStatus.setText("Device profile unavailable; no central registration.");}
     }
     private void assignSyntheticDevice(){
-        if(!active||busy||autoScan)return;
+        if(!active||busy||autoScan||!journalReady||boundTerminal!=0)return;
         String[] choices=new String[12];for(int i=0;i<12;i++)choices[i]=V91DeviceProfile.branch(i+1);
         new AlertDialog.Builder(this).setTitle("Synthetic terminal assignment")
           .setItems(choices,(dialog,index)->{
-            if(!active||busy||autoScan)return;
-            try{deviceProfile.assign(index+1);refreshDeviceProfile();}
+            if(!active||busy||autoScan||!V95LabReadiness.canAssign(journalReady,boundTerminal,index+1))return;
+            try{deviceProfile.assign(index+1);refreshDeviceProfile();update();}
             catch(RuntimeException e){status.setText("Assignment not verified.");}
           }).setNegativeButton("Cancel",null).show();
     }
@@ -254,9 +277,8 @@ public final class As608LabActivity extends Activity {
                     v90Mode=true;
                     identity.verifiedEnrollment(capacity,right);
                     identity.verifiedEnrollment(capacity,left);
-                    summary.setText("V9.0 synthetic pair verified. Enroll second volunteer or start automatic dual-thumb test.");
-                    worker.execute(()->{try{EnterpriseLabQueueStore.Result recovered=signedJournal.status();runOnUiThread(()->{if(valid(g))showJournal(recovered);});}catch(Exception e){runOnUiThread(()->{if(valid(g)){info=null;identity.clear();status.setText("V9 journal unavailable. Preserve data.");update();}});}});
-                    status.setText("RIGHT verified: slot "+result.rightSlot+"\\nLEFT verified: slot "+result.leftSlot+"\\nNo production enrollment or payroll write.");
+                    summary.setText("Synthetic pair verified. Enroll second volunteer or start automatic dual-thumb test.");
+                    status.setText("RIGHT verified: slot "+result.rightSlot+"\nLEFT verified: slot "+result.leftSlot+"\nNo production enrollment or payroll write.");
                     update();
                 }});
             });
@@ -278,7 +300,10 @@ public final class As608LabActivity extends Activity {
                 });
             }).show();
     }
-    private void showJournal(EnterpriseLabQueueStore.Result r){if(!isFinishing()&&!isDestroyed())journalStatus.setText((v90Mode?"V9.3 signed test events: ":"Encrypted V7 test events: ")+r.count+" / "+EnterpriseLabQueue.LIMIT+" • TEST-001: "+r.first+" • TEST-002: "+r.second+"\nSynthetic only · no upload");}
+    private void showJournal(EnterpriseLabQueueStore.Result r){if(!isFinishing()&&!isDestroyed()){
+        boundTerminal=r.boundTerminal;journalCount=r.count;journalReady=true;
+        journalStatus.setText("Encrypted signed test events: "+r.count+" / "+EnterpriseLabQueue.LIMIT+" • TEST-001: "+r.first+" • TEST-002: "+r.second+"\nJournal terminal: "+V91DeviceProfile.branch(boundTerminal)+" • Synthetic only · no upload");update();
+    }}
     private void showReceipt(int label,EnterpriseLabQueueStore.Result result){
         String action=result.action;
         String greeting="MAIN IN".equals(action)?"Welcome": "MAIN OUT".equals(action)?"Thank you":action.endsWith(" START")?"Enjoy your break":action.endsWith(" END")?"Welcome back":"Review required";
@@ -292,7 +317,7 @@ public final class As608LabActivity extends Activity {
     }
     private void stopAuto(){autoScan=false;handler.removeCallbacks(scanAgain);generation++;}
     private void identify(){
-        if(!active||busy||info==null)return;UsbDevice d=sameReader();if(d==null){stopAuto();update();return;}final int capacity=info.capacity;
+        if(!active||busy||!captureBlocker().isEmpty()){stopAuto();update();return;}UsbDevice d=sameReader();if(d==null){stopAuto();update();return;}final int capacity=info.capacity;final int terminal=deviceProfile.terminal();
         operation(d,(device,reader,g)->{
             As608Protocol.Parameters p=reader.probe();if(p.capacity!=capacity)throw new IOException("Reader capacity changed.");
             long started=SystemClock.elapsedRealtime();As608Protocol.Match match;
@@ -301,12 +326,13 @@ public final class As608LabActivity extends Activity {
             long elapsed=SystemClock.elapsedRealtime()-started;if(!active||generation!=g)return;
             if(match==null){progress(g,"No matching fingerprint. No test capture.");return;}
             int test=identity.labelFor(match.slot);
-            if(test<0){progress(g,"Unmapped slot: no test capture accepted.");return;}
+            if(test<0||!V95LabReadiness.verifiedPair(identity,capacity,test/2)){progress(g,"Unmapped or incomplete pair: no test capture accepted.");return;}
+            if(!active||generation!=g||!journalReady)return;
             try{
-                EnterpriseLabQueueStore.Result result=v90Mode?signedJournal.capture(deviceProfile.terminal(),match.slot,test,System.currentTimeMillis()):journal.capture(test,System.currentTimeMillis());
-                runOnUiThread(()->{if(valid(g)){showJournal(result);showReceipt(test,result);status.setText(As608LabIdentity.LABELS[test]+"\nAutomatic "+result.action+" • score "+match.score+"\n"+elapsed+" ms including finger placement\nEncrypted TEST CAPTURE ONLY — no payroll write.");}});
+                EnterpriseLabQueueStore.Result result=v90Mode?signedJournal.capture(terminal,match.slot,test,System.currentTimeMillis()):journal.capture(test,System.currentTimeMillis());
+                runOnUiThread(()->{showJournal(result);if(valid(g)){showReceipt(test,result);status.setText(As608LabIdentity.LABELS[test]+"\nAutomatic "+result.action+" • score "+match.score+"\n"+elapsed+" ms including finger placement\nEncrypted TEST CAPTURE ONLY — no payroll write.");}});
             }catch(IllegalStateException e){progress(g,e.getMessage()+" No test capture.");if(e.getMessage()!=null&&e.getMessage().contains("journal full"))runOnUiThread(()->{if(valid(g)){stopAuto();update();}});}
-            catch(Exception e){runOnUiThread(()->{if(valid(g)){stopAuto();status.setText("Encrypted test journal save not verified. Stop and review; no payroll write.");update();}});}
+            catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){journalReady=false;stopAuto();status.setText("Encrypted test journal save not verified. Preserve data and recheck; no payroll write.");update();}});}
         });
     }
     @Override protected void onResume(){super.onResume();active=true;update();handler.removeCallbacks(tick);handler.post(tick);}
