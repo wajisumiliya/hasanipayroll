@@ -22,24 +22,31 @@ final class V93SignedQueue {
   return new JSONObject().put("event",event).put("digest",digest).put("slot",slot).put("signature",signer.signSynthetic(reader,slot,digest)).put("acknowledged",false);
  }
  private JSONArray rows(byte[] old)throws Exception{return old.length==0?new JSONArray():new JSONArray(new String(old,StandardCharsets.UTF_8));}
+ private int boundTerminal(JSONArray rows)throws Exception{
+  if(rows.length()==0)return 0;
+  int terminal=rows.getJSONObject(0).getInt("terminal");
+  if(!V95LabReadiness.assigned(terminal))throw new SecurityException("Invalid journal terminal");
+  for(int i=1;i<rows.length();i++)if(rows.getJSONObject(i).getInt("terminal")!=terminal)throw new SecurityException("Mixed journal terminals");
+  return terminal;
+ }
  private EnterpriseLabQueue history(JSONArray rows)throws Exception{
   EnterpriseLabQueue q=new EnterpriseLabQueue();
   for(int i=0;i<rows.length();i++){JSONObject r=rows.getJSONObject(i);if(!q.capture(r.getInt("label"),r.getLong("millis")).action.equals(r.getString("classified")))throw new SecurityException("Invalid history");}
   return q;
  }
  EnterpriseLabQueueStore.Result status()throws Exception{
-  byte[] old=store.read();try{return new EnterpriseLabQueueStore.Result("",history(rows(old)));}finally{Arrays.fill(old,(byte)0);}
+  byte[] old=store.read();try{JSONArray entries=rows(old);EnterpriseLabQueueStore.Result result=new EnterpriseLabQueueStore.Result("",history(entries));result.boundTerminal=boundTerminal(entries);return result;}finally{Arrays.fill(old,(byte)0);}
  }
  EnterpriseLabQueueStore.Result capture(int terminal,int slot,int label,long millis)throws Exception{
   byte[] old=store.read(),next=null;
   try{
    JSONArray rows=rows(old);EnterpriseLabQueue q=history(rows);
-   if(rows.length()>0&&rows.getJSONObject(0).getInt("terminal")!=terminal)throw new SecurityException("Terminal assignment changed");
+   if(!V95LabReadiness.canAssign(true,boundTerminal(rows),terminal))throw new SecurityException("Terminal assignment changed");
    EnterpriseLabQueue.Event e=q.capture(label,millis);
    JSONObject row=signedRow(terminal,slot,label/2+1,label%2==0,V93ActionBridge.wire(e.action),millis);
    rows.put(row.put("label",label).put("millis",millis).put("classified",e.action).put("terminal",terminal));
    next=rows.toString().getBytes(StandardCharsets.UTF_8);store.replace(old,next);
-   EnterpriseLabQueueStore.Result result=new EnterpriseLabQueueStore.Result(e.action,q);result.remainingBreakMillis=q.remainingBreakMillis(label/2,millis);return result;
+   EnterpriseLabQueueStore.Result result=new EnterpriseLabQueueStore.Result(e.action,q);result.remainingBreakMillis=q.remainingBreakMillis(label/2,millis);result.boundTerminal=terminal;return result;
   }finally{Arrays.fill(old,(byte)0);if(next!=null)Arrays.fill(next,(byte)0);}
  }
  // Only call with a receipt from a trusted in-process rehearsal transport.
