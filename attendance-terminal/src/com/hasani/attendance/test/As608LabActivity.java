@@ -32,7 +32,8 @@ public final class As608LabActivity extends Activity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final As608LabIdentity identity=new As608LabIdentity();
     private LinearLayout root;
-    private TextView status,summary,clock,diagnostics,enrollmentStatus;
+    private TextView status,summary,clock,diagnostics,enrollmentStatus,receipt;
+    private final Runnable clearReceipt=()->{if(receipt!=null)receipt.setText("Ready for verified synthetic fingerprint");};
     private final Runnable tick=new Runnable(){public void run(){if(!active)return;clock.setText(new java.text.SimpleDateFormat("HH:mm:ss",java.util.Locale.US){{setTimeZone(java.util.TimeZone.getTimeZone("Asia/Kuala_Lumpur"));}}.format(new java.util.Date()));handler.postDelayed(this,1000);}};
     private Button connect,enroll,identify,auto,resetJournal,v90Enroll,v90Cancel;
     private boolean v90Running;
@@ -79,6 +80,7 @@ public final class As608LabActivity extends Activity {
         add(text("HASANI • EXECUTIVE ATTENDANCE LAB",23,GOLD,true),6);
         clock=text("--:--:--",48,INK,true);clock.setGravity(Gravity.CENTER);add(clock,18);
         add(text("MALAYSIA TIME • OFFLINE REHEARSAL",12,GOLD,true),4);
+        receipt=text("Ready for verified synthetic fingerprint",24,GOLD,true);receipt.setGravity(Gravity.CENTER);add(receipt,18);
         diagnostics=text("Scanner: not verified",15,INK,true);add(diagnostics,16);
         enrollmentStatus=text("TEST-001 / TEST-002: not verified",14,MUTED,false);add(enrollmentStatus,8);
         add(text("V9.1 • Hardware acceptance only. Do not use production employee fingerprints. Use one supervised test reader and consenting test volunteers. No payroll writes.",14,MUTED,false),10);
@@ -254,6 +256,17 @@ public final class As608LabActivity extends Activity {
             }).show();
     }
     private void showJournal(EnterpriseLabQueueStore.Result r){if(!isFinishing()&&!isDestroyed())journalStatus.setText((v90Mode?"V9 encrypted test events: ":"Encrypted V7 test events: ")+r.count+" / "+EnterpriseLabQueue.LIMIT+" • TEST-001: "+r.first+" • TEST-002: "+r.second+"\nSynthetic only · no upload");}
+    private void showReceipt(int label,EnterpriseLabQueueStore.Result result){
+        String action=result.action;
+        String greeting="MAIN IN".equals(action)?"Welcome": "MAIN OUT".equals(action)?"Thank you":action.endsWith(" START")?"Enjoy your break":action.endsWith(" END")?"Welcome back":"Review required";
+        String message="TEST-00"+(label/2+1)+"\n"+action+" • "+greeting;
+        if(action.endsWith(" END")&&result.remainingBreakMillis>=0){
+            long minutes=result.remainingBreakMillis/60000;
+            message+=String.format(java.util.Locale.US,"\nRemaining break: %02d:%02d",minutes/60,minutes%60);
+        }
+        receipt.setText(message+"\nSaved locally • Synthetic only");
+        handler.removeCallbacks(clearReceipt);handler.postDelayed(clearReceipt,1000);
+    }
     private void stopAuto(){autoScan=false;handler.removeCallbacks(scanAgain);generation++;}
     private void identify(){
         if(!active||busy||info==null)return;UsbDevice d=sameReader();if(d==null){stopAuto();update();return;}final int capacity=info.capacity;
@@ -268,13 +281,13 @@ public final class As608LabActivity extends Activity {
             if(test<0){progress(g,"Unmapped slot: no test capture accepted.");return;}
             try{
                 EnterpriseLabQueueStore.Result result=v90Mode?v90Journal.capture(test,System.currentTimeMillis()):journal.capture(test,System.currentTimeMillis());
-                runOnUiThread(()->{if(valid(g)){showJournal(result);status.setText(As608LabIdentity.LABELS[test]+"\nAutomatic "+result.action+" • score "+match.score+"\n"+elapsed+" ms including finger placement\nEncrypted TEST CAPTURE ONLY — no payroll write.");}});
+                runOnUiThread(()->{if(valid(g)){showJournal(result);showReceipt(test,result);status.setText(As608LabIdentity.LABELS[test]+"\nAutomatic "+result.action+" • score "+match.score+"\n"+elapsed+" ms including finger placement\nEncrypted TEST CAPTURE ONLY — no payroll write.");}});
             }catch(IllegalStateException e){progress(g,e.getMessage()+" No test capture.");if(e.getMessage()!=null&&e.getMessage().contains("journal full"))runOnUiThread(()->{if(valid(g)){stopAuto();update();}});}
             catch(Exception e){runOnUiThread(()->{if(valid(g)){stopAuto();status.setText("Encrypted test journal save not verified. Stop and review; no payroll write.");update();}});}
         });
     }
     @Override protected void onResume(){super.onResume();active=true;update();handler.removeCallbacks(tick);handler.post(tick);}
-    @Override protected void onPause(){active=false;handler.removeCallbacks(tick);stopAuto();generation++;identity.clear();info=null;readerName="";if(summary!=null)summary.setText("Reader recheck required after returning.");if(status!=null)status.setText("Test session paused. Local labels cleared; sensor templates retained.");super.onPause();}
+    @Override protected void onPause(){active=false;handler.removeCallbacks(tick);handler.removeCallbacks(clearReceipt);clearReceipt.run();stopAuto();generation++;identity.clear();info=null;readerName="";if(summary!=null)summary.setText("Reader recheck required after returning.");if(status!=null)status.setText("Test session paused. Local labels cleared; sensor templates retained.");super.onPause();}
     @Override protected void onDestroy(){active=false;stopAuto();generation++;worker.shutdownNow();if(receiverRegistered)try{unregisterReceiver(receiver);}catch(RuntimeException ignored){}super.onDestroy();}
 }
 
