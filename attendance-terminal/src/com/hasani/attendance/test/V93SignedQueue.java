@@ -16,7 +16,7 @@ final class V93SignedQueue {
   if(terminal<1||terminal>12||slot<0||slot>1023||employee<1||employee>2||millis<=0||action==null||!(right?action.matches("MAIN (IN|OUT)"):action.matches("(MORNING|AFTERNOON|EVENING) (IN|OUT)")))throw new SecurityException("Invalid synthetic event");
   String suffix=String.format(java.util.Locale.US,"%02d",terminal),id=UUID.randomUUID().toString(),reader="LAB-"+suffix;
   JSONObject event=new JSONObject().put("eventId",id).put("readerId",reader).put("branchId","TEST-BRANCH-"+suffix).put("employeeId","TEST-00"+employee).put("thumb",right?"RIGHT_THUMB":"LEFT_THUMB").put("action",action).put("capturedAt",new DateTimeFormatterBuilder().appendInstant(3).toFormatter().format(Instant.ofEpochMilli(millis)));
-  String canonical=event.toString();
+  String canonical="{\"eventId\":"+JSONObject.quote(id)+",\"readerId\":"+JSONObject.quote(reader)+",\"branchId\":"+JSONObject.quote("TEST-BRANCH-"+suffix)+",\"employeeId\":"+JSONObject.quote("TEST-00"+employee)+",\"thumb\":"+JSONObject.quote(right?"RIGHT_THUMB":"LEFT_THUMB")+",\"action\":"+JSONObject.quote(action)+",\"capturedAt\":"+JSONObject.quote(event.getString("capturedAt"))+"}";
   byte[] digestBytes=MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));StringBuilder hex=new StringBuilder();for(byte b:digestBytes)hex.append(String.format(java.util.Locale.US,"%02x",b&255));
   String digest=hex.toString();
   byte[] old=store.read(),next=null;
