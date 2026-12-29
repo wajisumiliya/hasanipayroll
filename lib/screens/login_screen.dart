@@ -17,6 +17,7 @@ import '../utils/app_reload.dart';
 import '../widgets/animated_waterfall_scene.dart';
 import '../widgets/android_employee_login.dart';
 import '../widgets/hasani_login_ledger.dart';
+import '../widgets/payroll_isometric_hero.dart';
 import 'admin_dashboard.dart';
 import 'branch_dashboard.dart';
 import 'employee_portal.dart';
@@ -1010,7 +1011,59 @@ class _LoginScreenState extends State<LoginScreen>
         error: errorMessage,
       );
     }
+    if (kIsWeb) return _isometricWebLoginPage(context);
     return _sevenDayLoginPage(context);
+  }
+
+  Widget _isometricWebLoginPage(BuildContext context) {
+    final theme = _DailyLoginTheme.forWeekday(DateTime.tuesday);
+    return Scaffold(
+      backgroundColor: const Color(0xFFFFFBF3),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 880 &&
+                constraints.maxHeight >= 480;
+            final form = Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 24,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: _sevenDayAuthCard(theme, compact: !wide),
+                ),
+              ),
+            );
+            if (!wide) {
+              return form;
+            }
+            return Row(
+              children: [
+                const Expanded(
+                  flex: 11,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment(.1, -.15),
+                        radius: 1.12,
+                        colors: [Color(0xFF187C86), Color(0xFF064651)],
+                      ),
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.all(32),
+                      child: PayrollIsometricHero(),
+                    ),
+                  ),
+                ),
+                Expanded(flex: 9, child: form),
+              ],
+            );
+          },
+        ),
+      ),
+    );
   }
 
   Widget _sevenDayLoginPage(BuildContext context) {
@@ -1554,7 +1607,7 @@ class _LoginScreenState extends State<LoginScreen>
     }
 
     return ColoredBox(
-      color: const Color(0xFF092653),
+      color: const Color(0xFF075863),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 15),
         child: Row(
@@ -1562,7 +1615,7 @@ class _LoginScreenState extends State<LoginScreen>
             Expanded(
               child: status(
                 Icons.schedule,
-                "${DateFormat('h:mm a').format(_displayNow)} MYT",
+                "${DateFormat('h:mm:ss a').format(_displayNow)} MYT",
                 DateFormat('EEE, d MMM yyyy').format(_displayNow),
               ),
             ),
@@ -1693,7 +1746,7 @@ class _LoginScreenState extends State<LoginScreen>
                 HasaniLoginLedger(compact: compact),
               SizedBox(height: compact ? 18 : 24),
               Text(
-                kIsWeb ? 'Sign in' : 'Welcome Back',
+                kIsWeb ? 'Welcome back' : 'Welcome Back',
                 textAlign: kIsWeb ? TextAlign.start : TextAlign.center,
                 style: TextStyle(
                   color: foreground,
@@ -1781,7 +1834,7 @@ class _LoginScreenState extends State<LoginScreen>
                     borderRadius: BorderRadius.circular(12),
                     gradient: LinearGradient(
                       colors: kIsWeb
-                          ? const [Color(0xFF0754B8), Color(0xFF092653)]
+                          ? const [Color(0xFF087B83), Color(0xFF07545C)]
                           : [theme.buttonStart, theme.buttonEnd],
                     ),
                   ),
