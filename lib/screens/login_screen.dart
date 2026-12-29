@@ -1022,8 +1022,8 @@ class _LoginScreenState extends State<LoginScreen>
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 880 &&
-                constraints.maxHeight >= 480;
+            final wide =
+                constraints.maxWidth >= 880 && constraints.maxHeight >= 480;
             final form = Center(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(
