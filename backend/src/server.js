@@ -4513,7 +4513,7 @@ async function startServer() {
   payslipReleaseWorker = startPayslipReleaseWorker(pool);
   // A configured Cloudflare channel replaces only the legacy notification email
   // worker. Existing push/inbox delivery and password recovery remain independent.
-  if (!["cloudflare", "smtp2go"].includes(process.env.EMAIL_PROVIDER)) startNotificationEmailWorker(pool);
+  if (!["cloudflare", "smtp2go", "brevo"].includes(process.env.EMAIL_PROVIDER)) startNotificationEmailWorker(pool);
   startCorporateEmailWorker(pool);
   startBirthdayWishWorker(pool);
   startAnniversaryWishWorker(pool);
