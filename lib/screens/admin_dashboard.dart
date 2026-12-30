@@ -1592,8 +1592,9 @@ class _AdminDashboardState extends State<AdminDashboard>
               icon: const Icon(Icons.notifications_none, color: adminInk)),
           IconButton(
               tooltip: 'Corporate Email Centre',
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => const CorporateEmailCentre())),
+              onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                      builder: (_) => const CorporateEmailCentre())),
               icon: const Icon(Icons.mail_outline, color: adminInk)),
           const AppReloadButton(color: adminInk),
           const SizedBox(width: 16),
