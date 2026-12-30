@@ -28,6 +28,8 @@ test('corporate email isolated PostgreSQL migration, approval, queue and rollbac
         IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
       END $$;
       CREATE SCHEMA app_private;
+      CREATE TABLE public.branches(id text PRIMARY KEY,name text);
+      INSERT INTO public.branches VALUES('FIX_A','Fixture Branch A'),('FIX_B','Fixture Branch B');
       CREATE TABLE public.employees(employee_id text PRIMARY KEY,name text,branch_id text,is_active boolean DEFAULT true,email text);
       CREATE TABLE public.app_notifications(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),title text,body text,notification_type text,audience text,branch_id text,employee_id text,created_at timestamptz DEFAULT now());
       CREATE TABLE public.payroll(employee_id text,period date,is_published bool,release_at timestamptz);
@@ -82,6 +84,8 @@ test('corporate email isolated PostgreSQL migration, approval, queue and rollbac
     await Promise.all([drainCorporateEmail(pool,emailConfig(env),{fetcher}),drainCorporateEmail(pool,emailConfig(env),{fetcher})]);
     assert.equal(sent.length,1);assert.equal(sent[0].to,'pilot@example.test');
     assert.match(sent[0].subject,/connectivity test/i);
+    assert.match(sent[0].text,/Dear Payroll Administrator,/);
+    assert.doesNotMatch(sent[0].text,/FIX_E1|Fixture One/);
     assert.equal((await call('/status')).data.counts.delivered,1);
     const inserted=(await pool.query(`INSERT INTO public.app_notifications(title,body,notification_type,audience,employee_id)
       VALUES('Payslip','PRIVATE SALARY 9999','payslip','employee','FIX_E1') RETURNING id`)).rows[0].id;
@@ -94,12 +98,21 @@ test('corporate email isolated PostgreSQL migration, approval, queue and rollbac
     assert.equal(await stageCorporateEvents(pool,emailConfig(env)),0);
     rows=(await call('/status')).data.rows;
     const payslipId=rows.find(r=>r.category==='payslip').id;
+    const preview=(await call('/preview?queue_id='+payslipId)).data;
+    assert.equal(preview.greeting,'Dear Fixture One,');
+    assert.deepEqual(preview.details,[{label:'Employee ID',value:'FIX_E1'},{label:'Branch',value:'Fixture Branch A'},{label:'Payroll period',value:'December 2026'}]);
+    assert.equal((await call('/preview?category=announcement&employee_id=FIX_E2')).data.greeting,'Dear Fixture Two,');
+    assert.equal((await call('/preview?category=test&employee_id=FIX_E2')).status,400);
     assert.equal((await call('/approve',{ids:[payslipId],confirmed:true})).status,409);
     env.EMAIL_TEST_MODE='false';
+    await pool.query("UPDATE public.employees SET name='Renamed Fixture One' WHERE employee_id='FIX_E1'");
     assert.equal((await call('/approve',{ids:[payslipId],confirmed:true})).status,200);
     assert.equal(await drainCorporateEmail(pool,emailConfig(env),{fetcher}),1);
     assert.equal(sent.length,2);assert.equal(sent[1].to,'employee@example.test');
-    assert.doesNotMatch(JSON.stringify(sent[1]),/PRIVATE SALARY|9999/);
+    assert.match(sent[1].text,/Dear Renamed Fixture One,/);
+    assert.match(sent[1].html,/Fixture Branch A/);
+    assert.match(sent[1].text,/Payroll period: December 2026/);
+    assert.doesNotMatch(JSON.stringify(sent[1]),/PRIVATE SALARY|9999|FIX_E2|Fixture Two/);
     const legacy=await pool.query("SELECT status,completed_at FROM app_private.notification_email_delivery WHERE notification_id=$1",[inserted]);
     assert.equal(legacy.rows[0].status,'corporate_reserved');assert.ok(legacy.rows[0].completed_at);
     assert.equal((await call('/draft',{category:'announcement',reference:'REF-1',employee_ids:['FIX_E2'],confirmed:true})).data.created,1);
