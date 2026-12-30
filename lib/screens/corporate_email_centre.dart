@@ -193,24 +193,30 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
       true;
 
   Future<void> _showPreview() => _run(() async {
-        final result = await NeonApi.jsonRequest(
-            '$_base/preview?category=${Uri.encodeQueryComponent(_category)}',
+        final isEmployee = _templates.any(
+            (t) => t['id'] == _category && t['employee'] == true);
+        final query = Uri(queryParameters: {
+          'category': _category,
+          if (isEmployee && _selected.isNotEmpty)
+            'employee_id': _selected.first,
+        }).query;
+        final result = await NeonApi.jsonRequest('$_base/preview?$query',
             method: 'GET');
         if (mounted) setState(() => _preview = result);
       });
-  Future<void> _previewRecord(String category) => _run(() async {
-        final result = await NeonApi.jsonRequest(
-            '$_base/preview?category=${Uri.encodeQueryComponent(category)}',
+  Future<void> _previewRecord(String id) => _run(() async {
+        final query = Uri(queryParameters: {'queue_id': id}).query;
+        final result = await NeonApi.jsonRequest('$_base/preview?$query',
             method: 'GET');
         if (!mounted) return;
         await showDialog<void>(
             context: context,
             builder: (dialogContext) => AlertDialog(
-                  title: Text(result['subject'].toString()),
+                  title: const Text('Current email template'),
                   content: SizedBox(
                       width: 460,
                       child: SingleChildScrollView(
-                          child: Text(result['text'].toString()))),
+                          child: CorporateEmailPreview(preview: result))),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(dialogContext),
@@ -490,8 +496,7 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                         TextButton(
                             onPressed: _busy
                                 ? null
-                                : () =>
-                                    _previewRecord(r['category'].toString()),
+                                : () => _previewRecord(id),
                             child: const Text('Preview')),
                         if (status == 'draft')
                           TextButton(
@@ -552,8 +557,12 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
               '${_selected.length} selected · ${_verifiedLoaded ? 'Live verification loaded' : 'Verification not checked / unavailable'}',
               style: const TextStyle(color: _muted)),
           TextButton(
-              onPressed:
-                  _selected.isEmpty ? null : () => setState(_selected.clear),
+              onPressed: _selected.isEmpty
+                  ? null
+                  : () => setState(() {
+                        _selected.clear();
+                        _preview = null;
+                      }),
               child: const Text('Clear selected')),
           SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -580,6 +589,7 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                                     } else {
                                       _selected.remove(id);
                                     }
+                                    _preview = null;
                                   })
                               : null)),
                       DataCell(Text('$id · ${r['name']}')),
