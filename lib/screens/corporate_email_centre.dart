@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../services/neon_api.dart';
+import '../widgets/corporate_email_preview.dart';
 
 const _navy = Color(0xFF14283F);
 const _muted = Color(0xFF536477);
@@ -642,45 +643,7 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                 label: const Text('Create draft')),
           ]),
         ])),
-        if (_preview != null)
-          _panel(
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(22),
-                color: _navy,
-                child: const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('HASANI GROUP',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800)),
-                      Text('PAYROLL & WORKFORCE MANAGEMENT',
-                          style: TextStyle(color: _gold, fontSize: 12)),
-                    ])),
-            Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                          'From: Hasani Group Payroll · payroll@hasanione.com',
-                          style: TextStyle(color: _muted)),
-                      const SizedBox(height: 14),
-                      Text(_label(_preview!['subject']),
-                          style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              color: _navy)),
-                      const SizedBox(height: 12),
-                      Text(_label(_preview!['text'])),
-                      const SizedBox(height: 16),
-                      const Text('Private & confidential',
-                          style: TextStyle(color: _muted, fontSize: 12)),
-                    ])),
-          ])),
+        if (_preview != null) CorporateEmailPreview(preview: _preview!),
       ]);
   Widget _auditTab() => ListView(padding: const EdgeInsets.all(20), children: [
         _panel(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -43,6 +43,10 @@ The code has no default live credentials, performs no automatic database migrati
 
 The caller cannot override the sender, provider endpoint, HTML content, or recipient via a request. Test and staff notices use the configured administrator address. No salary amounts, attachments, employee identifiers, or arbitrary message bodies are copied into queued emails. Existing notification source bodies are never sent. Secure links point at the authenticated payroll portal.
 
+## Template presentation
+
+The templates and admin preview use the existing Hasani Books logo artwork (`assets/hasani_books_logo_card.jpg`). Delivered HTML uses a responsive table layout, a fixed HTTPS logo URL on the established payroll frontend, descriptive alternative text, and a fixed authenticated portal link. Some email clients block remote images until a recipient allows them. Plain-text delivery remains available. Test messages and OTP messages have no portal call-to-action; OTP code formatting remains separate. No employee-specific information is included in remote image URLs.
+
 ## Templates and actual event coverage
 
 Fourteen categories are implemented: payslip, salary payment, late attendance, missing punch, excess break, leave approval/rejection, overtime approval, employee registration, password recovery, payroll amendment, management report, device offline alert, announcement.

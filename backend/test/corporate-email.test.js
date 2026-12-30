@@ -37,6 +37,24 @@ test('all fourteen templates exist, queued templates omit private payroll detail
   assert.throws(()=>renderCorporateOtp('<script>',5));
   assert.match(renderCorporateOtp('123456',5).text,/123456/);
 });
+test('corporate template uses original logo, responsive email layout and secure portal action',()=>{
+  for (const category of ['test', ...Object.keys(categoryTemplates).filter(k=>k!=='password_reset')]) {
+    const m=renderCorporateEmail(category);
+    assert.match(m.html,/https:\/\/hasanihub\.onrender\.com\/payroll\/assets\/assets\/hasani_books_logo_card\.jpg/);
+    assert.match(m.html,/alt="Hasani Books"/);
+    assert.match(m.html,/max-width:600px/);
+    assert.match(m.html,/name="viewport"/);
+    assert.match(m.html,/Private &amp; confidential/);
+    assert.equal(m.preview.showPortal,category!=='test');
+    assert.ok(m.text.startsWith(m.preview.body));
+    assert.equal(m.html.includes('Open payroll portal'),category!=='test');
+    assert.equal(m.html.includes('https://www.hasanione.com/payroll/'),category!=='test');
+  }
+  const otp=renderCorporateOtp('123456',5);
+  assert.match(otp.html,/alt="Hasani Books"/);
+  assert.match(otp.html,/123456/);
+  assert.doesNotMatch(otp.html,/Open payroll portal/);
+});
 test('verified destination pagination uses account-level API and ignores pending addresses',async()=>{
   let calls=0;
   const result=await verifiedDestinations(config,async(url,options)=>{
@@ -126,4 +144,21 @@ test('feature status exposes no token or account ID with non-installed migration
 });
 test('worker never claims when destination listing fails',async()=>{
   await assert.rejects(drainCorporateEmail({query:()=>assert.fail('Unexpected DB write')},config,{fetcher:async()=>reply({success:false},403)}));
+});
+test('preview returns safe presentation fields and preserves plain text fallback',async()=>{
+  let handler;
+  const app={get:(path,...fns)=>{if(path.endsWith('/preview'))handler=fns.at(-1);},post(){}};
+  installCorporateEmailApi(app,{pool:{query:()=>assert.fail('Unexpected database access')},authenticate:()=>{},env});
+  const get=async category=>{
+    let payload,code=200;
+    await handler({user:{role:'admin',username:'a'},query:{category}},
+      {set(){},status(n){code=n;return this;},json(value){payload=value;}});
+    return {code,payload};
+  };
+  const normal=await get('payroll_amendment');
+  assert.equal(normal.code,200);assert.equal(normal.payload.show_portal,true);
+  assert.equal(normal.payload.body,categoryTemplates.payroll_amendment[1]);
+  assert.ok(normal.payload.text.includes('https://www.hasanione.com/payroll/'));
+  assert.equal((await get('test')).payload.show_portal,false);
+  assert.equal((await get('password_reset')).code,400);
 });

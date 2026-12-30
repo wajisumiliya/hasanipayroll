@@ -22,17 +22,30 @@ export const staffCategories = Object.freeze(['management_report','device_offlin
 const portal = 'https://www.hasanione.com/payroll/';
 const escapeHtml = value => String(value).replace(/[&<>"']/g,
   char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+// Reuse the exact existing Hasani Books artwork, optimized for the web login.
+const logo = 'https://hasanihub.onrender.com/payroll/assets/assets/hasani_books_logo_card.jpg';
+const signature = 'Hasani Payroll Management';
+const disclaimer = 'This is an automated notification. Please do not reply.';
+
 function layout(title, body, extra = '') {
-  return '<!doctype html><html lang="en"><body style="margin:0;background:#f0f3f7;font-family:Arial,sans-serif;color:#172b42">' +
-    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:28px 12px">' +
-    '<table role="presentation" width="100%" style="max-width:600px;background:#ffffff;border:1px solid #dce3eb" cellspacing="0" cellpadding="0">' +
-    '<tr><td style="background:#14283f;padding:28px;color:#ffffff"><div style="font-size:22px;font-weight:bold">HASANI GROUP</div>' +
-    '<div style="font-size:12px;color:#e0c28b;margin-top:7px">PAYROLL &amp; WORKFORCE MANAGEMENT</div></td></tr>' +
-    '<tr><td style="padding:28px;line-height:1.65"><h1 style="font-size:21px;margin:0 0 18px">'+escapeHtml(title)+'</h1>' +
-    '<p>Dear recipient,</p><p>'+escapeHtml(body)+'</p>'+extra+
-    '<p>Regards,<br><strong>Hasani Payroll Management</strong></p></td></tr>' +
-    '<tr><td style="background:#eaf0f5;padding:18px;font-size:12px;color:#52657a">Private &amp; confidential. This is an automated notification. Please do not reply.</td></tr>' +
-    '</table></td></tr></table></body></html>';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>' +
+    '<body style="margin:0;padding:0;background:#eef2f7;font-family:Arial,Helvetica,sans-serif;color:#182b46">' +
+    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#eef2f7"><tr><td align="center" style="padding:28px 12px">' +
+    '<!--[if mso]><table role="presentation" width="600" cellspacing="0" cellpadding="0"><tr><td><![endif]-->' +
+    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="max-width:600px;border:1px solid #dce3ed;border-radius:12px">' +
+    '<tr><td style="height:5px;background:#29358b;font-size:0;line-height:0">&nbsp;</td></tr>' +
+    '<tr><td style="padding:26px 28px 22px;border-bottom:1px solid #e3e8f0">' +
+    '<img src="'+logo+'" alt="Hasani Books" width="220" style="display:block;width:220px;max-width:100%;height:auto;border:0">' +
+    '<div style="color:#29358b;font-size:12px;font-weight:bold;letter-spacing:0.6px;margin-top:16px">HASANI GROUP</div>' +
+    '<div style="color:#66758a;font-size:13px;margin-top:5px">Payroll &amp; Workforce Management</div></td></tr>' +
+    '<tr><td style="padding:28px 28px 30px;line-height:1.6">' +
+    '<h1 style="font-size:25px;line-height:1.25;margin:0 0 20px;color:#14283f">'+escapeHtml(title)+'</h1>' +
+    '<p style="margin:0 0 10px;font-size:15px">Hello,</p>' +
+    '<p style="margin:0 0 20px;color:#42536b;font-size:15px">'+escapeHtml(body)+'</p>'+extra+
+    '<p style="margin:26px 0 0;font-size:14px;color:#42536b">Regards,<br><strong style="color:#14283f">'+signature+'</strong></p></td></tr>' +
+    '<tr><td bgcolor="#f5f7fb" style="border-top:1px solid #e3e8f0;padding:19px 28px;font-size:12px;line-height:1.5;color:#5d6e85">' +
+    '<strong style="color:#29358b">Private &amp; confidential</strong><br>'+disclaimer+'</td></tr>' +
+    '</table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>';
 }
 export function renderCorporateEmail(category) {
   const tuple = category === 'test'
@@ -40,15 +53,18 @@ export function renderCorporateEmail(category) {
     : categoryTemplates[category];
   if (!tuple || category === 'password_reset') throw new Error('Unsupported queued email category');
   const [subject, body] = tuple;
-  const extra = category === 'test' ? '' :
-    '<p><a href="'+portal+'" style="display:inline-block;padding:12px 20px;background:#14283f;color:#ffffff;text-decoration:none">Open Hasani Payroll</a></p>';
-  return { subject, text: body+(category === 'test'?'':'\n\n'+portal)+'\n\nHasani Payroll Management\nThis is an automated notification. Please do not reply.',
-    html: layout(subject,body,extra) };
+  const showPortal = category !== 'test';
+  const extra = showPortal ?
+    '<table role="presentation" cellspacing="0" cellpadding="0"><tr><td bgcolor="#29358b" style="border-radius:6px">' +
+      '<a href="'+portal+'" style="display:inline-block;border:1px solid #29358b;border-radius:6px;padding:13px 22px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:bold">Open payroll portal &#8594;</a></td></tr></table>' +
+      '<p style="margin:12px 0 0;font-size:12px;color:#66758a">Sign in securely to review your information.</p>' : '';
+  return { subject, text: body+(showPortal?'\n\n'+portal:'')+'\n\n'+signature+'\n'+disclaimer,
+    html: layout(subject,body,extra), preview:{body,showPortal} };
 }
 export function renderCorporateOtp(otp, expiresMinutes) {
   if (!/^\d{6}$/.test(String(otp)) || !Number.isInteger(expiresMinutes) || expiresMinutes < 1 || expiresMinutes > 60) throw new Error('Invalid verification code');
   const subject = categoryTemplates.password_reset[0];
   const body = 'Your requested verification code expires in '+expiresMinutes+' minutes. If you did not request it, ignore this message.';
   return { subject, text: 'Verification code: '+otp+'\n'+body,
-    html: layout(subject,body,'<p style="font-size:28px;letter-spacing:6px;font-weight:bold">'+escapeHtml(otp)+'</p>') };
+    html: layout(subject,body,'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#eef2f7"><tr><td align="center" style="padding:20px;color:#29358b;font-size:30px;letter-spacing:5px;font-weight:bold">'+escapeHtml(otp)+'</td></tr></table>') };
 }
