@@ -26,6 +26,7 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
   Map<String, dynamic>? _preview;
   bool get _schema => _status['schema_ready'] == true;
   bool get _enabled => _status['enabled'] == true;
+  bool get _adminConfirmation => _status['provider'] == 'smtp2go';
   bool get _testMode => _status['test_mode'] != false;
   List<Map<String, dynamic>> _maps(dynamic value) => value is List
       ? value.whereType<Map>().map((r) => Map<String, dynamic>.from(r)).toList()
@@ -110,6 +111,32 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
           _verifiedLoaded = result['verification_available'] == true;
         });
       });
+  Future<void> _confirmRecipient(
+      Map<String, dynamic> employee, bool confirmed) async {
+    if (!await _confirm(
+        confirmed ? 'Confirm employee address' : 'Revoke confirmation',
+        "${employee['name']} · ${employee['employee_id']}\n${employee['email']}\n\n${confirmed ? 'Confirm that this is the current employee email according to company records. No verification link is sent.' : 'Future sends to this employee will be blocked until reconfirmed.'}")) {
+      return;
+    }
+    if (!mounted) return;
+    await _run(() async {
+      final result = await NeonApi.jsonRequest('$_base/recipient-confirmation',
+          body: {
+            'employee_id': employee['employee_id'],
+            'expected_email': employee['email'],
+            'confirmed': confirmed
+          });
+      if (mounted) {
+        setState(() {
+          employee['verification'] = result['verification'];
+          _message = confirmed
+              ? 'Address confirmed by administrator. No email sent.'
+              : 'Address confirmation revoked.';
+        });
+      }
+    });
+  }
+
   Future<void> _loadAudit() => _run(() async {
         final result = await NeonApi.jsonRequest('$_base/audit', method: 'GET');
         if (mounted) setState(() => _audit = _maps(result['rows']));
@@ -263,7 +290,7 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
         .map((r) => '${_title(r['category'].toString())}: ${r['recipient']}')
         .join('\n');
     if (!await _confirm('Approve email sending',
-        'Review all recipients. The backend rechecks Cloudflare verification and current preferences.\n\n$details'))
+        'Review all recipients. The backend rechecks recipient confirmation and current preferences.\n\n$details'))
       return;
     if (!mounted) return;
     await _run(() async {
@@ -327,7 +354,7 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
           style: TextStyle(
               color: color, fontWeight: FontWeight.w600, fontSize: 12)));
   Color _color(String status) {
-    if (['delivered', 'verified'].contains(status))
+    if (['delivered', 'verified', 'admin_confirmed'].contains(status))
       return const Color(0xFF19734E);
     if ([
       'unknown',
@@ -336,6 +363,7 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
       'bounced',
       'suppressed',
       'unverified',
+      'admin_required',
       'duplicate',
       'invalid'
     ].contains(status)) return const Color(0xFFAD3E3E);
@@ -519,9 +547,11 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
               style: TextStyle(
                   fontSize: 19, fontWeight: FontWeight.w700, color: _navy)),
           const SizedBox(height: 6),
-          const Text(
-              'Select employees for a draft and manage notification preferences. Cloudflare must verify each destination on the free plan.',
-              style: TextStyle(color: _muted)),
+          Text(
+              _adminConfirmation
+                  ? 'Review and confirm employee addresses using company records. No verification link is sent to employees.'
+                  : 'Select employees for a draft and manage notification preferences. Cloudflare must verify each destination on the free plan.',
+              style: const TextStyle(color: _muted)),
           const SizedBox(height: 12),
           Wrap(
               spacing: 12,
@@ -549,11 +579,13 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                     onPressed: _schema && !_busy
                         ? () => _loadRecipients(verify: true)
                         : null,
-                    child: const Text('Check verification')),
+                    child: Text(_adminConfirmation
+                        ? 'Check confirmations'
+                        : 'Check verification')),
               ]),
           const SizedBox(height: 10),
           Text(
-              '${_selected.length} selected · ${_verifiedLoaded ? 'Live verification loaded' : 'Verification not checked / unavailable'}',
+              '${_selected.length} selected · ${_verifiedLoaded ? (_adminConfirmation ? 'Administrator confirmations loaded' : 'Live verification loaded') : 'Verification not checked / unavailable'}',
               style: const TextStyle(color: _muted)),
           TextButton(
               onPressed: _selected.isEmpty
@@ -594,7 +626,26 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                       DataCell(Text('$id · ${r['name']}')),
                       DataCell(Text(_label(r['branch_id']))),
                       DataCell(Text(_label(r['email']))),
-                      DataCell(_statusTag(v, _color(v))),
+                      DataCell(Row(children: [
+                        _statusTag(
+                            v == 'admin_confirmed'
+                                ? 'Admin confirmed'
+                                : v == 'admin_required'
+                                    ? 'Confirm required'
+                                    : v,
+                            _color(v)),
+                        if (_adminConfirmation &&
+                            (v == 'admin_confirmed' ||
+                                (v == 'admin_required' &&
+                                    r['is_active'] == true)))
+                          TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _confirmRecipient(
+                                      r, v != 'admin_confirmed'),
+                              child: Text(
+                                  v == 'admin_confirmed' ? 'Revoke' : 'Confirm')),
+                      ])),
                       DataCell(TextButton(
                           onPressed: _busy ? null : () => _preferences(r),
                           child: Text(
@@ -733,6 +784,8 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                                 _enabled
                                     ? const Color(0xFF19734E)
                                     : _color('draft')),
+                            if (_adminConfirmation)
+                              _statusTag('SMTP2GO', _muted),
                             _statusTag(_testMode ? 'Pilot only' : 'Live mode',
                                 _color('draft')),
                             _statusTag(
