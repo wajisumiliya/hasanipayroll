@@ -14,6 +14,35 @@ Official documentation:
 
 The code has no default live credentials, performs no automatic database migration, and does not contact Cloudflare in the default configuration.
 
+## Preferred provider for Hasani: Brevo (administrator confirmation)
+
+Use the already established Brevo account. Its free plan includes 300 message sends per day (unused quota does not roll over), subject to account status and transactional service limits. Brevo authenticates the company sending domain/sender, not each employee inbox. The administrator confirms the employee address against internal HR records; no employee verification link is sent and this is not proof of mailbox ownership.
+
+The API uses `POST https://api.brevo.com/v3/smtp/email`, one recipient per request, the existing Hasani Group Payroll sender, and the existing personalized HTML/text templates. A 201 with a message ID is recorded as queued, not delivered. No contact uploads, marketing campaigns, or OTP routing changes are included. Free-plan provider branding or delivery behavior may differ; check the received pilot email. No paid upgrade is requested.
+
+- https://developers.brevo.com/docs/send-a-transactional-email
+- https://developers.brevo.com/reference/send-transac-email
+- https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan
+
+**Brevo cutover (not executed by the PR):**
+
+1. Confirm the existing Brevo account has transactional sending enabled and that `hasanione.com` and `payroll@hasanione.com` are authorized. Preserve DNS and other mail providers. Use a private Brevo API key, not the SMTP password or client-side credential.
+2. Stop corporate sending and staging; reconcile previous queued/unknown records and cancel any approved/retry rows before provider switch. Never replay already accepted or ambiguous rows. Approvals from another provider are blocked by the new provider's worker.
+3. Set the following server-side environment values only after approved code deployment. Existing Cloudflare settings may remain for rollback. No additional database migration is needed beyond the existing corporate email schema.
+
+| Variable | Initial value |
+|---|---|
+| EMAIL_PROVIDER | brevo |
+| BREVO_API_KEY | Secret, enter only in the backend environment |
+| EMAIL_TEST_RECIPIENT | Authorized administrator inbox |
+| EMAIL_ENABLED | false |
+| EMAIL_TEST_MODE | true |
+| EMAIL_BULK_ENABLED | false |
+| EMAIL_EVENT_STAGING | false |
+
+4. Keep existing password reset/OTP configuration unchanged. Once the setup is reviewed and explicitly enabled, run one connectivity test in test mode. Check the administrator inbox and Brevo transactional logs. Then separately approve an employee pilot, with the employee address confirmed using the existing confirmation action. Confirm preferences, access and payroll release safeguards; do not activate mass sending without approval.
+5. Monitor account quota and provider activity. The provider may queue excess transactional messages or refuse them. Do not count acceptance as delivery or assume an unlimited plan. Existing admin confirmation and provider-specific approval controls are shared with the optional SMTP2GO adapter below.
+
 ## Alternative provider: SMTP2GO (administrator confirmation)
 
 SMTP2GO's free plan publishes limits of 200 messages per day and 1,000 per month. Verify the company sending domain in SMTP2GO; employee destinations do not need to click a provider verification link. Payroll administrator confirmation is an internal record check, not proof of mailbox ownership. Only send necessary, authorized transactional alerts to employee addresses independently validated against HR records. Do not use this feature for unsolicited mail. Review the provider's current limits and policies before switching; no paid plan or automatic upgrade is required by this integration.
