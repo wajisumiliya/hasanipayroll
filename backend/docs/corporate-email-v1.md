@@ -1,0 +1,69 @@
+# Hasani Payroll Corporate Email V1.0 — controlled rollout
+
+## Scope and safety posture
+
+This is a separate, additive corporate email module. It does not change payroll computations, release schedules, attendance punches, existing inbox/push messages, account roles, or the Android attendance projects. The UI uses the existing authenticated Neon API session. Only full payroll administrators (not branch users, employees, reviewer accounts or scoped administrators) can use it.
+
+The Cloudflare adapter uses HTTPS rather than SMTP. The sender is fixed to **Hasani Payroll System <noreply@hasanione.com>**. All sends individually verify the destination against the account's Email Routing destination list; no local flag can bypass verification. The Workers Free plan only supports verified destinations; no paid plan is requested or assumed. There is no inbound mailbox.
+
+Official documentation:
+- https://developers.cloudflare.com/email-service/
+- https://developers.cloudflare.com/email-service/api/send-emails/rest-api/
+- https://developers.cloudflare.com/api/email-sending/methods/send/
+- https://developers.cloudflare.com/api/email-routing/addresses/methods/list/
+
+The code has no default live credentials, performs no automatic database migration, and does not contact Cloudflare in the default configuration.
+
+## Phase sequence
+
+1. Confirm Cloudflare zone **Active**. Review current DNS export and Render custom-domain configuration. Onboard hasanione.com for Email Sending, without changing existing website records or buying an upgrade.
+2. Review the draft PR and all CI results. Rehearse on an isolated copy of the database. Confirm schema roles, grants, indexes, no public access and rollback.
+3. Apply `backend/migrations/20261230_corporate_email_v1.sql` only after approval and a verified backup. It creates four private tables, not any payroll or employee data changes. It does not change existing triggers. The settings row records an event start time; historical notifications are not automatically imported.
+4. Use Cloudflare's dashboard to add and verify a single destination (the administrator's email). The API token should be scoped to the specific account, with Email Sending: Edit and destination-address read permission. Do not share tokens, use DNS-wide/global keys, or enter a token into a browser frontend.
+5. Configure server-side Render environment with the values below **after the approved deployment**. Keep `EMAIL_ENABLED=false` and `EMAIL_TEST_MODE=true`.
+6. Open Payroll → Email Centre. Verify status, select the test template, preview, and create a draft. No network sending is done by creating drafts.
+7. Explicitly approve test activation. Set `EMAIL_ENABLED=true` while holding `EMAIL_TEST_MODE=true`; approve exactly the test draft and wait for the queue worker. Confirm the status in Cloudflare and the administrator inbox.
+8. Review employee email data and opt-in preferences in the Email Centre. Employee email changes remain in the existing employee profile (no duplicate identity field). Confirm addresses in Cloudflare; the UI can read verification, never locally mark addresses verified. Shared employee addresses are blocked. Verify employee ID / email correspondence and approval scope.
+9. Rehearse real payroll releases and notification staging, then obtain separate approval before `EMAIL_TEST_MODE=false` and any wider employee pilot. Keep bulk approval and OTP off until separately tested. A rollout requires verified employee destinations; if a destination cannot be verified, skip it, do not upgrade automatically.
+10. Verify production payroll, attendance, authentication, inbox and push flow, worker health, notification records, and audit history.
+
+## Render variables (proposed, not set by the PR)
+
+| Variable | Initial setting | Notes |
+|---|---|---|
+| EMAIL_PROVIDER | cloudflare | Explicit cutover from legacy notification SMTP worker. Do not set until planned; without it existing behavior is preserved. |
+| EMAIL_ENABLED | false | Emergency stop; must be exactly true to send. |
+| EMAIL_TEST_MODE | true | Default true unless explicitly set false. Pilot may only target the configured test address. |
+| EMAIL_TEST_RECIPIENT | administrator's verified address | Never enter an employee's address for a generic test. |
+| EMAIL_BULK_ENABLED | false | Allows one approval at a time; true permits up to 100 selected drafts. |
+| EMAIL_EVENT_STAGING | false | Enables staging new supported inbox events as drafts, never auto-approval. |
+| EMAIL_OTP_ENABLED | false | Separate switch for password recovery; requires enabled live mode and verified destination. Otherwise existing recovery providers unchanged. |
+| CLOUDFLARE_ACCOUNT_ID | account ID | 32 hex characters. |
+| CLOUDFLARE_EMAIL_API_TOKEN | restricted token | Secret server-side only. |
+
+The caller cannot override the sender, provider endpoint, HTML content, or recipient via a request. Test and staff notices use the configured administrator address. No salary amounts, attachments, employee identifiers, or arbitrary message bodies are copied into queued emails. Existing notification source bodies are never sent. Secure links point at the authenticated payroll portal.
+
+## Templates and actual event coverage
+
+Fourteen categories are implemented: payslip, salary payment, late attendance, missing punch, excess break, leave approval/rejection, overtime approval, employee registration, password recovery, payroll amendment, management report, device offline alert, announcement.
+
+- Automatic **draft staging** consumes the existing notification outbox for released payslips / increments (valid publication record required), existing exact leave / OT approval/rejection titles, general announcements, and explicitly typed matching events when emitted by the existing system. New stages require enabled employee preferences.
+- Categories without confirmed existing event producers are **manual drafts** requiring admin confirmation and source-event reference (salary payment, attendance exceptions, registration, management reports, device alerts). Do not claim those events are automatically observed. No change to attendance or payroll event semantics is attempted. Management/device drafts only target the configured verified management recipient; they do not include report data.
+- Password recovery uses the existing OTP route only when its separate flag is explicitly enabled; no code enters the queue, no pilot redirect, and no new fallback on Cloudflare rejection. Do not enable before verifying recipient coverage and rehearsing recovery.
+- Individual or selected recipients can create manual drafts. Branch filtering and search are available in the directory. Duplicate source-event IDs and published employee/month are uniquely deduped; manual drafts use category + employee + admin reference. Each is created, reviewed, then approved. Scheduling supports up to 30 days ahead.
+
+## Queue and failure handling
+
+Each recipient receives one message; no CC/BCC lists, credentials, or salary details. Preference, current registered address, employee active status, source publication, and Cloudflare verification are checked again before sending. Claims use row locks and a short lease. Rate-limit responses with explicit rejection are retried (maximum 5 attempts). Timeout, interrupted in-flight claims, provider errors without definitive response, and missing outcome data become unknown; never automatically resend. Reconcile unknown outcomes against Cloudflare dashboard manually.
+
+Provider delivered is the provider's delivered response, not proof of reading. Provider queued is not confirmed delivery. No webhook/polling lifecycle reconciliation is implemented in V1; don't count queued as delivered. The administrator may cancel draft/approved/retry rows, not in-flight messages.
+
+For an existing source notification, the corporate worker atomically reserves the legacy delivery record just before sending, preventing replay when reverting providers. Do not run parallel legacy SMTP and corporate workers during rollout; verify all instances have the intended environment before activating. The legacy reservation remains if an outcome is uncertain, to avoid sending twice.
+
+## Stop / rollback
+
+Set `EMAIL_ENABLED=false` then `EMAIL_EVENT_STAGING=false` and `EMAIL_OTP_ENABLED=false` to stop the new worker and preserve queued records. A request already submitted to Cloudflare cannot be recalled. Do not revert to legacy SMTP blindly; reconcile reservations/unknown statuses first. Revert the application via approved Git/Render rollback if needed, leave private tables intact for audit, and do not delete or reopen recipient records en masse. Never restore a full production DB just to revert an additive email migration.
+
+## Tests and production approval
+
+Run `node --test test/corporate-email.test.js` inside backend (zero external dependencies or real emails). Backend CI also runs `corporate-email-postgres.test.js` with the existing isolated PostgreSQL bootstrap service; it refuses a non-local database. Run existing backend CI and Flutter web CI before merge. Perform the visual check and actual single-recipient pilot after approval; mocked delivery is not physical receipt proof.

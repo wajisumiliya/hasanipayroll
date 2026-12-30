@@ -63,6 +63,7 @@ import '../widgets/premium_portal_sidebar.dart';
 import '../widgets/super_admin_workspace.dart';
 import 'admin_user_management.dart';
 import 'owner_payroll_rules.dart';
+import 'corporate_email_centre.dart';
 import 'scoped_administration.dart';
 import '../widgets/modern_admin_overview.dart';
 import '../widgets/admin_analytics.dart';
@@ -1589,6 +1590,12 @@ class _AdminDashboardState extends State<AdminDashboard>
               tooltip: 'Send notification',
               onPressed: _showNotificationComposer,
               icon: const Icon(Icons.notifications_none, color: adminInk)),
+          IconButton(
+              tooltip: 'Corporate Email Centre',
+              onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                      builder: (_) => const CorporateEmailCentre())),
+              icon: const Icon(Icons.mail_outline, color: adminInk)),
           const AppReloadButton(color: adminInk),
           const SizedBox(width: 16),
           const CircleAvatar(
@@ -4749,6 +4756,10 @@ class _AdminDashboardState extends State<AdminDashboard>
           ),
           _actionButton('Notifications', Icons.notifications_active_outlined,
               _showNotificationComposer),
+          _actionButton('Email Centre', Icons.mail_outline, () {
+            Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const CorporateEmailCentre()));
+          }),
         ],
       ),
     );

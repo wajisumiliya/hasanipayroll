@@ -42,6 +42,9 @@ import { createMailTransporter } from "./mail-transport.js";
 import { installDataApi, withDatabaseIdentity, claimsForRequest } from "./data-api.js";
 import { ensureAdministrationSchema } from "./administration-schema.js";
 import { startNotificationEmailWorker } from "./notification-email.js";
+import { installCorporateEmailApi } from "./corporate-email-api.js";
+import { startCorporateEmailWorker } from "./corporate-email-queue.js";
+import { emailConfig, sendCorporateOtp } from "./cloudflare-email.js";
 import { ensureApplicationSchema, startPayslipReleaseWorker } from "./application-schema.js";
 import { installNotificationApi } from "./notification-api.js";
 import { startBirthdayWishWorker } from "./birthday-wishes.js";
@@ -3199,6 +3202,12 @@ async function sendOtpEmail({
   name,
   otp,
 }) {
+  const corporateConfig = emailConfig();
+  if (corporateConfig.provider === "cloudflare" && corporateConfig.otpEnabled) {
+    // No redirect to the pilot recipient or fallback after an ambiguous send.
+    await sendCorporateOtp(corporateConfig, { email, otp, expiresMinutes: OTP_EXPIRES_MINUTES });
+    return;
+  }
   const resendApiKey = String(process.env.RESEND_API_KEY || "")
     .replace(/['"\r\n]/g, "")
     .trim();
@@ -4344,6 +4353,7 @@ installDataApi(app, {
   wakePayslipRelease: () => payslipReleaseWorker?.wake(),
 });
 installNotificationApi(app, { pool, authenticate });
+installCorporateEmailApi(app, { pool, authenticate });
 installSalaryReportApi(app, { pool, authenticate });
 installEmployeeWelfareApi(app, { pool, authenticate });
 installSalaryReportAssignmentsApi(app, { pool, authenticate });
@@ -4501,7 +4511,10 @@ async function startServer() {
   workspaceBranchReporter.start();
   void workspaceBranchReporter.publish().catch(()=>{});
   payslipReleaseWorker = startPayslipReleaseWorker(pool);
-  startNotificationEmailWorker(pool);
+  // A configured Cloudflare channel replaces only the legacy notification email
+  // worker. Existing push/inbox delivery and password recovery remain independent.
+  if (process.env.EMAIL_PROVIDER !== "cloudflare") startNotificationEmailWorker(pool);
+  startCorporateEmailWorker(pool);
   startBirthdayWishWorker(pool);
   startAnniversaryWishWorker(pool);
   const hashPassword = (password) => bcrypt.hash(password, 12);
