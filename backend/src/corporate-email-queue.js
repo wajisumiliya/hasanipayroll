@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { emailConfig, normalizeEmail, maySend, verifiedDestinations, sendCloudflareEmail } from './cloudflare-email.js';
-import { employeeCategories } from './corporate-email-templates.js';
+import { employeeCategories, renderCorporateEmail } from './corporate-email-templates.js';
 
 const queue='app_private.corporate_email_v1_queue';
 const audit='app_private.corporate_email_v1_audit';
@@ -29,11 +29,13 @@ export function eligibleEmployee(row, category) {
 }
 export async function employeeEligibility(db, ids) {
   return (await db.query(`
-    SELECT e.employee_id,e.name,e.email,e.branch_id::text AS branch_id,e.is_active,
+    SELECT e.employee_id,e.name,e.email,e.branch_id::text AS branch_id,
+      coalesce(b.name,e.branch_id::text) AS branch_name,e.is_active,
       coalesce(p.enabled_types,ARRAY[]::text[]) AS enabled_types,
       NOT EXISTS (SELECT 1 FROM public.employees other WHERE other.employee_id<>e.employee_id
         AND lower(trim(other.email))=lower(trim(e.email))) AS unique_address
     FROM public.employees e LEFT JOIN ${preferences} p ON p.employee_id=e.employee_id
+      LEFT JOIN public.branches b ON b.id::text=e.branch_id::text
     WHERE e.employee_id=ANY($1::text[]) ORDER BY e.employee_id`,[ids])).rows;
 }
 export async function addDraft(db,{category,employeeId=null,recipient,reference,sourceId=null,sourceMonth=null,actor,dedupeKey}) {
@@ -159,20 +161,24 @@ export async function drainCorporateEmail(pool,config,{fetcher=fetch,limit=20}={
         claimed_until=now()+interval '5 minutes',updated_at=now()
         FROM candidate c WHERE q.id=c.id RETURNING q.*),
       logged AS (INSERT INTO ${audit}(queue_id,actor,action) SELECT id,'email-worker','claimed' FROM changed)
-      SELECT * FROM changed`,[!config.testMode,token]);
+      SELECT changed.*,to_char(changed.source_month,'YYYY-MM-DD') AS source_month_iso FROM changed`,[!config.testMode,token]);
     const row=claim.rows[0];
     if(!row) break;
     let result={status:'blocked',code:'NOT_ELIGIBLE'};
     try {
+      let current=null;
       let eligible=maySend(config,row.category,row.recipient)&&verified.has(normalizeEmail(row.recipient));
       if(row.employee_id){
-        const current=(await employeeEligibility(pool,[row.employee_id]))[0];
+        current=(await employeeEligibility(pool,[row.employee_id]))[0];
         eligible=eligible&&eligibleEmployee(current,row.category)&&normalizeEmail(current.email)===row.recipient&&
           await sourceStillValid(pool,row);
       } else {
         eligible=eligible&&row.recipient===config.testRecipient&&['test','management_report','device_offline'].includes(row.category);
       }
-      if(eligible && await reserveLegacySource(pool,row)) result=await sendCloudflareEmail(config,row.recipient,row.category,{fetcher,verified});
+      if(eligible && await reserveLegacySource(pool,row)) {
+        const message=renderCorporateEmail(row.category,{employee:current,sourceMonth:row.source_notification_id?row.source_month_iso:null});
+        result=await sendCloudflareEmail(config,row.recipient,row.category,{fetcher,verified,message});
+      }
     } catch { result={status:'unknown',code:'PROCESSING_INTERRUPTED'}; }
     if(result.status==='retry' && row.attempts>=5) result={status:'failed',code:'RATE_LIMIT_RETRY_EXHAUSTED'};
     await pool.query(`
