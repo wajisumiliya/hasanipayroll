@@ -52,10 +52,29 @@ export function installCorporateEmailApi(app,{pool,authenticate,env=process.env,
     return result;
   },{requiresSchema:false}));
   app.get(base+'/preview',authenticate,run(async(req)=>{
-    const category=String(req.query.category||'');
+    let category=String(req.query.category||'');
+    let employeeId=String(req.query.employee_id||''), sourceMonth=null, queued=null;
+    const queueId=String(req.query.queue_id||'');
+    if(queueId){
+      if(!validUuid(queueId)||employeeId) reject('Choose a valid queued email.');
+      if(!await schemaReady(pool)) reject('Email schema is not installed.',503);
+      queued=(await pool.query(`SELECT category,employee_id,recipient,source_notification_id,
+        to_char(source_month,'YYYY-MM-DD') AS source_month FROM ${queue} WHERE id=$1`,[queueId])).rows[0];
+      if(!queued) reject('Email record not found.',404);
+      category=queued.category;employeeId=queued.employee_id||'';
+      sourceMonth=queued.source_notification_id?queued.source_month:null;
+    }
     if(!Object.hasOwn(categoryTemplates,category)&&category!=='test'||category==='password_reset') reject('Choose a valid email template.');
-    const {subject,text,preview}=renderCorporateEmail(category);
-    return {subject,text,body:preview.body,show_portal:preview.showPortal};
+    let employee=null;
+    if(employeeId){
+      if(!validEmployee(employeeId)||!employeeCategories.includes(category)) reject('Choose an employee email template.');
+      if(!queued&&!await schemaReady(pool)) reject('Email schema is not installed.',503);
+      employee=(await employeeEligibility(pool,[employeeId]))[0];
+      if(!employee) reject('Employee not found.',404);
+      if(queued&&normalizeEmail(employee.email)!==queued.recipient) reject('Employee email has changed. Review the recipient.',409);
+    }
+    const {subject,text,preview}=renderCorporateEmail(category,{employee,sourceMonth});
+    return {subject,text,body:preview.body,show_portal:preview.showPortal,greeting:preview.greeting,details:preview.details};
   },{requiresSchema:false}));
   app.get(base+'/recipients',authenticate,run(async(req,user,config)=>{
     const search=String(req.query.search||'').trim().slice(0,100);
