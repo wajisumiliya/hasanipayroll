@@ -666,7 +666,7 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                          'Hasani Group Payroll · payroll@hasanione.com',
+                          'From: Hasani Group Payroll · payroll@hasanione.com',
                           style: TextStyle(color: _muted)),
                       const SizedBox(height: 14),
                       Text(_label(_preview!['subject']),
