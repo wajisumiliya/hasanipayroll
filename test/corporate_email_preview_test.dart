@@ -15,6 +15,12 @@ void main() {
               preview: {
                 'subject': 'Payroll notification',
                 'body': 'Please review your payroll record.',
+                'greeting': 'Dear Fixture Employee,',
+                'details': [
+                  {'label': 'Employee ID', 'value': 'EMP001'},
+                  {'label': 'Branch', 'value': 'Fixture Branch'},
+                  {'label': 'Payroll period', 'value': 'December 2026'},
+                ],
                 'show_portal': true,
               },
             ),
@@ -29,6 +35,10 @@ void main() {
       'assets/hasani_books_logo_card.jpg',
     );
     expect(find.text('Payroll notification'), findsOneWidget);
+    expect(find.text('Dear Fixture Employee,'), findsOneWidget);
+    expect(find.text('EMP001'), findsOneWidget);
+    expect(find.text('Fixture Branch'), findsOneWidget);
+    expect(find.text('December 2026'), findsOneWidget);
     expect(find.text('Open payroll portal →'), findsOneWidget);
     expect(find.text('Private & confidential'), findsOneWidget);
     expect(tester.takeException(), isNull);

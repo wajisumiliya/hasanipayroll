@@ -46,7 +46,7 @@ test('corporate template uses original logo, responsive email layout and secure 
     assert.match(m.html,/name="viewport"/);
     assert.match(m.html,/Private &amp; confidential/);
     assert.equal(m.preview.showPortal,category!=='test');
-    assert.ok(m.text.startsWith(m.preview.body));
+    assert.ok(m.text.includes(m.preview.body));
     assert.equal(m.html.includes('Open payroll portal'),category!=='test');
     assert.equal(m.html.includes('https://www.hasanione.com/payroll/'),category!=='test');
   }
@@ -161,4 +161,25 @@ test('preview returns safe presentation fields and preserves plain text fallback
   assert.ok(normal.payload.text.includes('https://www.hasanione.com/payroll/'));
   assert.equal((await get('test')).payload.show_portal,false);
   assert.equal((await get('password_reset')).code,400);
+});
+
+test('employee context creates escaped personal greeting and limited identity details',()=>{
+  const employee={name:'A & B <script>',employee_id:'E001',branch_id:'FIX_A',branch_name:'Branch A',email:'secret@example.test',bank_account:'987654',salary:'99999'};
+  const m=renderCorporateEmail('payslip',{employee,sourceMonth:'2026-12-01'});
+  assert.equal(m.preview.greeting,'Dear A & B <script>,');
+  assert.deepEqual(m.preview.details,[{label:'Employee ID',value:'E001'},{label:'Branch',value:'Branch A'},{label:'Payroll period',value:'December 2026'}]);
+  assert.match(m.html,/Dear A &amp; B &lt;script&gt;,/);
+  assert.match(m.text,/Dear A & B <script>,/);
+  assert.doesNotMatch(m.html,/<script>|secret@example|987654|99999/);
+  assert.doesNotMatch(m.text,/secret@example|987654|99999/);
+  assert.match(m.text,/Payroll period: December 2026/);
+  for(const category of ['test','device_offline','management_report']){
+    const n=renderCorporateEmail(category,{employee,sourceMonth:'2026-12-01'});
+    assert.equal(n.preview.greeting,'Dear Payroll Administrator,');
+    assert.deepEqual(n.preview.details,[]);
+    assert.doesNotMatch(n.text,/E001|Branch A|December 2026/);
+  }
+  assert.deepEqual(renderCorporateEmail('announcement',{employee,sourceMonth:'2026-12-01'}).preview.details.map(r=>r.label),['Employee ID','Branch']);
+  assert.equal(renderCorporateEmail('payslip',{employee:{name:'\r\n\t'}}).preview.greeting,'Dear employee,');
+  assert.equal(renderCorporateEmail('payslip',{employee,sourceMonth:'invalid'}).preview.details.length,2);
 });

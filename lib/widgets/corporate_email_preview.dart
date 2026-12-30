@@ -17,6 +17,10 @@ class CorporateEmailPreview extends StatelessWidget {
     final showPortal = preview['show_portal'] as bool? ??
         plain.contains('https://www.hasanione.com/payroll/');
     final subject = preview['subject']?.toString() ?? '';
+    final greeting = preview['greeting']?.toString() ?? 'Hello,';
+    final rawDetails = preview['details'];
+    final details = <Map>[];
+    if (rawDetails is List) details.addAll(rawDetails.whereType<Map>());
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640),
@@ -94,7 +98,7 @@ class CorporateEmailPreview extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 20),
-                        const Text('Hello,', style: TextStyle(color: _navy)),
+                        Text(greeting, style: const TextStyle(color: _navy)),
                         const SizedBox(height: 10),
                         Text(
                           body,
@@ -104,6 +108,46 @@ class CorporateEmailPreview extends StatelessWidget {
                             height: 1.6,
                           ),
                         ),
+                        if (details.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF5F7FB),
+                              border: Border.all(color: _line),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final detail in details)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          detail['label'].toString(),
+                                          style: const TextStyle(
+                                            color: _muted,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                        Text(
+                                          detail['value'].toString(),
+                                          style: const TextStyle(
+                                            color: _navy,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
                         if (showPortal) ...[
                           const SizedBox(height: 20),
                           Container(
