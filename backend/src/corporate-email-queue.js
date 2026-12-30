@@ -2,6 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { emailConfig, normalizeEmail, maySend, verifiedDestinations, sendCloudflareEmail } from './cloudflare-email.js';
 import { employeeCategories, renderCorporateEmail } from './corporate-email-templates.js';
 
+import { getAdminConfirmations, isAdminConfirmed, sendSmtp2goEmail } from './smtp2go-email.js';
+import { sendBrevoEmail } from './brevo-email.js';
+
 const queue='app_private.corporate_email_v1_queue';
 const audit='app_private.corporate_email_v1_audit';
 const preferences='app_private.corporate_email_v1_preferences';
@@ -56,7 +59,7 @@ export function sourceKey(category, employeeId, notificationId, month) {
     ? ['payroll',category,employeeId,month] : ['source',category,employeeId,notificationId]);
 }
 export async function stageCorporateEvents(pool,config,{limit=200}={}) {
-  if(config.provider!=='cloudflare' || !config.stageEvents) return 0;
+  if(!['cloudflare','smtp2go','brevo'].includes(config.provider) || !config.stageEvents) return 0;
   // Use the existing durable notification outbox, not a new trigger on payroll.
   // Only events after the explicitly applied migration are eligible. Existing SMTP
   // attempts are not replayed. Payslips must reference an actual released month.
@@ -146,9 +149,9 @@ export async function recoverAmbiguous(pool) {
     INSERT INTO ${audit}(queue_id,actor,action) SELECT id,'email-worker','unknown' FROM changed`);
 }
 export async function drainCorporateEmail(pool,config,{fetcher=fetch,limit=20}={}) {
-  if(config.provider!=='cloudflare'||!config.enabled||!config.configured) return 0;
+  if(!['cloudflare','smtp2go','brevo'].includes(config.provider)||!config.enabled||!config.configured) return 0;
   // A failure to read verified recipients must not claim or send anything.
-  const verified=await verifiedDestinations(config,fetcher);
+  const verified=config.provider==='cloudflare'?await verifiedDestinations(config,fetcher):null;
   await recoverAmbiguous(pool);
   let handled=0;
   for(let i=0;i<limit;i++){
@@ -167,17 +170,31 @@ export async function drainCorporateEmail(pool,config,{fetcher=fetch,limit=20}={
     let result={status:'blocked',code:'NOT_ELIGIBLE'};
     try {
       let current=null;
-      let eligible=maySend(config,row.category,row.recipient)&&verified.has(normalizeEmail(row.recipient));
+      let eligible=maySend(config,row.category,row.recipient)&&(['smtp2go','brevo'].includes(config.provider)||verified.has(normalizeEmail(row.recipient)));
       if(row.employee_id){
         current=(await employeeEligibility(pool,[row.employee_id]))[0];
         eligible=eligible&&eligibleEmployee(current,row.category)&&normalizeEmail(current.email)===row.recipient&&
           await sourceStillValid(pool,row);
+        if(eligible&&['smtp2go','brevo'].includes(config.provider)) {
+          const confirmations=await getAdminConfirmations(pool,[row.employee_id]);
+          eligible=isAdminConfirmed(confirmations.get(row.employee_id),row.employee_id,row.recipient);
+        }
       } else {
         eligible=eligible&&row.recipient===config.testRecipient&&['test','management_report','device_offline'].includes(row.category);
       }
+      if(eligible&&['smtp2go','brevo'].includes(config.provider)) {
+        // Do not replay approvals made under the previous provider.
+        const approval=await pool.query(`SELECT detail->>'provider' AS provider FROM ${audit}
+          WHERE queue_id=$1 AND action='approved' ORDER BY id DESC LIMIT 1`,[row.id]);
+        eligible=approval.rows[0]?.provider===config.provider;
+      }
       if(eligible && await reserveLegacySource(pool,row)) {
         const message=renderCorporateEmail(row.category,{employee:current,sourceMonth:row.source_notification_id?row.source_month_iso:null});
-        result=await sendCloudflareEmail(config,row.recipient,row.category,{fetcher,verified,message});
+        result=config.provider==='brevo'
+          ?await sendBrevoEmail(config,row.recipient,row.category,{fetcher,authorized:true,message})
+          :config.provider==='smtp2go'
+            ?await sendSmtp2goEmail(config,row.recipient,row.category,{fetcher,authorized:true,message})
+            :await sendCloudflareEmail(config,row.recipient,row.category,{fetcher,verified,message});
       }
     } catch { result={status:'unknown',code:'PROCESSING_INTERRUPTED'}; }
     if(result.status==='retry' && row.attempts>=5) result={status:'failed',code:'RATE_LIMIT_RETRY_EXHAUSTED'};
@@ -195,7 +212,7 @@ export async function drainCorporateEmail(pool,config,{fetcher=fetch,limit=20}={
 }
 export function startCorporateEmailWorker(pool,env=process.env) {
   // Off by default. No DDL, provider calls or queue processing in the default configuration.
-  if(env.EMAIL_PROVIDER!=='cloudflare') return;
+  if(!['cloudflare','smtp2go','brevo'].includes(env.EMAIL_PROVIDER)) return;
   let running=false;
   const tick=async()=>{
     if(running) return;

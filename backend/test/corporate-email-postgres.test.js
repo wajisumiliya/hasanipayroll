@@ -53,6 +53,12 @@ test('corporate email isolated PostgreSQL migration, approval, queue and rollbac
         {email:'pending@example.test',verified:null},
       ]}));
       const payload=JSON.parse(options.body);sent.push(payload);
+      if(url==='https://api.brevo.com/v3/smtp/email') {
+        assert.equal(options.headers['api-key'],'brevo-fixture');
+        return new Response(JSON.stringify({messageId:'<brevo-fixture@example.test>'}),{status:201});
+      }
+      if(url==='https://api.smtp2go.com/v3/email/send')
+        return new Response(JSON.stringify({data:{succeeded:1,failed:0,email_id:'smtp-fixture'}}));
       return new Response(JSON.stringify({success:true,result:{message_id:'fixture',delivered:[payload.to]}}));
     };
     const app=express();app.use(express.json());
@@ -120,6 +126,69 @@ test('corporate email isolated PostgreSQL migration, approval, queue and rollbac
     assert.equal((await call('/approve',{ids:[unverified.id],confirmed:true})).status,409);
     assert.equal(sent.length,2);
     assert.ok((await call('/audit')).data.rows.length>0);
+    // SMTP2GO uses confirmation in Payroll, not a provider verification link.
+    env.EMAIL_PROVIDER='smtp2go';env.SMTP2GO_API_KEY='api-fixture';
+    assert.equal((await call('/approve',{ids:[unverified.id],confirmed:true})).status,409);
+    const confirmation={employee_id:'FIX_E2',expected_email:'pending@example.test',confirmed:true};
+    assert.equal((await call('/recipient-confirmation',confirmation,'employee')).status,403);
+    assert.equal((await call('/recipient-confirmation',{...confirmation,expected_email:'wrong@example.test'})).status,409);
+    assert.equal((await call('/recipient-confirmation',confirmation)).status,200);
+    assert.equal(sent.length,2);
+    assert.equal((await call('/recipients?search=FIX_E2')).data.rows[0].verification,'admin_confirmed');
+    assert.equal((await call('/approve',{ids:[unverified.id],confirmed:true})).status,200);
+    assert.equal(await drainCorporateEmail(pool,emailConfig(env),{fetcher}),1);
+    assert.equal(sent.length,3);
+    assert.deepEqual(sent[2].to,['pending@example.test']);
+    assert.match(sent[2].text_body,/Dear Fixture Two,/);
+    assert.equal((await call('/status')).data.counts.queued,1);
+    assert.equal((await call('/draft',{category:'announcement',reference:'REF-2',employee_ids:['FIX_E2'],confirmed:true})).data.created,1);
+    const pending=(await call('/status')).data.rows.find(r=>r.reference==='REF-2');
+    assert.equal((await call('/approve',{ids:[pending.id],confirmed:true})).status,200);
+    assert.equal((await call('/recipient-confirmation',{...confirmation,confirmed:false})).status,200);
+    assert.equal(await drainCorporateEmail(pool,emailConfig(env),{fetcher}),1);
+    assert.equal(sent.length,3);
+    assert.equal((await call('/status')).data.rows.find(r=>r.id===pending.id).status,'blocked');
+    assert.equal((await call('/recipient-confirmation',confirmation)).status,200);
+    await pool.query("UPDATE public.employees SET email='changed@example.test' WHERE employee_id='FIX_E2'");
+    assert.equal((await call('/recipients?search=FIX_E2')).data.rows[0].verification,'admin_required');
+    // Brevo reuses administrator confirmation, not Cloudflare verification.
+    env.EMAIL_PROVIDER='brevo';env.BREVO_API_KEY='brevo-fixture';
+    assert.equal((await call('/status')).data.configured,true);
+    assert.doesNotMatch(JSON.stringify((await call('/status')).data),/brevo-fixture/);
+    const updatedConfirmation={...confirmation,expected_email:'changed@example.test'};
+    assert.equal((await call('/recipient-confirmation',updatedConfirmation)).status,200);
+    assert.equal((await call('/draft',{category:'announcement',reference:'REF-BREVO',employee_ids:['FIX_E2'],confirmed:true})).data.created,1);
+    const brevoId=(await call('/status')).data.rows.find(r=>r.reference==='REF-BREVO').id;
+    assert.equal((await call('/approve',{ids:[brevoId],confirmed:true})).status,200);
+    const brevoOnlyFetcher=async(url,options)=>{
+      assert.equal(url,'https://api.brevo.com/v3/smtp/email');
+      return fetcher(url,options);
+    };
+    assert.equal(await drainCorporateEmail(pool,emailConfig(env),{fetcher:brevoOnlyFetcher}),1);
+    assert.equal(sent.length,4);
+    assert.deepEqual(sent[3].to,[{email:'changed@example.test'}]);
+    assert.deepEqual(sent[3].sender,{email:'payroll@hasanione.com',name:'Hasani Group Payroll'});
+    assert.match(sent[3].textContent,/Dear Fixture Two,/);
+    assert.match(sent[3].htmlContent,/Fixture Branch B/);
+    assert.equal((await call('/status')).data.rows.find(r=>r.id===brevoId).status,'queued');
+    // Changed email or revoked confirmation after approval blocks before any request.
+    assert.equal((await call('/draft',{category:'announcement',reference:'REF-BREVO-2',employee_ids:['FIX_E2'],confirmed:true})).data.created,1);
+    const second=(await call('/status')).data.rows.find(r=>r.reference==='REF-BREVO-2').id;
+    assert.equal((await call('/approve',{ids:[second],confirmed:true})).status,200);
+    assert.equal((await call('/recipient-confirmation',{...updatedConfirmation,confirmed:false})).status,200);
+    assert.equal(await drainCorporateEmail(pool,emailConfig(env),{fetcher:brevoOnlyFetcher}),1);
+    assert.equal(sent.length,4);
+    assert.equal((await call('/status')).data.rows.find(r=>r.id===second).status,'blocked');
+    // Newly selected providers cannot replay approval from a previous provider.
+    env.EMAIL_PROVIDER='smtp2go';
+    assert.equal((await call('/recipient-confirmation',updatedConfirmation)).status,200);
+    assert.equal((await call('/draft',{category:'announcement',reference:'REF-OLD-PROVIDER',employee_ids:['FIX_E2'],confirmed:true})).data.created,1);
+    const oldProviderId=(await call('/status')).data.rows.find(r=>r.reference==='REF-OLD-PROVIDER').id;
+    assert.equal((await call('/approve',{ids:[oldProviderId],confirmed:true})).status,200);
+    env.EMAIL_PROVIDER='brevo';
+    assert.equal(await drainCorporateEmail(pool,emailConfig(env),{fetcher:brevoOnlyFetcher}),1);
+    assert.equal(sent.length,4);
+    assert.equal((await call('/status')).data.rows.find(r=>r.id===oldProviderId).status,'blocked');
     // No payroll mutations except fixture's explicit publication change.
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM public.payroll')).rows[0].n,1);
   } finally {

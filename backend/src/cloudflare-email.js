@@ -9,24 +9,28 @@ const on = value => value === 'true';
 export function emailConfig(env = process.env) {
   const accountId = String(env.CLOUDFLARE_ACCOUNT_ID || '').trim();
   const token = String(env.CLOUDFLARE_EMAIL_API_TOKEN || '').trim();
-  const configured = /^[a-f0-9]{32}$/i.test(accountId) && Boolean(token);
+  const provider = ['cloudflare','smtp2go','brevo'].includes(env.EMAIL_PROVIDER) ? env.EMAIL_PROVIDER : 'legacy';
+  const smtp2goApiKey = String(env.SMTP2GO_API_KEY || '').trim();
+  const brevoApiKey = String(env.BREVO_API_KEY || '').trim();
+  const cloudflareConfigured = /^[a-f0-9]{32}$/i.test(accountId) && Boolean(token);
+  const configured = provider === 'brevo' ? Boolean(brevoApiKey) : provider === 'smtp2go' ? Boolean(smtp2goApiKey) : cloudflareConfigured;
   return {
-    provider: env.EMAIL_PROVIDER === 'cloudflare' ? 'cloudflare' : 'legacy',
+    provider,
     enabled: on(env.EMAIL_ENABLED), testMode: env.EMAIL_TEST_MODE !== 'false',
     bulkEnabled: on(env.EMAIL_BULK_ENABLED), stageEvents: on(env.EMAIL_EVENT_STAGING),
     otpEnabled: on(env.EMAIL_OTP_ENABLED), testRecipient: normalizeEmail(env.EMAIL_TEST_RECIPIENT),
-    accountId, token, configured,
+    accountId, token, smtp2goApiKey, brevoApiKey, configured,
     from: {address:'payroll@hasanione.com', name:'Hasani Group Payroll'},
   };
 }
 export function maySend(config, category, recipient) {
-  return config.provider === 'cloudflare' && config.configured && config.enabled &&
+  return ['cloudflare','smtp2go','brevo'].includes(config.provider) && config.configured && config.enabled &&
     Boolean(normalizeEmail(recipient)) && (category === 'test'
       ? normalizeEmail(recipient) === config.testRecipient
-      : !config.testMode && (category !== 'password_reset' || config.otpEnabled));
+      : !config.testMode && (category !== 'password_reset' || (config.provider === 'cloudflare' && config.otpEnabled)));
 }
 function endpoint(config, path) {
-  if (!config.configured || !/^[a-f0-9]{32}$/i.test(config.accountId)) throw new Error('Cloudflare email is not configured');
+  if (config.provider !== 'cloudflare' || !config.configured || !/^[a-f0-9]{32}$/i.test(config.accountId)) throw new Error('Cloudflare email is not configured');
   return 'https://api.cloudflare.com/client/v4/accounts/'+config.accountId+path;
 }
 async function request(config, path, fetcher, body) {
@@ -56,7 +60,7 @@ export async function verifiedDestinations(config, fetcher = fetch) {
 }
 export async function sendCloudflareEmail(config, recipient, category, {fetcher=fetch, verified, message} = {}) {
   const to = normalizeEmail(recipient);
-  if (!maySend(config,category,to) || !verified?.has(to)) return {status:'blocked',code:'NOT_ELIGIBLE'};
+  if (config.provider !== 'cloudflare' || !maySend(config,category,to) || !verified?.has(to)) return {status:'blocked',code:'NOT_ELIGIBLE'};
   const payload = message || renderCorporateEmail(category);
   let response, data;
   try {

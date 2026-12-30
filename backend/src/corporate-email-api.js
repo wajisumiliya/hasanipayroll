@@ -2,6 +2,8 @@ import { emailConfig, normalizeEmail, verifiedDestinations, maySend } from './cl
 import { categoryTemplates, employeeCategories, manualCategories, staffCategories, renderCorporateEmail } from './corporate-email-templates.js';
 import { schemaReady, employeeEligibility, eligibleEmployee, addDraft, manualKey, withTransaction, stageCorporateEvents } from './corporate-email-queue.js';
 
+import { addressHash, getAdminConfirmations, isAdminConfirmed } from './smtp2go-email.js';
+
 const base='/api/admin/corporate-email';
 const queue='app_private.corporate_email_v1_queue';
 const audit='app_private.corporate_email_v1_audit';
@@ -91,9 +93,29 @@ export function installCorporateEmailApi(app,{pool,authenticate,env=process.env,
     if(req.query.verify==='true'&&config.provider==='cloudflare'&&config.configured){
       try{verified=await verifiedDestinations(config,fetcher);}catch{/* fail closed */}
     }
-    return {verification_available:verified!==null,rows:rows.map(row=>({...row,
+    const adminMode=['smtp2go','brevo'].includes(config.provider);
+    const confirmations=adminMode?await getAdminConfirmations(pool,rows.map(row=>row.employee_id)):new Map();
+    return {verification_available:adminMode||verified!==null,rows:rows.map(row=>({...row,
       verification:!normalizeEmail(row.email)?(row.email?'invalid':'missing'):
-        !row.unique_address?'duplicate':verified===null?'unknown':verified.has(normalizeEmail(row.email))?'verified':'unverified'}))};
+        !row.unique_address?'duplicate':adminMode?(isAdminConfirmed(confirmations.get(row.employee_id),row.employee_id,row.email)?'admin_confirmed':'admin_required'):verified===null?'unknown':verified.has(normalizeEmail(row.email))?'verified':'unverified'}))};
+  }));
+  app.post(base+'/recipient-confirmation',authenticate,run(async(req,user,config)=>{
+    if(!['smtp2go','brevo'].includes(config.provider)) reject('Administrator confirmation is not available for this provider.',409);
+    const {employee_id:employeeId,expected_email:expectedEmail,confirmed}=req.body||{};
+    if(!validEmployee(employeeId)||typeof confirmed!=='boolean'||!normalizeEmail(expectedEmail))
+      reject('Select an employee and confirm the current email address.');
+    await withTransaction(pool,async(db)=>{
+      await db.query('SELECT employee_id FROM public.employees WHERE employee_id=$1 FOR UPDATE',[employeeId]);
+      const employee=(await employeeEligibility(db,[employeeId]))[0];
+      if(!employee||normalizeEmail(employee.email)!==normalizeEmail(expectedEmail))
+        reject('Employee email has changed. Refresh and review the address.',409);
+      if(confirmed&&(employee.is_active!==true||employee.unique_address!==true))
+        reject('An active employee with a unique email address is required.',409);
+      await db.query(`INSERT INTO ${audit}(actor,action,detail) VALUES($1,$2,
+        jsonb_build_object('employee_id',$3::text,'address_hash',$4::text))`,
+        [user,confirmed?'recipient_confirmed':'recipient_revoked',employeeId,addressHash(employeeId,employee.email)]);
+    });
+    return {verification:confirmed?'admin_confirmed':'admin_required'};
   }));
   app.post(base+'/preferences',authenticate,run(async(req,user)=>{
     const {employee_id:employeeId,enabled_types:types}=req.body||{};
@@ -140,29 +162,32 @@ export function installCorporateEmailApi(app,{pool,authenticate,env=process.env,
     });
   }));
   app.post(base+'/stage',authenticate,run(async(req,user,config)=>{
-    if(config.provider!=='cloudflare'||!config.stageEvents) reject('Event staging is disabled in Render.',409);
+    if(!['cloudflare','smtp2go','brevo'].includes(config.provider)||!config.stageEvents) reject('Event staging is disabled in Render.',409);
     return {created:await stageCorporateEvents(pool,config)};
   }));
   app.post(base+'/approve',authenticate,run(async(req,user,config)=>{
     const ids=idList(req.body?.ids);
     if(req.body?.confirmed!==true) reject('Review and confirm the selected recipients and templates.');
-    if(!config.enabled||config.provider!=='cloudflare'||!config.configured) reject('Sending is disabled or not configured.',409);
+    if(!config.enabled||!['cloudflare','smtp2go','brevo'].includes(config.provider)||!config.configured) reject('Sending is disabled or not configured.',409);
     if(ids.length>1&&!config.bulkEnabled) reject('Bulk approval is disabled.',409);
     const when=schedule(req.body?.scheduled_at);
-    const verified=await verifiedDestinations(config,fetcher);
+    const verified=config.provider==='cloudflare'?await verifiedDestinations(config,fetcher):null;
     return withTransaction(pool,async(db)=>{
       const rows=(await db.query(`SELECT id,recipient,category,employee_id,status FROM ${queue} WHERE id=ANY($1::uuid[]) FOR UPDATE`,[ids])).rows;
-      if(rows.length!==ids.length||rows.some(row=>row.status!=='draft'||!maySend(config,row.category,row.recipient)||!verified.has(normalizeEmail(row.recipient)))) reject('One or more items are not eligible for approval. Check verified recipients and test mode.',409);
+      if(rows.length!==ids.length||rows.some(row=>row.status!=='draft'||!maySend(config,row.category,row.recipient)||(verified!==null&&!verified.has(normalizeEmail(row.recipient))))) reject('One or more items are not eligible for approval. Check verified recipients and test mode.',409);
       const employees=await employeeEligibility(db,rows.filter(r=>r.employee_id).map(r=>r.employee_id));
+      const confirmations=['smtp2go','brevo'].includes(config.provider)?await getAdminConfirmations(db,employees.map(e=>e.employee_id)):new Map();
       for(const row of rows){
         if(row.employee_id){
           const employee=employees.find(e=>e.employee_id===row.employee_id);
           if(!eligibleEmployee(employee,row.category)||normalizeEmail(employee.email)!==row.recipient) reject('Employee email or preference has changed.',409);
+          if(['smtp2go','brevo'].includes(config.provider)&&!isAdminConfirmed(confirmations.get(row.employee_id),row.employee_id,row.recipient))
+            reject('Administrator confirmation required for this employee email.',409);
         } else if(row.recipient!==config.testRecipient) reject('Configured management or test recipient has changed.',409);
       }
       await db.query(`WITH changed AS (UPDATE ${queue} SET status='approved',approved_by=$2,approved_at=now(),
         available_at=$3,updated_at=now() WHERE id=ANY($1::uuid[]) RETURNING id)
-        INSERT INTO ${audit}(queue_id,actor,action) SELECT id,$2,'approved' FROM changed`,[ids,user,when]);
+        INSERT INTO ${audit}(queue_id,actor,action,detail) SELECT id,$2,'approved',jsonb_build_object('provider',$4::text) FROM changed`,[ids,user,when,config.provider]);
       return {approved:rows.length};
     });
   }));
