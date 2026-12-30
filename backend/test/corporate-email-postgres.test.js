@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
+import { dropFixtureDatabase } from './fixtures/database-cleanup.js';
 import { emailConfig } from '../src/cloudflare-email.js';
 import { installCorporateEmailApi } from '../src/corporate-email-api.js';
 import { drainCorporateEmail, stageCorporateEvents, schemaReady } from '../src/corporate-email-queue.js';
@@ -15,9 +16,10 @@ test('corporate email isolated PostgreSQL migration, approval, queue and rollbac
   const {default:express}=await import('express');
   const bootstrap=new pg.Pool({connectionString:url.toString()});
   const db='hasani_corporate_email_v1_test';
-  let pool,server;
+  let pool,server,created=false;
   try {
     await bootstrap.query('CREATE DATABASE '+db);
+    created=true;
     url.pathname='/'+db;
     pool=new pg.Pool({connectionString:url.toString()});
     await pool.query(`
@@ -110,7 +112,10 @@ test('corporate email isolated PostgreSQL migration, approval, queue and rollbac
   } finally {
     if(server) await new Promise(resolve=>server.close(resolve));
     if(pool)await pool.end();
-    await bootstrap.query('DROP DATABASE IF EXISTS '+db+' WITH (FORCE)').catch(()=>{});
-    await bootstrap.end();
+    try {
+      if(created) await dropFixtureDatabase(bootstrap,db);
+    } finally {
+      await bootstrap.end();
+    }
   }
 });

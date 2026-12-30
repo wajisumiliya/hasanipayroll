@@ -666,7 +666,7 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                          'Hasani Payroll System · noreply@hasanione.com',
+                          'From: Hasani Group Payroll · payroll@hasanione.com',
                           style: TextStyle(color: _muted)),
                       const SizedBox(height: 14),
                       Text(_label(_preview!['subject']),
@@ -746,7 +746,7 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             const Icon(Icons.mail_outline, color: _navy),
-                            const Text('noreply@hasanione.com',
+                            const Text('payroll@hasanione.com',
                                 style: TextStyle(
                                     fontWeight: FontWeight.w700, color: _navy)),
                             _statusTag(
