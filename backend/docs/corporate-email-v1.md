@@ -4,7 +4,7 @@
 
 This is a separate, additive corporate email module. It does not change payroll computations, release schedules, attendance punches, existing inbox/push messages, account roles, or the Android attendance projects. The UI uses the existing authenticated Neon API session. Only full payroll administrators (not branch users, employees, reviewer accounts or scoped administrators) can use it.
 
-The Cloudflare adapter uses HTTPS rather than SMTP. The sender is fixed to **Hasani Payroll System <noreply@hasanione.com>**. All sends individually verify the destination against the account's Email Routing destination list; no local flag can bypass verification. The Workers Free plan only supports verified destinations; no paid plan is requested or assumed. There is no inbound mailbox.
+The Cloudflare adapter uses HTTPS rather than SMTP. The sender is fixed to **Hasani Group Payroll <payroll@hasanione.com>**. All sends individually verify the destination against the account's Email Routing destination list; no local flag can bypass verification. The Workers Free plan only supports verified destinations; no paid plan is requested or assumed. The sender address is outbound-only; changing it does not provision an inbox or a reply-to route. Confirm delivery using the administrator pilot before wider rollout.
 
 Official documentation:
 - https://developers.cloudflare.com/email-service/
