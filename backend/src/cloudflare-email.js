@@ -9,21 +9,22 @@ const on = value => value === 'true';
 export function emailConfig(env = process.env) {
   const accountId = String(env.CLOUDFLARE_ACCOUNT_ID || '').trim();
   const token = String(env.CLOUDFLARE_EMAIL_API_TOKEN || '').trim();
-  const provider = ['cloudflare','smtp2go'].includes(env.EMAIL_PROVIDER) ? env.EMAIL_PROVIDER : 'legacy';
+  const provider = ['cloudflare','smtp2go','brevo'].includes(env.EMAIL_PROVIDER) ? env.EMAIL_PROVIDER : 'legacy';
   const smtp2goApiKey = String(env.SMTP2GO_API_KEY || '').trim();
+  const brevoApiKey = String(env.BREVO_API_KEY || '').trim();
   const cloudflareConfigured = /^[a-f0-9]{32}$/i.test(accountId) && Boolean(token);
-  const configured = provider === 'smtp2go' ? Boolean(smtp2goApiKey) : cloudflareConfigured;
+  const configured = provider === 'brevo' ? Boolean(brevoApiKey) : provider === 'smtp2go' ? Boolean(smtp2goApiKey) : cloudflareConfigured;
   return {
     provider,
     enabled: on(env.EMAIL_ENABLED), testMode: env.EMAIL_TEST_MODE !== 'false',
     bulkEnabled: on(env.EMAIL_BULK_ENABLED), stageEvents: on(env.EMAIL_EVENT_STAGING),
     otpEnabled: on(env.EMAIL_OTP_ENABLED), testRecipient: normalizeEmail(env.EMAIL_TEST_RECIPIENT),
-    accountId, token, smtp2goApiKey, configured,
+    accountId, token, smtp2goApiKey, brevoApiKey, configured,
     from: {address:'payroll@hasanione.com', name:'Hasani Group Payroll'},
   };
 }
 export function maySend(config, category, recipient) {
-  return ['cloudflare','smtp2go'].includes(config.provider) && config.configured && config.enabled &&
+  return ['cloudflare','smtp2go','brevo'].includes(config.provider) && config.configured && config.enabled &&
     Boolean(normalizeEmail(recipient)) && (category === 'test'
       ? normalizeEmail(recipient) === config.testRecipient
       : !config.testMode && (category !== 'password_reset' || (config.provider === 'cloudflare' && config.otpEnabled)));
