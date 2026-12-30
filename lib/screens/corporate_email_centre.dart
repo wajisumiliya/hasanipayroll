@@ -746,7 +746,8 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             const Icon(Icons.mail_outline, color: _navy),
-                            const Text('Hasani Group Payroll · payroll@hasanione.com',
+                            const Text(
+                                'Hasani Group Payroll · payroll@hasanione.com',
                                 style: TextStyle(
                                     fontWeight: FontWeight.w700, color: _navy)),
                             _statusTag(
