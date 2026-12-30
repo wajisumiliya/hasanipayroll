@@ -26,7 +26,8 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
   Map<String, dynamic>? _preview;
   bool get _schema => _status['schema_ready'] == true;
   bool get _enabled => _status['enabled'] == true;
-  bool get _adminConfirmation => _status['provider'] == 'smtp2go';
+  bool get _adminConfirmation =>
+      ['smtp2go', 'brevo'].contains(_status['provider']);
   bool get _testMode => _status['test_mode'] != false;
   List<Map<String, dynamic>> _maps(dynamic value) => value is List
       ? value.whereType<Map>().map((r) => Map<String, dynamic>.from(r)).toList()
@@ -120,12 +121,12 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
     }
     if (!mounted) return;
     await _run(() async {
-      final result = await NeonApi.jsonRequest('$_base/recipient-confirmation',
-          body: {
-            'employee_id': employee['employee_id'],
-            'expected_email': employee['email'],
-            'confirmed': confirmed
-          });
+      final result =
+          await NeonApi.jsonRequest('$_base/recipient-confirmation', body: {
+        'employee_id': employee['employee_id'],
+        'expected_email': employee['email'],
+        'confirmed': confirmed
+      });
       if (mounted) {
         setState(() {
           employee['verification'] = result['verification'];
@@ -643,8 +644,9 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                                   ? null
                                   : () => _confirmRecipient(
                                       r, v != 'admin_confirmed'),
-                              child: Text(
-                                  v == 'admin_confirmed' ? 'Revoke' : 'Confirm')),
+                              child: Text(v == 'admin_confirmed'
+                                  ? 'Revoke'
+                                  : 'Confirm')),
                       ])),
                       DataCell(TextButton(
                           onPressed: _busy ? null : () => _preferences(r),
@@ -785,7 +787,11 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                                     ? const Color(0xFF19734E)
                                     : _color('draft')),
                             if (_adminConfirmation)
-                              _statusTag('SMTP2GO', _muted),
+                              _statusTag(
+                                  _status['provider'] == 'brevo'
+                                      ? 'Brevo'
+                                      : 'SMTP2GO',
+                                  _muted),
                             _statusTag(_testMode ? 'Pilot only' : 'Live mode',
                                 _color('draft')),
                             _statusTag(
