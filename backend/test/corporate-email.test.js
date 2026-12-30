@@ -57,7 +57,7 @@ test('failed provider verification fails closed; no send for unverified or nonpi
 test('Cloudflare sender uses documented endpoint, one recipient and safe name',async()=>{
   const result=await sendCloudflareEmail(config,addr,'test',{verified,fetcher:async(url,options)=>{
     assert.match(url,/\/email\/sending\/send$/);assert.equal(options.method,'POST');
-    const body=JSON.parse(options.body);assert.deepEqual(body.from,{address:'noreply@hasanione.com',name:'Hasani Payroll System'});
+    const body=JSON.parse(options.body);assert.deepEqual(body.from,{address:'payroll@hasanione.com',name:'Hasani Group Payroll'});
     assert.equal(body.to,addr);assert.ok(body.html&&body.text);assert.ok(!body.cc&&!body.bcc&&!body.attachments);
     return reply({success:true,result:{message_id:'message-1',delivered:[addr]}});
   }});
@@ -82,7 +82,7 @@ test('OTP is separately gated, never redirected to test email, and never falls b
   await sendCorporateOtp(live,{email:other,otp:'123456',expiresMinutes:5},async(url,options)=>{
     calls++;
     if(url.includes('/routing/'))return dest(other);
-    const body=JSON.parse(options.body);assert.equal(body.to,other);assert.match(body.text,/123456/);
+    const body=JSON.parse(options.body);assert.deepEqual(body.from,{address:'payroll@hasanione.com',name:'Hasani Group Payroll'});assert.equal(body.to,other);assert.match(body.text,/123456/);
     return reply({success:true,result:{queued:[other]}});
   });
   assert.equal(calls,2);
@@ -121,6 +121,7 @@ test('feature status exposes no token or account ID with non-installed migration
   await handler({user:{role:'admin',username:'a'}},{set(){},json(value){payload=value;}});
   assert.equal(payload.schema_ready,false);
   assert.equal(payload.enabled,false);assert.equal(payload.configured,true);
+  assert.equal(payload.sender,'payroll@hasanione.com');
   assert.doesNotMatch(JSON.stringify(payload),/fixture-secret|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/);
 });
 test('worker never claims when destination listing fails',async()=>{
