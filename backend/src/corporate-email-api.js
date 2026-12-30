@@ -93,14 +93,14 @@ export function installCorporateEmailApi(app,{pool,authenticate,env=process.env,
     if(req.query.verify==='true'&&config.provider==='cloudflare'&&config.configured){
       try{verified=await verifiedDestinations(config,fetcher);}catch{/* fail closed */}
     }
-    const adminMode=config.provider==='smtp2go';
+    const adminMode=['smtp2go','brevo'].includes(config.provider);
     const confirmations=adminMode?await getAdminConfirmations(pool,rows.map(row=>row.employee_id)):new Map();
     return {verification_available:adminMode||verified!==null,rows:rows.map(row=>({...row,
       verification:!normalizeEmail(row.email)?(row.email?'invalid':'missing'):
         !row.unique_address?'duplicate':adminMode?(isAdminConfirmed(confirmations.get(row.employee_id),row.employee_id,row.email)?'admin_confirmed':'admin_required'):verified===null?'unknown':verified.has(normalizeEmail(row.email))?'verified':'unverified'}))};
   }));
   app.post(base+'/recipient-confirmation',authenticate,run(async(req,user,config)=>{
-    if(config.provider!=='smtp2go') reject('Administrator confirmation is not available for this provider.',409);
+    if(!['smtp2go','brevo'].includes(config.provider)) reject('Administrator confirmation is not available for this provider.',409);
     const {employee_id:employeeId,expected_email:expectedEmail,confirmed}=req.body||{};
     if(!validEmployee(employeeId)||typeof confirmed!=='boolean'||!normalizeEmail(expectedEmail))
       reject('Select an employee and confirm the current email address.');
@@ -162,13 +162,13 @@ export function installCorporateEmailApi(app,{pool,authenticate,env=process.env,
     });
   }));
   app.post(base+'/stage',authenticate,run(async(req,user,config)=>{
-    if(!['cloudflare','smtp2go'].includes(config.provider)||!config.stageEvents) reject('Event staging is disabled in Render.',409);
+    if(!['cloudflare','smtp2go','brevo'].includes(config.provider)||!config.stageEvents) reject('Event staging is disabled in Render.',409);
     return {created:await stageCorporateEvents(pool,config)};
   }));
   app.post(base+'/approve',authenticate,run(async(req,user,config)=>{
     const ids=idList(req.body?.ids);
     if(req.body?.confirmed!==true) reject('Review and confirm the selected recipients and templates.');
-    if(!config.enabled||!['cloudflare','smtp2go'].includes(config.provider)||!config.configured) reject('Sending is disabled or not configured.',409);
+    if(!config.enabled||!['cloudflare','smtp2go','brevo'].includes(config.provider)||!config.configured) reject('Sending is disabled or not configured.',409);
     if(ids.length>1&&!config.bulkEnabled) reject('Bulk approval is disabled.',409);
     const when=schedule(req.body?.scheduled_at);
     const verified=config.provider==='cloudflare'?await verifiedDestinations(config,fetcher):null;
@@ -176,12 +176,12 @@ export function installCorporateEmailApi(app,{pool,authenticate,env=process.env,
       const rows=(await db.query(`SELECT id,recipient,category,employee_id,status FROM ${queue} WHERE id=ANY($1::uuid[]) FOR UPDATE`,[ids])).rows;
       if(rows.length!==ids.length||rows.some(row=>row.status!=='draft'||!maySend(config,row.category,row.recipient)||(verified!==null&&!verified.has(normalizeEmail(row.recipient))))) reject('One or more items are not eligible for approval. Check verified recipients and test mode.',409);
       const employees=await employeeEligibility(db,rows.filter(r=>r.employee_id).map(r=>r.employee_id));
-      const confirmations=config.provider==='smtp2go'?await getAdminConfirmations(db,employees.map(e=>e.employee_id)):new Map();
+      const confirmations=['smtp2go','brevo'].includes(config.provider)?await getAdminConfirmations(db,employees.map(e=>e.employee_id)):new Map();
       for(const row of rows){
         if(row.employee_id){
           const employee=employees.find(e=>e.employee_id===row.employee_id);
           if(!eligibleEmployee(employee,row.category)||normalizeEmail(employee.email)!==row.recipient) reject('Employee email or preference has changed.',409);
-          if(config.provider==='smtp2go'&&!isAdminConfirmed(confirmations.get(row.employee_id),row.employee_id,row.recipient))
+          if(['smtp2go','brevo'].includes(config.provider)&&!isAdminConfirmed(confirmations.get(row.employee_id),row.employee_id,row.recipient))
             reject('Administrator confirmation required for this employee email.',409);
         } else if(row.recipient!==config.testRecipient) reject('Configured management or test recipient has changed.',409);
       }
