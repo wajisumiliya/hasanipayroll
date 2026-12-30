@@ -194,7 +194,8 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
 
   Future<void> _showPreview() => _run(() async {
         final isEmployee = _templates.any(
-            (t) => t['id'] == _category && t['employee'] == true);
+          (t) => t['id'] == _category && t['employee'] == true,
+        );
         final query = Uri(queryParameters: {
           'category': _category,
           if (isEmployee && _selected.isNotEmpty)
@@ -494,9 +495,7 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                       DataCell(Text(_label(r['reference']))),
                       DataCell(Row(children: [
                         TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => _previewRecord(id),
+                            onPressed: _busy ? null : () => _previewRecord(id),
                             child: const Text('Preview')),
                         if (status == 'draft')
                           TextButton(
