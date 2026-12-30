@@ -18,11 +18,9 @@ class CorporateEmailPreview extends StatelessWidget {
         plain.contains('https://www.hasanione.com/payroll/');
     final subject = preview['subject']?.toString() ?? '';
     final greeting = preview['greeting']?.toString() ?? 'Hello,';
-    final details = (preview['details'] is List
-            ? preview['details'] as List
-            : const [])
-        .whereType<Map>()
-        .toList();
+    final rawDetails = preview['details'];
+    final details = <Map>[];
+    if (rawDetails is List) details.addAll(rawDetails.whereType<Map>());
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640),
