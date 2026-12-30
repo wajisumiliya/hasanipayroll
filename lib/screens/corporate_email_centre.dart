@@ -201,14 +201,14 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
           if (isEmployee && _selected.isNotEmpty)
             'employee_id': _selected.first,
         }).query;
-        final result = await NeonApi.jsonRequest('$_base/preview?$query',
-            method: 'GET');
+        final result =
+            await NeonApi.jsonRequest('$_base/preview?$query', method: 'GET');
         if (mounted) setState(() => _preview = result);
       });
   Future<void> _previewRecord(String id) => _run(() async {
         final query = Uri(queryParameters: {'queue_id': id}).query;
-        final result = await NeonApi.jsonRequest('$_base/preview?$query',
-            method: 'GET');
+        final result =
+            await NeonApi.jsonRequest('$_base/preview?$query', method: 'GET');
         if (!mounted) return;
         await showDialog<void>(
             context: context,
