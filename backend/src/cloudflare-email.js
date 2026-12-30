@@ -16,7 +16,7 @@ export function emailConfig(env = process.env) {
     bulkEnabled: on(env.EMAIL_BULK_ENABLED), stageEvents: on(env.EMAIL_EVENT_STAGING),
     otpEnabled: on(env.EMAIL_OTP_ENABLED), testRecipient: normalizeEmail(env.EMAIL_TEST_RECIPIENT),
     accountId, token, configured,
-    from: {address:'noreply@hasanione.com', name:'Hasani Payroll System'},
+    from: {address:'payroll@hasanione.com', name:'Hasani Group Payroll'},
   };
 }
 export function maySend(config, category, recipient) {
