@@ -14,6 +14,39 @@ Official documentation:
 
 The code has no default live credentials, performs no automatic database migration, and does not contact Cloudflare in the default configuration.
 
+## Alternative provider: SMTP2GO (administrator confirmation)
+
+SMTP2GO's free plan publishes limits of 200 messages per day and 1,000 per month. Verify the company sending domain in SMTP2GO; employee destinations do not need to click a provider verification link. Payroll administrator confirmation is an internal record check, not proof of mailbox ownership. Only send necessary, authorized transactional alerts to employee addresses independently validated against HR records. Do not use this feature for unsolicited mail. Review the provider's current limits and policies before switching; no paid plan or automatic upgrade is required by this integration.
+
+- https://www.smtp2go.com/pricing/
+- https://support.smtp2go.com/hc/en-gb/articles/223087047-Verified-Senders
+- https://developers.smtp2go.com/reference/send-an-email
+
+**Cutover checklist (not executed by this PR):**
+
+1. Create a free SMTP2GO account, complete the administrator's account checks, and verify the sending domain `hasanione.com` using only the exact DNS records supplied by SMTP2GO. Preserve all existing DNS, MX, website, and other mail provider records. Do not use unverified sender spoofing.
+2. Create an API key limited to sending email. Disable tracking, automatic BCC, archiving and provider footers where configurable. Keep the key solely in the private backend environment; never paste it into code, the repository, or client UI.
+3. Maintain the existing private email schema. No additional migration is needed: administrator confirmations and revocations are appended to the existing audit table, tied to the exact employee ID and normalized address (hashed), with the existing authenticated administrator identity and timestamp.
+4. Stop sending and event staging. Reconcile any old queued/unknown records manually and cancel old approved/retry notifications before changing providers. Never resend ambiguous or already accepted records. The SMTP2GO worker blocks old approvals made before the switch. Do not switch back while SMTP2GO approvals are pending.
+5. Set the following environment configuration only after approved deployment. Initially keep sending off. The existing OTP code path is unchanged; SMTP2GO cannot be used for password-reset OTPs by this module.
+
+| Variable | Initial value |
+|---|---|
+| EMAIL_PROVIDER | smtp2go |
+| SMTP2GO_API_KEY | Secret generated in SMTP2GO |
+| EMAIL_TEST_RECIPIENT | Authorized administrator inbox |
+| EMAIL_ENABLED | false |
+| EMAIL_TEST_MODE | true |
+| EMAIL_BULK_ENABLED | false |
+| EMAIL_EVENT_STAGING | false |
+| EMAIL_OTP_ENABLED | false (keep separate OTP configuration intact) |
+
+6. In Email Centre → Recipients, find an employee, verify the current unique email in HR records and click Confirm. This records the administrator decision without sending any link. Revoke at any time; changed addresses require new confirmation. Existing preferences and approval requirements still apply. Both approval and the worker recheck the current address and confirmation.
+7. After explicit approval, enable sending with test mode still enabled, draft and approve one connectivity test to the configured administrator. SMTP2GO acceptance is displayed as queued, never delivered. Check the administrator inbox and provider activity, not just HTTP success. Provider 5xx, malformed replies and connection failures are ambiguous; do not silently retry.
+8. After a successful administrative pilot and separate employee pilot authorization, disable test mode and approve individual notifications. Monitor the free-plan daily/monthly quota; limit categories and planned batches. This integration does not enforce an independent quota counter or guarantee provider delivery.
+
+Cloudflare behavior, templates, employee details, permission checks, queue policies, and existing opt-in preferences remain in place. SMTP2GO mode never calls the Cloudflare destination verification API. The sender branding and original template logo are unchanged.
+
 ## Phase sequence
 
 1. Confirm Cloudflare zone **Active**. Review current DNS export and Render custom-domain configuration. Onboard hasanione.com for Email Sending, without changing existing website records or buying an upgrade.
