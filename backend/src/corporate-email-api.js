@@ -54,8 +54,8 @@ export function installCorporateEmailApi(app,{pool,authenticate,env=process.env,
   app.get(base+'/preview',authenticate,run(async(req)=>{
     const category=String(req.query.category||'');
     if(!Object.hasOwn(categoryTemplates,category)&&category!=='test'||category==='password_reset') reject('Choose a valid email template.');
-    const {subject,text}=renderCorporateEmail(category);
-    return {subject,text};
+    const {subject,text,preview}=renderCorporateEmail(category);
+    return {subject,text,body:preview.body,show_portal:preview.showPortal};
   },{requiresSchema:false}));
   app.get(base+'/recipients',authenticate,run(async(req,user,config)=>{
     const search=String(req.query.search||'').trim().slice(0,100);
