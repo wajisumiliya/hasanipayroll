@@ -104,7 +104,8 @@ class _ShortcutState extends State<_Shortcut> {
           duration: duration,
           constraints: const BoxConstraints(minHeight: 66),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: executiveSurface(radius: 12, accent: active ? accent : null),
+          decoration:
+              executiveSurface(radius: 12, accent: active ? accent : null),
           child: Row(children: [
             TweenAnimationBuilder<double>(
               tween: Tween<double>(end: active && !reduceMotion ? 1 : 0),

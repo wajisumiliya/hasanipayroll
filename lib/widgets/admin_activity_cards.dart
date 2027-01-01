@@ -741,16 +741,16 @@ class AdminActivityCards extends StatelessWidget {
         decoration: !showCelebrations && !lateOnly
             ? executiveSurface(accent: color)
             : BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: color.withValues(alpha: .15)),
-            color: flashCards ? Colors.white : null,
-            gradient: flashCards
-                ? null
-                : LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Colors.white, color.withValues(alpha: .025)],
-                  )),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: color.withValues(alpha: .15)),
+                color: flashCards ? Colors.white : null,
+                gradient: flashCards
+                    ? null
+                    : LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Colors.white, color.withValues(alpha: .025)],
+                      )),
         child: Material(
             type: MaterialType.transparency,
             child: Column(

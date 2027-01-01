@@ -1389,8 +1389,8 @@ class _ReferencePayrollDashboard extends StatelessWidget {
   Widget build(BuildContext context) => Theme(
         data: Theme.of(context).copyWith(
           scaffoldBackgroundColor: canvas,
-          colorScheme:
-              const ColorScheme.light(primary: executiveNavy, surface: Colors.white),
+          colorScheme: const ColorScheme.light(
+              primary: executiveNavy, surface: Colors.white),
           textTheme: Theme.of(context)
               .textTheme
               .apply(bodyColor: navy, displayColor: navy),
@@ -1472,7 +1472,8 @@ class _ReferencePayrollDashboard extends StatelessWidget {
               IconButton(
                   tooltip: 'Notifications',
                   onPressed: () => view.onNavigate(7),
-                  icon: const Icon(Icons.notifications_none_rounded, color: navy)),
+                  icon: const Icon(Icons.notifications_none_rounded,
+                      color: navy)),
               const CircleAvatar(
                   radius: 19,
                   backgroundColor: Color(0xFFE8EEF6),
@@ -1699,9 +1700,10 @@ class _ReferencePayrollDashboard extends StatelessWidget {
                                         fontWeight: FontWeight.w700)),
                                 const SizedBox(height: 6),
                                 AnimatedSwitcher(
-                                  duration: MediaQuery.disableAnimationsOf(context)
-                                      ? Duration.zero
-                                      : const Duration(milliseconds: 220),
+                                  duration:
+                                      MediaQuery.disableAnimationsOf(context)
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 220),
                                   child: FittedBox(
                                     key: ValueKey(v.$2),
                                     fit: BoxFit.scaleDown,
@@ -1720,7 +1722,8 @@ class _ReferencePayrollDashboard extends StatelessWidget {
                               ],
                             ),
                           ),
-                          const Icon(Icons.chevron_right, size: 17, color: muted),
+                          const Icon(Icons.chevron_right,
+                              size: 17, color: muted),
                         ],
                       ),
                     ),

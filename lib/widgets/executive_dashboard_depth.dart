@@ -31,7 +31,10 @@ BoxDecoration executiveSurface({double radius = 16, Color? accent}) =>
 
 class ExecutiveMedallion extends StatelessWidget {
   const ExecutiveMedallion(
-      {super.key, required this.icon, this.size = 48, this.color = executiveGold});
+      {super.key,
+      required this.icon,
+      this.size = 48,
+      this.color = executiveGold});
   final IconData icon;
   final double size;
   final Color color;
@@ -83,11 +86,12 @@ class ExecutiveGrossChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (months.isEmpty) return const SizedBox.shrink();
-    final maxValue = values.whereType<double>().fold<double>(
-        0, (a, b) => b.isFinite && b > a ? b : a);
+    final maxValue = values
+        .whereType<double>()
+        .fold<double>(0, (a, b) => b.isFinite && b > a ? b : a);
     final scale = maxValue > 0 ? maxValue : 1.0;
-    final money = NumberFormat.currency(
-        locale: 'en_MY', symbol: 'RM ', decimalDigits: 2);
+    final money =
+        NumberFormat.currency(locale: 'en_MY', symbol: 'RM ', decimalDigits: 2);
     final compact = NumberFormat.compact(locale: 'en_MY');
     return LayoutBuilder(builder: (context, constraints) {
       final width = math.max(560.0, constraints.maxWidth);
@@ -100,7 +104,8 @@ class ExecutiveGrossChart extends StatelessWidget {
             children: [
               Text('Gross payroll (RM) · zero baseline',
                   style: const TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                       color: executiveNavy)),
               const SizedBox(height: 10),
               SizedBox(
@@ -141,7 +146,8 @@ class ExecutiveGrossChart extends StatelessWidget {
     });
   }
 
-  Widget _column(int i, double scale, NumberFormat money, NumberFormat compact) {
+  Widget _column(
+      int i, double scale, NumberFormat money, NumberFormat compact) {
     final raw = values[i];
     final value = raw != null && raw.isFinite ? raw : null;
     final present = value != null;
@@ -168,7 +174,8 @@ class ExecutiveGrossChart extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          color: executiveNavy, fontSize: 11,
+                          color: executiveNavy,
+                          fontSize: 11,
                           fontWeight: FontWeight.w700)),
                 ),
               ),
@@ -177,8 +184,8 @@ class ExecutiveGrossChart extends StatelessWidget {
                   final height = bounds.maxHeight * fraction;
                   return Container(
                     decoration: const BoxDecoration(
-                      border: Border(
-                          bottom: BorderSide(color: Color(0xFFB7C0CF))),
+                      border:
+                          Border(bottom: BorderSide(color: Color(0xFFB7C0CF))),
                     ),
                     alignment: Alignment.bottomCenter,
                     child: value == null
@@ -228,8 +235,8 @@ class _ColumnFacePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.height <= 0 || size.width <= 0) return;
     final bevel = math.min(5.0, math.min(size.width * .16, size.height * .25));
-    final front = Rect.fromLTWH(
-        0, bevel, size.width - bevel, size.height - bevel);
+    final front =
+        Rect.fromLTWH(0, bevel, size.width - bevel, size.height - bevel);
     canvas.drawRect(
         front,
         Paint()
@@ -300,14 +307,20 @@ class _RingFacePainter extends CustomPainter {
     arc(lower, start, sweep, stroke(const Color(0xFF06162D)));
     arc(lower, start + sweep, 2 * math.pi - sweep,
         stroke(const Color(0xFF76511E)));
-    arc(rect, start, sweep,
+    arc(
+        rect,
+        start,
+        sweep,
         stroke(executiveNavy)
           ..shader = const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [Color(0xFF4B82BF), executiveNavy, Color(0xFF071D3B)],
           ).createShader(rect));
-    arc(rect, start + sweep, 2 * math.pi - sweep,
+    arc(
+        rect,
+        start + sweep,
+        2 * math.pi - sweep,
         stroke(executiveGold)
           ..shader = const LinearGradient(
             begin: Alignment.topLeft,

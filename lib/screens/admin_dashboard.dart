@@ -25199,7 +25199,9 @@ class _AdminDigitalClockState extends State<_AdminDigitalClock> {
     super.initState();
     _now = DateTime.now().toUtc().add(const Duration(hours: 8));
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _now = DateTime.now().toUtc().add(const Duration(hours: 8)));
+      if (mounted)
+        setState(
+            () => _now = DateTime.now().toUtc().add(const Duration(hours: 8)));
     });
   }
 

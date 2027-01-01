@@ -66,7 +66,8 @@ class AdminAnalytics extends StatelessWidget {
           Expanded(
               child: Text(title,
                   style: const TextStyle(
-                      fontSize: 19, fontWeight: FontWeight.w800,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
                       color: executiveNavy))),
         ]),
         const SizedBox(height: 5),
@@ -532,7 +533,9 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
                   colors: [Color(0xFF244D81), navy, Color(0xFF07182F)],
                 ),
                 boxShadow: const [
-                  BoxShadow(color: Color(0x3310294D), blurRadius: 9,
+                  BoxShadow(
+                      color: Color(0x3310294D),
+                      blurRadius: 9,
                       offset: Offset(0, 4)),
                 ],
                 borderRadius: BorderRadius.circular(16),
@@ -549,7 +552,9 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
                         style: TextStyle(color: Colors.white))
                   else
                     TweenAnimationBuilder<double>(
-                      tween: Tween(begin: reduceMotion ? activeValue : 0.0, end: activeValue),
+                      tween: Tween(
+                          begin: reduceMotion ? activeValue : 0.0,
+                          end: activeValue),
                       duration: reduceMotion
                           ? Duration.zero
                           : const Duration(milliseconds: 520),

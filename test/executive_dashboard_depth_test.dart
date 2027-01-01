@@ -3,7 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hasani_payroll_portal/widgets/executive_dashboard_depth.dart';
 
 void main() {
-  testWidgets('gross chart proportions preserve small saved amounts and missing months',
+  testWidgets(
+      'gross chart proportions preserve small saved amounts and missing months',
       (tester) async {
     int? selected;
     await tester.pumpWidget(MaterialApp(
@@ -21,14 +22,19 @@ void main() {
         ),
       ),
     ));
-    final big = tester.getSize(
-        find.byKey(const ValueKey('executive-gross-bar-0'))).height;
-    final small = tester.getSize(
-        find.byKey(const ValueKey('executive-gross-bar-1'))).height;
+    final big = tester
+        .getSize(find.byKey(const ValueKey('executive-gross-bar-0')))
+        .height;
+    final small = tester
+        .getSize(find.byKey(const ValueKey('executive-gross-bar-1')))
+        .height;
     expect(big, greaterThan(100));
     expect(small / big, closeTo(2290 / 414434.75, .001));
-    expect(tester.getSize(
-        find.byKey(const ValueKey('executive-gross-bar-2'))).height, 0);
+    expect(
+        tester
+            .getSize(find.byKey(const ValueKey('executive-gross-bar-2')))
+            .height,
+        0);
     expect(find.byKey(const ValueKey('executive-gross-bar-3')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('executive-gross-month-1')));
     expect(selected, 1);
