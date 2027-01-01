@@ -66,6 +66,7 @@ import 'owner_payroll_rules.dart';
 import 'corporate_email_centre.dart';
 import 'scoped_administration.dart';
 import '../widgets/modern_admin_overview.dart';
+import '../widgets/executive_dashboard_depth.dart';
 import '../widgets/admin_analytics.dart';
 import '../dashboard_brand_logos.dart';
 
@@ -4019,43 +4020,12 @@ class _AdminDashboardState extends State<AdminDashboard>
           onTap: () => _showEmployeeDetails('$label Employees', employees),
           borderRadius: BorderRadius.circular(12),
           child: Container(
-            width: 122,
+            width: 136,
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: .08),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: color.withValues(alpha: .55)),
-              boxShadow: [
-                BoxShadow(
-                  color: color.withValues(alpha: .08),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
+            decoration: executiveSurface(radius: 14, accent: color),
             child: Row(
               children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        color.withValues(alpha: .95),
-                        Color.lerp(color, Colors.black, .18)!,
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(10),
-                    boxShadow: [
-                      BoxShadow(
-                        color: color.withValues(alpha: .25),
-                        blurRadius: 9,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Icon(icon, size: 20, color: Colors.white),
-                ),
+                ExecutiveMedallion(icon: icon, color: color, size: 34),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -4082,7 +4052,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                           maxLines: 1,
                           style: TextStyle(
                             color: color,
-                            fontSize: 8.5,
+                            fontSize: 10,
                             fontWeight: FontWeight.w800,
                             letterSpacing: .35,
                           ),
@@ -25228,9 +25198,11 @@ class _AdminDigitalClockState extends State<_AdminDigitalClock> {
   @override
   void initState() {
     super.initState();
-    _now = DateTime.now();
+    _now = DateTime.now().toUtc().add(const Duration(hours: 8));
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+      if (mounted)
+        setState(
+            () => _now = DateTime.now().toUtc().add(const Duration(hours: 8)));
     });
   }
 
@@ -25246,9 +25218,13 @@ class _AdminDigitalClockState extends State<_AdminDigitalClock> {
       height: 61,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .86),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF2B4E7B), executiveNavy, Color(0xFF07182F)],
+        ),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.black.withValues(alpha: .10)),
+        border: Border.all(color: const Color(0xFFB78839)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: .06),
@@ -25271,9 +25247,9 @@ class _AdminDigitalClockState extends State<_AdminDigitalClock> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                DateFormat('hh:mm:ss a').format(_now),
+                '${DateFormat('hh:mm:ss a').format(_now)} MYT',
                 style: const TextStyle(
-                  color: Color(0xFF20242D),
+                  color: Colors.white,
                   fontSize: 14,
                   fontWeight: FontWeight.w900,
                   letterSpacing: .3,
@@ -25282,7 +25258,7 @@ class _AdminDigitalClockState extends State<_AdminDigitalClock> {
               Text(
                 DateFormat('dd MMM yyyy').format(_now),
                 style: const TextStyle(
-                  color: Color(0xFF667085),
+                  color: Color(0xFFDDD7C7),
                   fontSize: 9,
                   fontWeight: FontWeight.w600,
                 ),

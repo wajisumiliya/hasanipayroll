@@ -2,6 +2,7 @@ import '../services/saved_payroll_amounts.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'modern_admin_overview.dart';
+import 'executive_dashboard_depth.dart';
 
 /// Analytics use saved payroll only; missing months are never interpolated.
 class AdminAnalytics extends StatelessWidget {
@@ -53,18 +54,22 @@ class AdminAnalytics extends StatelessWidget {
       rs.fold(0, (a, r) => a + value(r));
   Widget card(String title, String subtitle, Widget body) => Container(
       padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: adminBorder),
-          boxShadow: const [
-            BoxShadow(
-                color: Color(0x06000000), blurRadius: 18, offset: Offset(0, 5))
-          ]),
+      decoration: executiveSurface(),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title,
-            style: const TextStyle(
-                fontSize: 18, fontWeight: FontWeight.w700, color: adminInk)),
+        Row(children: [
+          ExecutiveMedallion(
+              icon: title == 'Payroll Summary'
+                  ? Icons.account_balance_wallet_outlined
+                  : Icons.bar_chart_rounded,
+              size: 42),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Text(title,
+                  style: const TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      color: executiveNavy))),
+        ]),
         const SizedBox(height: 5),
         Text(subtitle, style: const TextStyle(fontSize: 12, color: adminMuted)),
         const SizedBox(height: 20),
@@ -178,7 +183,7 @@ class AdminAnalytics extends StatelessWidget {
 
   Widget _payrollSplit(double net, double deductions) {
     final combined = net + deductions;
-    if (net < 0 || deductions < 0 || combined <= 0) {
+    if (!combined.isFinite || net < 0 || deductions < 0 || combined <= 0) {
       return const Text(
         'Payroll split unavailable for these totals.',
         style: TextStyle(color: adminMuted, fontSize: 12),
@@ -188,8 +193,8 @@ class AdminAnalytics extends StatelessWidget {
     final netPercent = '${(netShare * 100).toStringAsFixed(1)}%';
     final deductionPercent =
         '${(deductions / combined * 100).toStringAsFixed(1)}%';
-    const blue = Color(0xFF1856A5);
-    const amber = Color(0xFFB57921);
+    const blue = executiveNavy;
+    const amber = executiveGold;
 
     Widget legend(String label, Color color) => Row(
           mainAxisSize: MainAxisSize.min,
@@ -203,18 +208,8 @@ class AdminAnalytics extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: LinearProgressIndicator(
-            value: netShare,
-            minHeight: 12,
-            valueColor: const AlwaysStoppedAnimation<Color>(blue),
-            backgroundColor: amber,
-            semanticsLabel: 'Payroll split: $deductionPercent deductions',
-            semanticsValue: netPercent,
-          ),
-        ),
-        const SizedBox(height: 8),
+        Center(child: ExecutivePayrollRing(netShare: netShare)),
+        const SizedBox(height: 12),
         Wrap(
           spacing: 14,
           runSpacing: 6,
@@ -532,7 +527,17 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
               width: double.infinity,
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: navy,
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF244D81), navy, Color(0xFF07182F)],
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                      color: Color(0x3310294D),
+                      blurRadius: 9,
+                      offset: Offset(0, 4)),
+                ],
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Column(
@@ -547,7 +552,9 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
                         style: TextStyle(color: Colors.white))
                   else
                     TweenAnimationBuilder<double>(
-                      tween: Tween(begin: activeValue, end: activeValue),
+                      tween: Tween(
+                          begin: reduceMotion ? activeValue : 0.0,
+                          end: activeValue),
                       duration: reduceMotion
                           ? Duration.zero
                           : const Duration(milliseconds: 520),
@@ -570,6 +577,14 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
                     ),
                 ],
               ),
+            ),
+            const SizedBox(height: 20),
+            ExecutiveGrossChart(
+              months: months,
+              values: values,
+              activeIndex: activeIndex,
+              onSelect: (index) =>
+                  setState(() => _selectedMonth = months[index]),
             ),
             const SizedBox(height: gap),
             Wrap(
