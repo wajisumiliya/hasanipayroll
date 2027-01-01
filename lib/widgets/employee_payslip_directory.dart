@@ -10,6 +10,7 @@ class EmployeePayslipDirectory extends StatefulWidget {
       {super.key,
       required this.employees,
       required this.records,
+      this.availableYears = const {},
       required this.totalEmployees,
       required this.activeEmployees,
       required this.totalPayslips,
@@ -33,6 +34,7 @@ class EmployeePayslipDirectory extends StatefulWidget {
       this.exporting = false});
   final List<Employee> employees;
   final Map<String, List<PayrollRecord>> records;
+  final Set<int> availableYears;
   final int totalEmployees, activeEmployees, totalPayslips;
   final DateTime period;
   final Map<String, String> branches;
@@ -132,6 +134,7 @@ class _EmployeePayslipDirectoryState extends State<EmployeePayslipDirectory> {
     final years = <int>{
       widget.period.year,
       DateTime.now().year,
+      ...widget.availableYears,
       for (final rows in widget.records.values)
         for (final p in rows) p.period.year
     }.toList()
