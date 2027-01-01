@@ -215,6 +215,11 @@ export async function ensureApplicationSchema(pool) {
       await client.query(await readFile(new URL('../migrations/20261212_notification_email.sql', import.meta.url), 'utf8'));
       await client.query('INSERT INTO app_private.schema_migrations(version) VALUES ($1)', [notificationEmailVersion]);
     }
+    const eaDraftVersion = '20270101_ea_form_drafts';
+    if (!(await client.query('SELECT 1 FROM app_private.schema_migrations WHERE version=$1', [eaDraftVersion])).rowCount) {
+      await client.query(await readFile(new URL('../migrations/20270101_ea_form_drafts.sql', import.meta.url), 'utf8'));
+      await client.query('INSERT INTO app_private.schema_migrations(version) VALUES ($1)', [eaDraftVersion]);
+    }
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK'); throw error;

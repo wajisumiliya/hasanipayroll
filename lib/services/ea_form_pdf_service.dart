@@ -10,6 +10,11 @@ class EaFormPdfService {
   static double _number(dynamic value) =>
       value is num ? value.toDouble() : double.tryParse('$value') ?? 0;
 
+  static double contributionTotal(Map<String, dynamic> data) =>
+      ((_number(data['epf_employee']) + _number(data['socso_employee'])) * 100)
+          .roundToDouble() /
+      100;
+
   static Future<Uint8List> build(Map<String, dynamic> form) async {
     final data = Map<String, dynamic>.from(
       form['form_data'] as Map? ?? const {},
@@ -130,8 +135,12 @@ class EaFormPdfService {
 
             // E - Caruman pekerja
             field(185, 654, 262, 'KUMPULAN WANG SIMPANAN PEKERJA', size: 5.8),
-            amountField(678, data['epf_employee']),
-            amountField(695, data['socso_employee']),
+            amountField(666, data['epf_employee']),
+            amountField(678, data['socso_employee']),
+            // Use the spare line in section E, not the tax-exempt field in F.
+            field(55, 695, 410, 'Jumlah caruman pekerja (E1 + E2)',
+                size: 6.5, bold: true),
+            amountField(695, contributionTotal(data)),
 
             // F - Elaun/manfaat dikecualikan cukai
             amountField(708, data['tax_exempt_allowances']),
