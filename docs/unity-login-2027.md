@@ -1,0 +1,5 @@
+# Hasani Payroll — Unity 2027 login
+
+Desktop web login uses the inclusive generated corporate illustration, existing authentication controls and fixed Sungai Petani weather. Android employee login and other native sign-in routes are unchanged. The countdown uses the existing one-second browser clock and Malaysia midnight (UTC+8), never accesses employee religious information, and hides outside 2027's relevant period. After the projected first fasting date, it shows an inclusive greeting until the projected end of Ramadan.
+
+Calendar source: JAKIM 2027 important Islamic dates (https://www.e-solat.gov.my/portalassets/files/Tarikh%20Penting%20Islam2027.pdf). Provisional first fasting day 8 February, Eid 10 March 2027; dates remain subject to official announcement. If dates change, operators can rebuild with `--dart-define=RAMADAN_2027_START=2027-02-08 --dart-define=RAMADAN_2027_END=2027-03-10` using the officially announced dates. The illustration depicts fictional models, not actual Hasani employees. No database migration or employee profile changes.

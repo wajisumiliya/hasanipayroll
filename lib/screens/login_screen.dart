@@ -17,7 +17,7 @@ import '../utils/app_reload.dart';
 import '../widgets/animated_waterfall_scene.dart';
 import '../widgets/android_employee_login.dart';
 import '../widgets/hasani_login_ledger.dart';
-import '../widgets/payroll_isometric_hero.dart';
+import '../widgets/unity_login_hero.dart';
 import 'admin_dashboard.dart';
 import 'branch_dashboard.dart';
 import 'employee_portal.dart';
@@ -120,18 +120,8 @@ class _LoginScreenState extends State<LoginScreen>
     _restoreSession();
   }
 
-  static const _dailyWeatherLocations = [
-    _LoginWeatherLocation('Kuala Lumpur', '3.1579', '101.7123'),
-    _LoginWeatherLocation('George Town', '5.4141', '100.3288'),
-    _LoginWeatherLocation('Alor Setar', '6.1248', '100.3678'),
-    _LoginWeatherLocation('Melaka', '2.1960', '102.2494'),
-    _LoginWeatherLocation('Putrajaya', '2.9360', '101.6890'),
-    _LoginWeatherLocation('Kundasang', '5.9870', '116.5760'),
-    _LoginWeatherLocation('Kuching', '1.5585', '110.3480'),
-  ];
-
-  _LoginWeatherLocation get _webWeatherLocation =>
-      _dailyWeatherLocations[_habitatScene.weekday - DateTime.monday];
+  static const _webWeatherLocation =
+      _LoginWeatherLocation('Sungai Petani', '5.6436', '100.4890');
 
   int _weatherRequest = 0;
 
@@ -1017,6 +1007,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   Widget _isometricWebLoginPage(BuildContext context) {
     final theme = _DailyLoginTheme.forWeekday(DateTime.tuesday);
+    final countdown = UnityRamadanPanel(now: _now);
     return Scaffold(
       backgroundColor: const Color(0xFFFFFBF3),
       body: SafeArea(
@@ -1031,31 +1022,39 @@ class _LoginScreenState extends State<LoginScreen>
                   vertical: 24,
                 ),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: _sevenDayAuthCard(theme, compact: !wide),
+                  constraints: const BoxConstraints(maxWidth: 500),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(26),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x24745224),
+                              blurRadius: 28,
+                              offset: Offset(0, 12),
+                            ),
+                          ],
+                        ),
+                        child: _sevenDayAuthCard(theme, compact: !wide),
+                      ),
+                      if (!wide) ...[
+                        const SizedBox(height: 20),
+                        countdown,
+                      ],
+                    ],
+                  ),
                 ),
               ),
             );
-            if (!wide) {
-              return form;
-            }
+            if (!wide) return form;
             return Row(
               children: [
-                const Expanded(
+                Expanded(
                   flex: 11,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: Alignment(.1, -.15),
-                        radius: 1.12,
-                        colors: [Color(0xFF187C86), Color(0xFF064651)],
-                      ),
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.all(32),
-                      child: PayrollIsometricHero(),
-                    ),
-                  ),
+                  child: UnityLoginHero(now: _now),
                 ),
                 Expanded(flex: 9, child: form),
               ],
@@ -1607,7 +1606,7 @@ class _LoginScreenState extends State<LoginScreen>
     }
 
     return ColoredBox(
-      color: const Color(0xFF075863),
+      color: const Color(0xFF064C43),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 15),
         child: Row(
@@ -1657,14 +1656,21 @@ class _LoginScreenState extends State<LoginScreen>
       return InputDecoration(
         hintText: label,
         hintStyle: TextStyle(color: fieldText.withValues(alpha: .80)),
-        prefixIcon: Icon(icon, color: theme.buttonStart, size: 20),
+        prefixIcon: Icon(
+          icon,
+          color: kIsWeb ? const Color(0xFF086357) : theme.buttonStart,
+          size: 20,
+        ),
         filled: true,
         fillColor: fieldColor,
         contentPadding: const EdgeInsets.symmetric(vertical: 17),
         border: border,
         enabledBorder: border,
         focusedBorder: border.copyWith(
-          borderSide: BorderSide(color: theme.accent1, width: 1.7),
+          borderSide: BorderSide(
+            color: kIsWeb ? const Color(0xFF086357) : theme.accent1,
+            width: 1.7,
+          ),
         ),
       );
     }
@@ -1834,7 +1840,7 @@ class _LoginScreenState extends State<LoginScreen>
                     borderRadius: BorderRadius.circular(12),
                     gradient: LinearGradient(
                       colors: kIsWeb
-                          ? const [Color(0xFF087B83), Color(0xFF07545C)]
+                          ? const [Color(0xFF086357), Color(0xFF043D35)]
                           : [theme.buttonStart, theme.buttonEnd],
                     ),
                   ),
