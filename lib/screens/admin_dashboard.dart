@@ -15508,8 +15508,9 @@ class _AdminDashboardState extends State<AdminDashboard>
           : tab == 'summary'
               ? 'Payslip Summary - ${DateFormat('MMM yyyy').format(period)}'
               : 'Employee Payslips - ${DateFormat('MMM yyyy').format(period)}';
-      final name =
-          'Employee_Payslips_${DateFormat('yyyy_MM').format(period)}_$tab';
+      final name = tab == 'history'
+          ? 'Employee_Payslips_${activeYear}_$tab'
+          : 'Employee_Payslips_${DateFormat('yyyy_MM').format(period)}_$tab';
       if (format == 'xlsx') {
         final book = xls.Excel.createExcel();
         final defaultSheet = book.getDefaultSheet();
@@ -15676,8 +15677,6 @@ class _AdminDashboardState extends State<AdminDashboard>
                     ),
                     onSelected: (_) => setState(() {
                       selectedEmployeePayslipYear = year;
-                      _payslipDirectoryPeriod = DateTime(year, period.month);
-                      selectedPayslipEmployeeId = null;
                     }),
                   );
                 }).toList(),
@@ -15698,6 +15697,8 @@ class _AdminDashboardState extends State<AdminDashboard>
             child: EmployeePayslipDirectory(
               employees: filteredEmployees,
               records: byEmployee,
+              availableYears:
+                  service.payroll.map((record) => record.period.year).toSet(),
               totalEmployees: employees.length,
               activeEmployees: employees.length,
               totalPayslips: byEmployee.values
@@ -15749,7 +15750,7 @@ class _AdminDashboardState extends State<AdminDashboard>
               onView: _viewPayslipDirectoryEmployee,
               onPayslips: (employee) => setState(() {
                 selectedPayslipEmployeeId = employee.employeeId;
-                selectedEmployeePayslipYear = null;
+                selectedEmployeePayslipYear = period.year;
                 _payslipDirectoryTab = 'history';
               }),
               onRefresh: () async {
