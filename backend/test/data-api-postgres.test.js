@@ -5,6 +5,7 @@ import { ensureApplicationSchema } from '../src/application-schema.js';
 import { installBranchEmployeeDatesApi } from '../src/employee-editor.js';
 import { installLateReportApi } from '../src/late-report.js';
 import { installDataApi } from '../src/data-api.js';
+import { installEaFormsApi } from '../src/ea-forms.js';
 import { installNeonPhotoApi, MAX_PHOTO_BYTES } from '../src/neon-employee-photos.js';
 import { copyPhotos } from '../scripts/copy-employee-photos-to-neon.js';
 
@@ -47,6 +48,7 @@ test('Neon migration and authenticated HTTP adapter enforce imported schema poli
       req.user=user; req.auth={sub:user.username, app_metadata:user.metadata || {}}; next();
     };
     installDataApi(app, { pool, authenticate });
+    installEaFormsApi(app, { pool, authenticate });
     installBranchEmployeeDatesApi(app, { pool, authenticate });
     installNeonPhotoApi(app, { pool, authenticate });
     installLateReportApi(app, { pool, authenticate });
@@ -117,13 +119,47 @@ test('Neon migration and authenticated HTTP adapter enforce imported schema poli
     });
     await t.test('admin upserts, nested filters, numeric and JSON values match Flutter expectations',async()=>{
       const saved=await request('/employee_ea_forms?on_conflict=employee_id,tax_year','admin',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify({employee_id:'FIX_E1',tax_year:2026,form_data:{income:1234.5},generated_by:'FIX_ADMIN'})});
-      assert.equal(saved.status,201);
-      assert.deepEqual((await saved.json())[0].form_data,{income:1234.5});
+      assert.equal(saved.status,403); // Old generate-and-publish client cannot bypass review.
       const filtered=await request('/employees?select=employee_id&or=(employee_id.eq.FIX_E1,employee_id.eq.FIX_E2)&order=employee_id.desc&limit=1');
       assert.deepEqual(await filtered.json(),[{employee_id:'FIX_E2'}]);
       const one=await request('/employees?employee_id=eq.FIX_E1','admin',{headers:{Accept:'application/vnd.pgrst.object+json'}});
       assert.equal((await one.json()).employee_id,'FIX_E1');
       assert.equal((await request('/employees?employee_id=eq.MISSING','admin',{headers:{Accept:'application/vnd.pgrst.object+json'}})).status,406);
+    });
+    await t.test('EA drafts are private, can be reviewed, and publish only exact reviewed revisions',async()=>{
+      const endpoint=base.replace('/api/data','')+'/api/ea-forms';
+      const call=(path,identity='admin',body)=>fetch(endpoint+path,{
+        method: body ? 'POST' : 'GET',
+        headers:{Authorization:'Bearer '+identity,'Content-Type':'application/json'},
+        ...(body ? {body:JSON.stringify(body)} : {})});
+      const year=2026;
+      const form=(employee_id,income)=>({employee_id,tax_year:year,form_data:{employee_id,tax_year:year,income}});
+      const generate=rows=>call('/generate-drafts','admin',{tax_year:year,forms:rows});
+      const list=async identity=>(await (await call('?year=2026',identity)).json()).forms;
+      await pool.query("INSERT INTO public.employee_ea_forms(employee_id,tax_year,form_data) VALUES ('FIX_E1',2026,'{\"income\":100}'::jsonb)");
+      assert.equal((await call('/generate-drafts','employee',{tax_year:year,forms:[form('FIX_E1',123)]})).status,403);
+      assert.equal((await call('/generate-drafts','requests',{tax_year:year,forms:[form('FIX_E1',123)]})).status,403);
+      assert.equal((await call('/publish','reviewer',{tax_year:year,draft_ids:[]})).status,403);
+      assert.equal((await generate([form('FIX_E1',1234.5),form('FIX_E2',2500)])).status,200);
+      const adminRows=await list('admin');
+      assert.equal(adminRows.filter(r=>r.publication_status==='draft').length,2);
+      assert.deepEqual((await list('employee')).map(r=>r.form_data.income),[100]);
+      assert.equal((await request('/employee_ea_form_drafts','employee')).status,404);
+      const privileges=await pool.query("SELECT has_table_privilege('authenticated','app_private.employee_ea_form_drafts','SELECT') AS readable");
+      assert.equal(privileges.rows[0].readable,false);
+      const draftIds=adminRows.filter(r=>r.publication_status==='draft').map(r=>r.id);
+      assert.equal((await generate([form('FIX_E1',1300)])).status,200);
+      assert.equal((await call('/publish','admin',{tax_year:year,draft_ids:draftIds})).status,409);
+      assert.deepEqual((await list('employee')).map(r=>r.form_data.income),[100]);
+      const fresh=(await list('admin')).filter(r=>r.publication_status==='draft').map(r=>r.id);
+      assert.equal(fresh.length,2);
+      assert.equal((await call('/publish','employee',{tax_year:year,draft_ids:fresh})).status,403);
+      const release=await call('/publish','admin',{tax_year:year,draft_ids:fresh});
+      assert.equal(release.status,200);
+      assert.deepEqual((await release.json()).employee_ids,['FIX_E1','FIX_E2']);
+      assert.deepEqual((await list('employee')).map(r=>r.form_data.income),[1300]);
+      assert.equal((await list('admin')).some(r=>r.publication_status==='draft'),false);
+      assert.equal((await call('/publish','admin',{tax_year:year,draft_ids:fresh})).status,409);
     });
     await t.test('private Neon photos enforce authentication, RLS scope, input limits and atomic writes',async()=>{
       const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC','base64');

@@ -7,6 +7,7 @@ import 'package:printing/printing.dart';
 import '../services/app_service.dart';
 import '../services/ea_form_pdf_service.dart';
 import '../services/notification_service.dart';
+import '../services/neon_api.dart';
 import 'supabase_service.dart';
 
 class EaFormsPage extends StatefulWidget {
@@ -28,6 +29,7 @@ class _EaFormsPageState extends State<EaFormsPage> {
   int _year = DateTime.now().year - 1;
   DateTime _generatedDate = DateUtils.dateOnly(DateTime.now());
   bool _busy = false;
+  String _operation = '';
   String _search = '';
   final TextEditingController _searchController = TextEditingController();
   Future<List<Map<String, dynamic>>>? _future;
@@ -64,8 +66,9 @@ class _EaFormsPageState extends State<EaFormsPage> {
     if (widget.isAdmin) return rows;
     final id = widget.employeeId?.trim().toUpperCase();
     return rows
-        .where(
-            (row) => row['employee_id']?.toString().trim().toUpperCase() == id)
+        .where((row) =>
+            row['publication_status'] != 'draft' &&
+            row['employee_id']?.toString().trim().toUpperCase() == id)
         .toList();
   }
 
@@ -88,7 +91,10 @@ class _EaFormsPageState extends State<EaFormsPage> {
 
   Future<void> _generateAll() async {
     if (_busy) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _operation = 'Generating drafts';
+    });
     try {
       final results = await Future.wait([
         SupabaseService.database.from('employees').select(),
@@ -202,23 +208,15 @@ class _EaFormsPageState extends State<EaFormsPage> {
         });
       }
       if (rows.isEmpty) throw Exception('No payroll records found for $_year.');
-      await SupabaseService.database
-          .from('employee_ea_forms')
-          .upsert(rows, onConflict: 'employee_id,tax_year');
-      String? notificationWarning;
-      try {
-        await NotificationService.sendEaFormsAvailable(
-          employeeIds: rows.map((row) => '${row['employee_id']}'),
-          taxYear: _year,
-        );
-      } catch (_) {
-        notificationWarning = ' Employee notifications failed.';
-      }
+      final result = await NeonApi.jsonRequest(
+        '/api/ea-forms/generate-drafts',
+        body: {'tax_year': _year, 'forms': rows},
+      );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(
-          '${rows.length} EA form(s) generated and published.'
-          '${notificationWarning ?? ' Employees notified.'}',
+          '${result['count']} EA draft(s) generated. '
+          'Review the PDFs before publishing. No employees notified.',
         ),
       ));
       _reload();
@@ -238,10 +236,38 @@ class _EaFormsPageState extends State<EaFormsPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('Generate and publish $_year EA forms?'),
+        title: Text('Generate $_year EA drafts?'),
         content: const Text(
-          'This will regenerate every eligible employee EA form from completed '
-          'payroll records and notify employees when publishing finishes.',
+          'Generate or replace private drafts from saved payroll records. '
+          'Previously published forms stay available and employees will not be notified.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            icon: const Icon(Icons.auto_awesome_outlined),
+            label: const Text('Generate drafts'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) await _generateAll();
+  }
+
+  Future<void> _confirmPublish(List<Map<String, dynamic>> drafts) async {
+    if (_busy || drafts.isEmpty) return;
+    final year = _year;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Publish ${drafts.length} EA form(s) for $year?'),
+        content: const Text(
+          'All drafts for this tax year will be released, including those '
+          'hidden by the search box. Published versions will be replaced '
+          'only now. Employees will be notified after publication.',
         ),
         actions: [
           TextButton(
@@ -251,19 +277,59 @@ class _EaFormsPageState extends State<EaFormsPage> {
           FilledButton.icon(
             onPressed: () => Navigator.pop(dialogContext, true),
             icon: const Icon(Icons.publish_outlined),
-            label: const Text('Generate and publish'),
+            label: const Text('Publish'),
           ),
         ],
       ),
     );
-    if (confirmed == true) await _generateAll();
+    if (confirmed != true || !mounted || _busy || _year != year) return;
+    setState(() {
+      _busy = true;
+      _operation = 'Publishing drafts';
+    });
+    try {
+      final result = await NeonApi.jsonRequest(
+        '/api/ea-forms/publish',
+        body: {
+          'tax_year': year,
+          'draft_ids': drafts.map((row) => '${row['id']}').toList(),
+        },
+      );
+      final ids = (result['employee_ids'] as List).map((id) => '$id');
+      String? warning;
+      try {
+        await NotificationService.sendEaFormsAvailable(
+          employeeIds: ids,
+          taxYear: year,
+        );
+      } catch (_) {
+        warning = ' Employee notifications failed.';
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('${result['count']} EA form(s) published.'
+            '${warning ?? ' Employees notified.'}'),
+      ));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to publish EA forms: $error')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        _reload();
+      }
+    }
   }
 
   Future<void> _openPdf(Map<String, dynamic> form) async {
     final bytes = await EaFormPdfService.build(form);
     final id = form['employee_id'] ?? 'employee';
     await Printing.layoutPdf(
-      name: 'EA_${id}_${form['tax_year']}.pdf',
+      name:
+          'EA_${form['publication_status'] == 'draft' ? 'DRAFT_' : ''}${id}_${form['tax_year']}.pdf',
       onLayout: (_) async => bytes,
     );
   }
@@ -275,8 +341,12 @@ class _EaFormsPageState extends State<EaFormsPage> {
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: _future,
       builder: (context, snapshot) {
-        final rows =
-            (snapshot.data ?? const <Map<String, dynamic>>[]).where((row) {
+        final allRows = snapshot.data ?? const <Map<String, dynamic>>[];
+        final drafts = allRows
+            .where((row) => row['publication_status'] == 'draft')
+            .toList();
+        final publishedCount = allRows.length - drafts.length;
+        final rows = allRows.where((row) {
           final data =
               Map<String, dynamic>.from(row['form_data'] as Map? ?? const {});
           final haystack =
@@ -291,7 +361,7 @@ class _EaFormsPageState extends State<EaFormsPage> {
                     const TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
             const SizedBox(height: 6),
             Text(widget.isAdmin
-                ? 'Generate and publish annual EA statements from completed payroll records.'
+                ? 'Generate private EA drafts, review PDFs, then publish to employees.'
                 : 'EA forms published by payroll administration will appear here.'),
             const SizedBox(height: 18),
             Wrap(spacing: 12, runSpacing: 12, children: [
@@ -305,11 +375,13 @@ class _EaFormsPageState extends State<EaFormsPage> {
                       .map((year) =>
                           DropdownMenuItem(value: year, child: Text('$year')))
                       .toList(),
-                  onChanged: (year) {
-                    if (year == null) return;
-                    _year = year;
-                    _reload();
-                  },
+                  onChanged: _busy
+                      ? null
+                      : (year) {
+                          if (year == null) return;
+                          _year = year;
+                          _reload();
+                        },
                 ),
               ),
               if (widget.isAdmin)
@@ -334,8 +406,19 @@ class _EaFormsPageState extends State<EaFormsPage> {
                           child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.auto_awesome_outlined),
                   label: Text(
-                    _busy ? 'Generating...' : 'Generate and publish',
+                    'Generate drafts',
                   ),
+                ),
+              if (widget.isAdmin)
+                OutlinedButton.icon(
+                  onPressed: _busy ||
+                          drafts.isEmpty ||
+                          snapshot.connectionState == ConnectionState.waiting ||
+                          snapshot.hasError
+                      ? null
+                      : () => _confirmPublish(drafts),
+                  icon: const Icon(Icons.publish_outlined),
+                  label: Text('Publish drafts (${drafts.length})'),
                 ),
               if (widget.isAdmin)
                 SizedBox(
@@ -366,7 +449,7 @@ class _EaFormsPageState extends State<EaFormsPage> {
               const LinearProgressIndicator(),
               const SizedBox(height: 6),
               Text(
-                'Generating and publishing $_year EA forms…',
+                '$_operation for $_year…',
                 style: const TextStyle(color: Colors.black54, fontSize: 12),
               ),
             ],
@@ -433,7 +516,9 @@ class _EaFormsPageState extends State<EaFormsPage> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      '${rows.length} published',
+                      widget.isAdmin
+                          ? '${drafts.length} draft · $publishedCount published'
+                          : '${rows.length} published',
                       style: const TextStyle(
                         color: Color(0xFF188653),
                         fontSize: 11,
@@ -447,6 +532,7 @@ class _EaFormsPageState extends State<EaFormsPage> {
               ...rows.map((row) {
                 final data = Map<String, dynamic>.from(
                     row['form_data'] as Map? ?? const {});
+                final isDraft = row['publication_status'] == 'draft';
                 return Card(
                   elevation: 0,
                   margin: const EdgeInsets.only(bottom: 8),
@@ -479,13 +565,17 @@ class _EaFormsPageState extends State<EaFormsPage> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 7, vertical: 2),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFE8F7EF),
+                            color: isDraft
+                                ? const Color(0xFFFFF1D5)
+                                : const Color(0xFFE8F7EF),
                             borderRadius: BorderRadius.circular(20),
                           ),
-                          child: const Text(
-                            'Published',
+                          child: Text(
+                            isDraft ? 'Draft' : 'Published',
                             style: TextStyle(
-                              color: Color(0xFF188653),
+                              color: isDraft
+                                  ? const Color(0xFF8B5D14)
+                                  : const Color(0xFF188653),
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
                             ),

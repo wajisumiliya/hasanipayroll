@@ -258,6 +258,9 @@ export function installDataApi(app, { pool, authenticate, wakePayslipRelease = (
       const table = req.params.table;
       if (!TABLES.has(table)) throw new DataApiError('Table is not available', 404);
       const readOnly = ['GET', 'HEAD'].includes(req.method);
+      if (table === 'employee_ea_forms' && !readOnly) {
+        throw new DataApiError('EA forms must be generated as drafts and explicitly published.', 403);
+      }
       if (!readOnly && String(req.user?.role ?? '').toLowerCase() === 'employee') {
         const features = employeeRequestFeatures();
         if ((table === 'leave_requests' && !features.leave) ||
