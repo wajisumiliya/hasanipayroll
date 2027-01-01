@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'executive_dashboard_depth.dart';
 
 class AdminWorkflowShortcuts extends StatelessWidget {
   const AdminWorkflowShortcuts({super.key, required this.onNavigate});
@@ -84,15 +85,16 @@ class _ShortcutState extends State<_Shortcut> {
 
   @override
   Widget build(BuildContext context) {
-    final (_, label, icon, accent, stain) = widget.tool;
+    final label = widget.tool.$2;
+    final icon = widget.tool.$3;
+    final accent = widget.tool.$4;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final active = _hovered || _focused;
     final duration =
         reduceMotion ? Duration.zero : const Duration(milliseconds: 200);
     final surface = Material(
-      color: Colors.white,
+      color: Colors.transparent,
       borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: ValueKey('admin-shortcut-${widget.tool.$1}'),
         onTap: widget.onTap,
@@ -102,11 +104,7 @@ class _ShortcutState extends State<_Shortcut> {
           duration: duration,
           constraints: const BoxConstraints(minHeight: 66),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            border:
-                Border.all(color: active ? accent : const Color(0xFFDCE3EF)),
-            borderRadius: BorderRadius.circular(12),
-          ),
+          decoration: executiveSurface(radius: 12, accent: active ? accent : null),
           child: Row(children: [
             TweenAnimationBuilder<double>(
               tween: Tween<double>(end: active && !reduceMotion ? 1 : 0),
@@ -123,20 +121,7 @@ class _ShortcutState extends State<_Shortcut> {
                   ..rotateZ(widget.index == 3 ? value * -.12 : 0),
                 child: glyph,
               ),
-              child: Container(
-                width: 38,
-                height: 38,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: stain,
-                  borderRadius: BorderRadius.circular(9),
-                  boxShadow: [
-                    BoxShadow(
-                        color: accent.withAlpha(52), offset: const Offset(0, 2))
-                  ],
-                ),
-                child: Icon(icon, color: accent, size: 21),
-              ),
+              child: ExecutiveMedallion(icon: icon, color: accent, size: 40),
             ),
             const SizedBox(width: 10),
             Expanded(

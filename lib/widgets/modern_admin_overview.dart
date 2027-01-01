@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../services/payroll_calculation_service.dart';
 import 'admin_activity_cards.dart';
 import 'admin_workflow_shortcuts.dart';
+import 'executive_dashboard_depth.dart';
 
 const adminInk = Color(0xFF20242C);
 const adminGold = Color(0xFF987033);
@@ -1237,19 +1238,11 @@ class _ReferencePayrollDashboard extends StatelessWidget {
   static const red = Color(0xFFFF4D58);
   static const purple = Color(0xFF7C42F5);
   static const orange = Color(0xFFFFA31A);
-  static const canvas = Color(0xFFF4F8FD);
+  static const canvas = Color(0xFFF5F2EB);
   static const line = Color(0xFFDDE7F3);
   static const muted = Color(0xFF58708F);
 
-  BoxDecoration card() => BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: line),
-        borderRadius: BorderRadius.circular(10),
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x0B123766), blurRadius: 12, offset: Offset(0, 3)),
-        ],
-      );
+  BoxDecoration card() => executiveSurface();
 
   double _number(dynamic value) => value is num
       ? value.toDouble()
@@ -1397,7 +1390,7 @@ class _ReferencePayrollDashboard extends StatelessWidget {
         data: Theme.of(context).copyWith(
           scaffoldBackgroundColor: canvas,
           colorScheme:
-              const ColorScheme.light(primary: blue, surface: Colors.white),
+              const ColorScheme.light(primary: executiveNavy, surface: Colors.white),
           textTheme: Theme.of(context)
               .textTheme
               .apply(bodyColor: navy, displayColor: navy),
@@ -1416,7 +1409,7 @@ class _ReferencePayrollDashboard extends StatelessWidget {
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.all(
-                    MediaQuery.sizeOf(context).width < 600 ? 12 : 14),
+                    MediaQuery.sizeOf(context).width < 600 ? 12 : 22),
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1442,13 +1435,13 @@ class _ReferencePayrollDashboard extends StatelessWidget {
       );
 
   Widget _header(BuildContext context) => LayoutBuilder(builder: (_, c) {
-        final compact = c.maxWidth < 850;
+        final compact = c.maxWidth < 1120;
         final title = const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Dashboard Overview',
                   style: TextStyle(
-                      fontSize: 24, height: 1, fontWeight: FontWeight.w800)),
+                      fontSize: 29, height: 1.15, fontWeight: FontWeight.w800)),
               SizedBox(height: 5),
               Text(
                   "Welcome back! Here's what's happening with your payroll today.",
@@ -1479,10 +1472,7 @@ class _ReferencePayrollDashboard extends StatelessWidget {
               IconButton(
                   tooltip: 'Notifications',
                   onPressed: () => view.onNavigate(7),
-                  icon: const Badge(
-                      label: Text('12'),
-                      child:
-                          Icon(Icons.notifications_none_rounded, color: navy))),
+                  icon: const Icon(Icons.notifications_none_rounded, color: navy)),
               const CircleAvatar(
                   radius: 19,
                   backgroundColor: Color(0xFFE8EEF6),
@@ -1665,78 +1655,81 @@ class _ReferencePayrollDashboard extends StatelessWidget {
       )
     ];
     return LayoutBuilder(builder: (_, c) {
-      final cols = c.maxWidth >= 1180
+      final cols = c.maxWidth >= 1720
           ? 6
-          : c.maxWidth >= 720
+          : c.maxWidth >= 900
               ? 3
-              : c.maxWidth >= 420
+              : c.maxWidth >= 540
                   ? 2
                   : 1;
-      final width = (c.maxWidth - (cols - 1) * 10) / cols;
+      const gap = 14.0;
+      final width = (c.maxWidth - (cols - 1) * gap - .01) / cols;
       return Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: values
-              .map((v) => Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                      key: ValueKey('admin-kpi-${v.$1}'),
-                      onTap: v.$6,
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                          width: width,
-                          height: 124,
-                          padding: const EdgeInsets.all(12),
-                          decoration: card(),
-                          child: Stack(children: [
-                            Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Container(
-                                      width: 42,
-                                      height: 42,
-                                      decoration: BoxDecoration(
-                                          color: v.$5.withValues(alpha: .11),
-                                          borderRadius:
-                                              BorderRadius.circular(13)),
-                                      child: Icon(v.$4, color: v.$5, size: 24)),
-                                  const SizedBox(width: 11),
-                                  Expanded(
-                                      child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                        Text(v.$1,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                                fontSize: 11,
-                                                color: Color(0xFF26466D))),
-                                        const SizedBox(height: 4),
-                                        FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            alignment: Alignment.centerLeft,
-                                            child: Text(v.$2,
-                                                style: const TextStyle(
-                                                    fontSize: 20,
-                                                    fontWeight:
-                                                        FontWeight.w900))),
-                                        const SizedBox(height: 5),
-                                        Text(v.$3,
-                                            style: const TextStyle(
-                                                fontSize: 10,
-                                                color: muted,
-                                                fontWeight: FontWeight.w700))
-                                      ]))
-                                ]),
-                            Positioned(
-                                right: 0,
-                                bottom: 0,
-                                child: CustomPaint(
-                                    size: const Size(48, 20),
-                                    painter: _SparkPainter(v.$5))),
-                          ])))))
-              .toList());
+        spacing: gap,
+        runSpacing: gap,
+        children: [
+          for (final v in values)
+            SizedBox(
+              width: width,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  key: ValueKey('admin-kpi-${v.$1}'),
+                  onTap: v.$6,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Ink(
+                    decoration: executiveSurface(accent: v.$5),
+                    padding: const EdgeInsets.all(16),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 98),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ExecutiveMedallion(icon: v.$4, color: v.$5),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(v.$1,
+                                    style: const TextStyle(
+                                        fontSize: 13,
+                                        color: navy,
+                                        fontWeight: FontWeight.w700)),
+                                const SizedBox(height: 6),
+                                AnimatedSwitcher(
+                                  duration: MediaQuery.disableAnimationsOf(context)
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 220),
+                                  child: FittedBox(
+                                    key: ValueKey(v.$2),
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(v.$2,
+                                        style: const TextStyle(
+                                            color: navy,
+                                            fontSize: 28,
+                                            fontWeight: FontWeight.w900)),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(v.$3,
+                                    style: const TextStyle(
+                                        fontSize: 12, color: muted)),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right, size: 17, color: muted),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
     });
   }
 

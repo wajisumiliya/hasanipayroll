@@ -7,6 +7,7 @@ import 'package:printing/printing.dart';
 import '../services/app_service.dart';
 import '../services/increment_eligibility_service.dart';
 import 'modern_admin_overview.dart';
+import 'executive_dashboard_depth.dart';
 
 class AdminActivityCards extends StatelessWidget {
   const AdminActivityCards(
@@ -715,12 +716,15 @@ class AdminActivityCards extends StatelessWidget {
           Icon(Icons.keyboard_arrow_down, size: 17, color: color)
         ]));
     final heading = Row(children: [
-      Container(
-          width: 66,
-          height: 66,
-          decoration: BoxDecoration(
-              shape: BoxShape.circle, color: color.withValues(alpha: .09)),
-          child: Icon(icon, color: color, size: 35)),
+      if (!showCelebrations && !lateOnly)
+        ExecutiveMedallion(icon: icon, color: color, size: 52)
+      else
+        Container(
+            width: 66,
+            height: 66,
+            decoration: BoxDecoration(
+                shape: BoxShape.circle, color: color.withValues(alpha: .09)),
+            child: Icon(icon, color: color, size: 35)),
       const SizedBox(width: 12),
       Expanded(
           child:
@@ -734,7 +738,9 @@ class AdminActivityCards extends StatelessWidget {
       ]))
     ]);
     return Container(
-        decoration: BoxDecoration(
+        decoration: !showCelebrations && !lateOnly
+            ? executiveSurface(accent: color)
+            : BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: color.withValues(alpha: .15)),
             color: flashCards ? Colors.white : null,
