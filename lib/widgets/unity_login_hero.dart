@@ -1,7 +1,6 @@
 import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 /// Calendar dates are interpreted at midnight in Malaysia, independent of the
 /// browser's time zone. JAKIM's 2027 calendar is provisional until proclaimed.
@@ -33,7 +32,7 @@ class UnityRamadanSeason {
     final parsed = DateTime.tryParse('${value}T00:00:00Z');
     final date = parsed != null &&
             parsed.year == 2027 &&
-            DateFormat('yyyy-MM-dd', 'en').format(parsed) == value
+            parsed.toIso8601String().substring(0, 10) == value
         ? parsed
         : fallback;
     return date.subtract(const Duration(hours: 8));
@@ -50,10 +49,24 @@ class UnityRamadanSeason {
     return micros <= 0 ? 0 : (micros + 999999) ~/ 1000000;
   }
 
-  static String get expectedDate =>
-      DateFormat('d MMMM yyyy', 'en').format(
-        startUtc.add(const Duration(hours: 8)),
-      );
+  static String get expectedDate {
+    final date = startUtc.add(const Duration(hours: 8));
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
 }
 
 class UnityLoginHero extends StatelessWidget {
@@ -134,7 +147,8 @@ class UnityRamadanPanel extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFF58857A)),
         boxShadow: const [
-          BoxShadow(color: Color(0x44000000), offset: Offset(0, 3), blurRadius: 5),
+          BoxShadow(
+              color: Color(0x44000000), offset: Offset(0, 3), blurRadius: 5),
         ],
       ),
       child: Column(
