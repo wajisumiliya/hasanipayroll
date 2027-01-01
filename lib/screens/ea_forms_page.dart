@@ -66,10 +66,9 @@ class _EaFormsPageState extends State<EaFormsPage> {
     if (widget.isAdmin) return rows;
     final id = widget.employeeId?.trim().toUpperCase();
     return rows
-        .where(
-            (row) =>
-                row['publication_status'] != 'draft' &&
-                row['employee_id']?.toString().trim().toUpperCase() == id)
+        .where((row) =>
+            row['publication_status'] != 'draft' &&
+            row['employee_id']?.toString().trim().toUpperCase() == id)
         .toList();
   }
 
@@ -329,7 +328,8 @@ class _EaFormsPageState extends State<EaFormsPage> {
     final bytes = await EaFormPdfService.build(form);
     final id = form['employee_id'] ?? 'employee';
     await Printing.layoutPdf(
-      name: 'EA_${form['publication_status'] == 'draft' ? 'DRAFT_' : ''}${id}_${form['tax_year']}.pdf',
+      name:
+          'EA_${form['publication_status'] == 'draft' ? 'DRAFT_' : ''}${id}_${form['tax_year']}.pdf',
       onLayout: (_) async => bytes,
     );
   }
@@ -375,11 +375,13 @@ class _EaFormsPageState extends State<EaFormsPage> {
                       .map((year) =>
                           DropdownMenuItem(value: year, child: Text('$year')))
                       .toList(),
-                  onChanged: _busy ? null : (year) {
-                    if (year == null) return;
-                    _year = year;
-                    _reload();
-                  },
+                  onChanged: _busy
+                      ? null
+                      : (year) {
+                          if (year == null) return;
+                          _year = year;
+                          _reload();
+                        },
                 ),
               ),
               if (widget.isAdmin)
@@ -409,10 +411,12 @@ class _EaFormsPageState extends State<EaFormsPage> {
                 ),
               if (widget.isAdmin)
                 OutlinedButton.icon(
-                  onPressed: _busy || drafts.isEmpty ||
+                  onPressed: _busy ||
+                          drafts.isEmpty ||
                           snapshot.connectionState == ConnectionState.waiting ||
                           snapshot.hasError
-                      ? null : () => _confirmPublish(drafts),
+                      ? null
+                      : () => _confirmPublish(drafts),
                   icon: const Icon(Icons.publish_outlined),
                   label: Text('Publish drafts (${drafts.length})'),
                 ),
@@ -561,13 +565,17 @@ class _EaFormsPageState extends State<EaFormsPage> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 7, vertical: 2),
                           decoration: BoxDecoration(
-                            color: isDraft ? const Color(0xFFFFF1D5) : const Color(0xFFE8F7EF),
+                            color: isDraft
+                                ? const Color(0xFFFFF1D5)
+                                : const Color(0xFFE8F7EF),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
                             isDraft ? 'Draft' : 'Published',
                             style: TextStyle(
-                              color: isDraft ? const Color(0xFF8B5D14) : const Color(0xFF188653),
+                              color: isDraft
+                                  ? const Color(0xFF8B5D14)
+                                  : const Color(0xFF188653),
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
                             ),
