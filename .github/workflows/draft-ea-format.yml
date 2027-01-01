@@ -1,0 +1,24 @@
+name: Draft EA formatter
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/draft-ea-format.yml']
+permissions:
+  contents: read
+jobs:
+  formatting:
+    if: github.head_ref == 'fix/ea-draft-publish-and-contribution-layout'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.47.0'
+          channel: stable
+          cache: true
+      - name: Format draft files and print patch
+        run: |
+          flutter pub get --enforce-lockfile
+          dart format lib/screens/ea_forms_page.dart lib/services/ea_form_pdf_service.dart test/ea_form_pdf_service_test.dart
+          git diff --no-color -- lib/screens/ea_forms_page.dart lib/services/ea_form_pdf_service.dart test/ea_form_pdf_service_test.dart
