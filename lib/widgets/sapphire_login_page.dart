@@ -292,7 +292,8 @@ class SapphireLoginPage extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: TextButton(
               onPressed: loading ? null : onForgotPassword,
-              style: TextButton.styleFrom(foregroundColor: const Color(0xFF194C91)),
+              style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF194C91)),
               child: const Text('Forgot password?'),
             ),
           ),
@@ -346,7 +347,8 @@ class SapphireLoginPage extends StatelessWidget {
                     )
                   : const Text(
                       'Sign in',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                     ),
             ),
           ),
@@ -399,7 +401,8 @@ class SapphireRamadanStrip extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFD5BD86)),
         boxShadow: const [
-          BoxShadow(color: Color(0x50081B36), blurRadius: 18, offset: Offset(0, 6)),
+          BoxShadow(
+              color: Color(0x50081B36), blurRadius: 18, offset: Offset(0, 6)),
           BoxShadow(color: Color(0x44F4D59A), blurRadius: 7),
         ],
       ),

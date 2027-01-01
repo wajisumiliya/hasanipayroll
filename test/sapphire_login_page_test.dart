@@ -1,8 +1,10 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hasani_payroll_portal/widgets/sapphire_login_page.dart';
 import 'package:hasani_payroll_portal/widgets/unity_login_hero.dart';
@@ -23,9 +25,26 @@ void main() {
     var resets = 0;
     var hidden = true;
     final now = DateTime.utc(2027, 1, 1, 11, 51, 6);
+    const capture = bool.fromEnvironment('SAPPHIRE_CAPTURE');
+    if (capture) {
+      await tester.runAsync(() async {
+        final font = FontLoader('SapphirePreview');
+        for (final file in [
+          '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+          '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+        ]) {
+          font.addFont(File(file).readAsBytes().then(ByteData.sublistView));
+        }
+        await font.load();
+        final icons = FontLoader('MaterialIcons')
+          ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+        await icons.load();
+      });
+    }
     const captureKey = ValueKey('sapphire-capture');
     await tester.pumpWidget(
       MaterialApp(
+        theme: capture ? ThemeData(fontFamily: 'SapphirePreview') : null,
         home: RepaintBoundary(
           key: captureKey,
           child: StatefulBuilder(
@@ -68,7 +87,8 @@ void main() {
               'assets/login_sapphire_2027.webp',
     );
     expect(tester.getSize(background), const Size(1599, 800));
-    final card = tester.getRect(find.byKey(const ValueKey('sapphire-auth-card')));
+    final card =
+        tester.getRect(find.byKey(const ValueKey('sapphire-auth-card')));
     expect(card.center.dx, closeTo(1599 / 2, 1));
     expect(card.width, lessThanOrEqualTo(580));
     expect(find.text('37d 04h 08m 54s'), findsOneWidget);
@@ -76,7 +96,7 @@ void main() {
 
     // Optional, isolated CI rendering of the actual shared widget. This never
     // captures employee information or writes files in a normal test run.
-    if (const bool.fromEnvironment('SAPPHIRE_CAPTURE')) {
+    if (capture) {
       await tester.runAsync(() async {
         final boundary = tester.renderObject<RenderRepaintBoundary>(
           find.byKey(captureKey),
@@ -91,11 +111,17 @@ void main() {
       });
     }
 
-    await tester.enterText(find.byKey(const ValueKey('sapphire-username')), 'demo');
-    await tester.enterText(find.byKey(const ValueKey('sapphire-password')), 'test');
+    await tester.enterText(
+        find.byKey(const ValueKey('sapphire-username')), 'demo');
+    await tester.enterText(
+        find.byKey(const ValueKey('sapphire-password')), 'test');
     await tester.tap(find.byTooltip('Show password'));
     await tester.pump();
-    expect(tester.widget<TextField>(find.byKey(const ValueKey('sapphire-password'))).obscureText, isFalse);
+    expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('sapphire-password')))
+            .obscureText,
+        isFalse);
     expect(user.text, 'demo');
     expect(password.text, 'test');
     await tester.tap(find.byKey(const ValueKey('sapphire-sign-in')));
@@ -105,7 +131,8 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('narrow layout scrolls and loading disables login', (tester) async {
+  testWidgets('narrow layout scrolls and loading disables login',
+      (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 480);
     addTearDown(tester.view.resetDevicePixelRatio);
