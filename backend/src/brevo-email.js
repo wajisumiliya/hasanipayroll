@@ -3,10 +3,16 @@ import { renderCorporateEmail } from './corporate-email-templates.js';
 
 // One recipient per request, with no contacts import, marketing campaign or
 // provider verification link. Administrator confirmation is rechecked by the worker.
-export async function sendBrevoEmail(config,recipient,category,{fetcher=fetch,authorized,message}={}) {
+export async function sendBrevoEmail(config,recipient,category,{fetcher=fetch,authorized,message,attachment}={}) {
   const to=normalizeEmail(recipient);
   if(config.provider!=='brevo'||authorized!==true||!maySend(config,category,to)||
     category==='password_reset'||!config.brevoApiKey) return {status:'blocked',code:'NOT_ELIGIBLE'};
+  // Only the server-generated encrypted document worker supplies attachments.
+  if(attachment && (!['payslip','ea'].includes(category) || !message ||
+      !Buffer.isBuffer(attachment.bytes) || attachment.bytes.length>5*1024*1024 ||
+      !attachment.bytes.subarray(0,5).equals(Buffer.from('%PDF-')) ||
+      !/^(Payslip_\d{4}-\d{2}|EA_\d{4})\.pdf$/.test(attachment.name)))
+    return {status:'blocked',code:'INVALID_ATTACHMENT'};
   const payload=message||renderCorporateEmail(category);
   let response,data;
   try {
@@ -14,7 +20,8 @@ export async function sendBrevoEmail(config,recipient,category,{fetcher=fetch,au
       method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
       headers:{'api-key':config.brevoApiKey,'Content-Type':'application/json',Accept:'application/json'},
       body:JSON.stringify({sender:{email:config.from.address,name:config.from.name},
-        to:[{email:to}],subject:payload.subject,textContent:payload.text,htmlContent:payload.html}),
+        to:[{email:to}],subject:payload.subject,textContent:payload.text,htmlContent:payload.html,
+        ...(attachment?{attachment:[{name:attachment.name,content:attachment.bytes.toString('base64')}]}:{})}),
     });
     data=await response.json();
   } catch { return {status:'unknown',code:'AMBIGUOUS_RESPONSE'}; }

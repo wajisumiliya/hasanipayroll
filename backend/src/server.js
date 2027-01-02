@@ -45,6 +45,7 @@ import { ensureAdministrationSchema } from "./administration-schema.js";
 import { startNotificationEmailWorker } from "./notification-email.js";
 import { installCorporateEmailApi } from "./corporate-email-api.js";
 import { startCorporateEmailWorker } from "./corporate-email-queue.js";
+import { installSecureDocumentEmailApi, startSecureDocumentEmailWorker } from "./secure-document-email.js";
 import { emailConfig, sendCorporateOtp } from "./cloudflare-email.js";
 import { ensureApplicationSchema, startPayslipReleaseWorker } from "./application-schema.js";
 import { installNotificationApi } from "./notification-api.js";
@@ -2571,6 +2572,7 @@ app.get("/api/leave-requests", authenticate, async (req, res) => {
 
 // Private drafts and explicit publication through the authenticated Neon API.
 installEaFormsApi(app, { pool, authenticate });
+installSecureDocumentEmailApi(app, { pool, authenticate });
 
 app.get(
   "/api/employees",
@@ -4489,6 +4491,7 @@ async function startServer() {
   // worker. Existing push/inbox delivery and password recovery remain independent.
   if (!["cloudflare", "smtp2go", "brevo"].includes(process.env.EMAIL_PROVIDER)) startNotificationEmailWorker(pool);
   startCorporateEmailWorker(pool);
+  startSecureDocumentEmailWorker(pool);
   startBirthdayWishWorker(pool);
   startAnniversaryWishWorker(pool);
   const hashPassword = (password) => bcrypt.hash(password, 12);
