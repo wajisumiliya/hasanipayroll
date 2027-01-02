@@ -153,16 +153,17 @@ class SapphireLoginPage extends StatelessWidget {
               ),
             ],
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 7,
+            runSpacing: 4,
             children: [
               Icon(weatherIcon, color: const Color(0xFFDBE8FC), size: 18),
-              const SizedBox(width: 7),
-              Flexible(
-                child: Text(
-                  weather,
-                  style: const TextStyle(color: Colors.white, fontSize: 12),
-                ),
+              Text(
+                weather,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 12),
               ),
             ],
           ),
@@ -222,12 +223,20 @@ class SapphireLoginPage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Center(
-            child: Image.asset(
-              'assets/hasani_books_logo.jpg',
+            child: SizedBox(
               width: 202,
               height: 50,
-              fit: BoxFit.contain,
-              semanticLabel: 'Hasani Books',
+              child: Image.asset(
+                'assets/hasani_books_logo_card.jpg',
+                fit: BoxFit.contain,
+                semanticLabel: 'Hasani Books',
+                frameBuilder: (context, child, frame, synchronous) =>
+                    frame == null && !synchronous
+                        ? const _SapphireBrandFallback()
+                        : child,
+                errorBuilder: (context, error, stackTrace) =>
+                    const _SapphireBrandFallback(),
+              ),
             ),
           ),
           const SizedBox(height: 14),
@@ -358,22 +367,51 @@ class SapphireLoginPage extends StatelessWidget {
   }
 }
 
+class _SapphireBrandFallback extends StatelessWidget {
+  const _SapphireBrandFallback();
+
+  @override
+  Widget build(BuildContext context) => const Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: 'hasani ',
+                  style: TextStyle(color: Color(0xFF253587)),
+                ),
+                TextSpan(
+                  text: 'BOOKS',
+                  style: TextStyle(color: Color(0xFFEF1B25)),
+                ),
+              ],
+            ),
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+            semanticsLabel: 'Hasani Books',
+          ),
+        ),
+      );
+}
+
 class _SapphireBackdrop extends StatelessWidget {
   const _SapphireBackdrop();
 
   @override
-  Widget build(BuildContext context) => Image.asset(
-        'assets/login_sapphire_2027.webp',
-        fit: BoxFit.cover,
-        alignment: Alignment.center,
-        excludeFromSemantics: true,
-        errorBuilder: (_, __, ___) => const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              colors: [Color(0xFF5189C5), Color(0xFF092957)],
-              radius: .8,
-            ),
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF3166A0), Color(0xFF092957), Color(0xFF132E50)],
           ),
+        ),
+        child: Image.asset(
+          'assets/login_sapphire_2027.webp',
+          fit: BoxFit.cover,
+          alignment: Alignment.center,
+          excludeFromSemantics: true,
+          errorBuilder: (context, error, stackTrace) => const SizedBox.expand(),
         ),
       );
 }
@@ -415,23 +453,24 @@ class SapphireRamadanStrip extends StatelessWidget {
             spacing: 12,
             runSpacing: 6,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 7,
+                runSpacing: 4,
                 children: [
                   const Icon(
                     Icons.nightlight_round,
                     color: Color(0xFFF1CF8D),
                     size: 21,
                   ),
-                  const SizedBox(width: 7),
-                  Flexible(
-                    child: Text(
-                      counting ? 'Ramadan countdown' : 'Ramadan Mubarak',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
+                  Text(
+                    counting ? 'Ramadan countdown' : 'Ramadan Mubarak',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],

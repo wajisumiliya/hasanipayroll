@@ -67,6 +67,7 @@ void main() {
         ),
       ),
     );
+    expect(tester.takeException(), isNull);
     await tester.runAsync(() async {
       final context = tester.element(find.byType(SapphireLoginPage));
       await precacheImage(
@@ -74,7 +75,7 @@ void main() {
         context,
       );
       await precacheImage(
-        const AssetImage('assets/hasani_books_logo.jpg'),
+        const AssetImage('assets/hasani_books_logo_card.jpg'),
         context,
       );
     });
@@ -87,6 +88,19 @@ void main() {
               'assets/login_sapphire_2027.webp',
     );
     expect(tester.getSize(background), const Size(1599, 800));
+    final logo = find.byWidgetPredicate(
+      (widget) =>
+          widget is Image &&
+          widget.image is AssetImage &&
+          (widget.image as AssetImage).assetName ==
+              'assets/hasani_books_logo_card.jpg',
+    );
+    expect(logo, findsOneWidget);
+    for (final asset in [background, logo]) {
+      final raw = find.descendant(of: asset, matching: find.byType(RawImage));
+      expect(raw, findsOneWidget);
+      expect(tester.widget<RawImage>(raw).image, isNotNull);
+    }
     final card =
         tester.getRect(find.byKey(const ValueKey('sapphire-auth-card')));
     expect(card.center.dx, closeTo(1599 / 2, 1));
@@ -169,6 +183,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(signs, 0);
     expect(find.text('Example error'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    tester.view.physicalSize = const Size(320, 360);
+    await tester.pump();
+    await tester.ensureVisible(signIn);
+    await tester.pump();
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
