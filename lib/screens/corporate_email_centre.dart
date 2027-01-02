@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../services/neon_api.dart';
 import '../widgets/corporate_email_preview.dart';
+import '../widgets/secure_document_email_report.dart';
 
 const _navy = Color(0xFF14283F);
 const _muted = Color(0xFF536477);
@@ -733,7 +734,7 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
       ]);
   @override
   Widget build(BuildContext context) => DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
           backgroundColor: const Color(0xFFF1F4F8),
           appBar: AppBar(
@@ -756,6 +757,7 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                     Tab(text: 'Recipients'),
                     Tab(text: 'Templates & compose'),
                     Tab(text: 'Audit'),
+                    Tab(text: 'Document delivery'),
                   ])),
           body: _loading
               ? const Center(child: CircularProgressIndicator())
@@ -813,7 +815,8 @@ class _CorporateEmailCentreState extends State<CorporateEmailCentre> {
                     _overview(),
                     _recipients(),
                     _compose(),
-                    _auditTab()
+                    _auditTab(),
+                    const SecureDocumentEmailReport()
                   ])),
                 ])));
 }

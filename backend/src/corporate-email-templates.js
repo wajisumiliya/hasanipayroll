@@ -97,3 +97,18 @@ export function renderCorporateOtp(otp, expiresMinutes) {
   return { subject, text: 'Verification code: '+otp+'\n'+body,
     html: layout(subject,body,'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#eef2f7"><tr><td align="center" style="padding:20px;color:#29358b;font-size:30px;letter-spacing:5px;font-weight:bold">'+escapeHtml(otp)+'</td></tr></table>') };
 }
+
+export function renderSecureDocumentEmail(kind,{employee,period,passwordType}) {
+  if(!['payslip','ea'].includes(kind)||!['ic','passport'].includes(passwordType)) throw new Error('Invalid secure document type');
+  const label=kind==='payslip'?monthLabel(period+'-01'):/^\d{4}$/.test(period)?period:'';
+  if(!label) throw new Error('Invalid secure document period');
+  const subject=kind==='payslip'?'Your '+label+' Payslip':'Your '+label+' EA Form';
+  const greeting='Dear '+(cleanField(employee?.name)||'employee')+',';
+  const body='Your '+(kind==='payslip'?'monthly payslip':'annual EA form')+' has been published. Your confidential password-protected PDF is attached.';
+  const instruction=passwordType==='ic'
+    ?'Open the PDF using your registered IC number (12 digits, without spaces or hyphens).'
+    :'Open the PDF using your registered passport number, in uppercase, without spaces or hyphens.';
+  const extra='<p style="background:#eef2f7;padding:16px;border-radius:6px"><strong>How to open your document</strong><br>'+escapeHtml(instruction)+'</p>';
+  return {subject,text:greeting+'\n\n'+body+'\n\n'+instruction+'\n\n'+signature+'\n'+disclaimer,
+    html:layout(subject,body,extra,greeting)};
+}
