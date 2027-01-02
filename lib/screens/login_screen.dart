@@ -17,7 +17,7 @@ import '../utils/app_reload.dart';
 import '../widgets/animated_waterfall_scene.dart';
 import '../widgets/android_employee_login.dart';
 import '../widgets/hasani_login_ledger.dart';
-import '../widgets/unity_login_hero.dart';
+import '../widgets/sapphire_login_page.dart';
 import 'admin_dashboard.dart';
 import 'branch_dashboard.dart';
 import 'employee_portal.dart';
@@ -1006,62 +1006,28 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Widget _isometricWebLoginPage(BuildContext context) {
-    final theme = _DailyLoginTheme.forWeekday(DateTime.tuesday);
-    final countdown = UnityRamadanPanel(now: _now);
-    return Scaffold(
-      backgroundColor: const Color(0xFFFFFBF3),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final wide =
-                constraints.maxWidth >= 880 && constraints.maxHeight >= 480;
-            final form = Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 24,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 500),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(26),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x24745224),
-                              blurRadius: 28,
-                              offset: Offset(0, 12),
-                            ),
-                          ],
-                        ),
-                        child: _sevenDayAuthCard(theme, compact: !wide),
-                      ),
-                      if (!wide) ...[
-                        const SizedBox(height: 20),
-                        countdown,
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            );
-            if (!wide) return form;
-            return Row(
-              children: [
-                Expanded(
-                  flex: 11,
-                  child: UnityLoginHero(now: _now),
-                ),
-                Expanded(flex: 9, child: form),
-              ],
-            );
-          },
-        ),
-      ),
+    final temperature = _temperature;
+    final weatherText = _weatherLoading
+        ? 'Loading weather…'
+        : temperature == null
+            ? 'Weather unavailable'
+            : '${temperature.round()}°C · ${_weatherDescription(_weatherCode)}';
+    return SapphireLoginPage(
+      now: _now,
+      clock: "${DateFormat('h:mm:ss a').format(_displayNow)} MYT",
+      date: DateFormat('EEE, d MMM yyyy').format(_displayNow),
+      weather: '${_webWeatherLocation.name} · $weatherText',
+      weatherIcon: _weatherIcon(_weatherCode),
+      lighting: _ambientController,
+      usernameController: usernameController,
+      passwordController: passwordController,
+      obscurePassword: obscurePassword,
+      loading: loading,
+      errorMessage: errorMessage,
+      onTogglePassword: () =>
+          setState(() => obscurePassword = !obscurePassword),
+      onSignIn: _login,
+      onForgotPassword: _showForgotPasswordDialog,
     );
   }
 
