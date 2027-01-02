@@ -76,12 +76,14 @@ class ExecutiveGrossChart extends StatelessWidget {
     required this.values,
     required this.activeIndex,
     required this.onSelect,
+    this.compact = false,
   });
 
   final List<DateTime> months;
   final List<double?> values;
   final int activeIndex;
   final ValueChanged<int> onSelect;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -92,9 +94,9 @@ class ExecutiveGrossChart extends StatelessWidget {
     final scale = maxValue > 0 ? maxValue : 1.0;
     final money =
         NumberFormat.currency(locale: 'en_MY', symbol: 'RM ', decimalDigits: 2);
-    final compact = NumberFormat.compact(locale: 'en_MY');
+    final compactNumber = NumberFormat.compact(locale: 'en_MY');
     return LayoutBuilder(builder: (context, constraints) {
-      final width = math.max(560.0, constraints.maxWidth);
+      final width = math.max(compact ? 480.0 : 560.0, constraints.maxWidth);
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SizedBox(
@@ -102,36 +104,41 @@ class ExecutiveGrossChart extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Gross payroll (RM) · zero baseline',
-                  style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: executiveNavy)),
-              const SizedBox(height: 10),
+              if (!compact) ...[
+                const Text('Gross payroll (RM) · zero baseline',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: executiveNavy)),
+                const SizedBox(height: 10),
+              ],
               SizedBox(
-                height: 204,
+                height: compact ? 130 : 204,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SizedBox(
-                      width: 48,
+                      width: compact ? 38 : 48,
                       child: Padding(
-                        padding: const EdgeInsets.only(bottom: 40, top: 22),
+                        padding: EdgeInsets.only(
+                          bottom: compact ? 28 : 40,
+                          top: compact ? 18 : 22,
+                        ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             for (final fraction in [1.0, .5, 0.0])
-                              Text(compact.format(maxValue * fraction),
+                              Text(compactNumber.format(maxValue * fraction),
                                   style: const TextStyle(
                                       fontSize: 10, color: executiveNavy)),
                           ],
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    SizedBox(width: compact ? 4 : 8),
                     for (var i = 0; i < months.length; i++)
-                      Expanded(child: _column(i, scale, money, compact)),
+                      Expanded(child: _column(i, scale, money, compactNumber)),
                   ],
                 ),
               ),
@@ -147,7 +154,7 @@ class ExecutiveGrossChart extends StatelessWidget {
   }
 
   Widget _column(
-      int i, double scale, NumberFormat money, NumberFormat compact) {
+      int i, double scale, NumberFormat money, NumberFormat compactNumber) {
     final raw = values[i];
     final value = raw != null && raw.isFinite ? raw : null;
     final present = value != null;
@@ -168,9 +175,9 @@ class ExecutiveGrossChart extends StatelessWidget {
           child: Column(
             children: [
               SizedBox(
-                height: 22,
+                height: compact ? 18 : 22,
                 child: Center(
-                  child: Text(present ? compact.format(value) : '—',
+                  child: Text(present ? compactNumber.format(value) : '—',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -196,7 +203,8 @@ class ExecutiveGrossChart extends StatelessWidget {
                         : SizedBox(
                             key: ValueKey('executive-gross-bar-$i'),
                             height: height,
-                            width: math.min(42.0, bounds.maxWidth * .65),
+                            width: math.min(
+                                compact ? 28.0 : 42.0, bounds.maxWidth * .65),
                             child: CustomPaint(
                               painter: _ColumnFacePainter(
                                   selected ? executiveGold : executiveNavy),
@@ -206,13 +214,13 @@ class ExecutiveGrossChart extends StatelessWidget {
                 }),
               ),
               SizedBox(
-                height: 40,
+                height: compact ? 28 : 40,
                 child: Center(
                   child: Text(
                     '${DateFormat('MMM').format(months[i])}\n${months[i].year}',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                        fontSize: 11,
+                        fontSize: compact ? 10 : 11,
                         color: executiveNavy,
                         fontWeight:
                             selected ? FontWeight.w900 : FontWeight.w500),
@@ -268,15 +276,20 @@ class _ColumnFacePainter extends CustomPainter {
 
 /// Sculpted ring using the exact same share as the adjacent legend.
 class ExecutivePayrollRing extends StatelessWidget {
-  const ExecutivePayrollRing({super.key, required this.netShare});
+  const ExecutivePayrollRing({
+    super.key,
+    required this.netShare,
+    this.diameter = 150,
+  });
   final double netShare;
+  final double diameter;
 
   @override
   Widget build(BuildContext context) => Semantics(
         image: true,
         label: 'Net pay ${(netShare * 100).toStringAsFixed(1)} percent',
         child: SizedBox.square(
-          dimension: 150,
+          dimension: diameter,
           child: CustomPaint(painter: _RingFacePainter(netShare)),
         ),
       );

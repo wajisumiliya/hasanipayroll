@@ -65,6 +65,17 @@ void main() {
               body: SingleChildScrollView(child: fixture(branch: 'A')))));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      if (width == 1440) {
+        expect(
+            tester.getSize(find.byType(AdminAnalytics)).height, lessThan(480));
+        expect(
+          tester
+              .getSize(
+                  find.byKey(const ValueKey('compact-payroll-selected-month')))
+              .height,
+          lessThan(80),
+        );
+      }
       expect(find.text('Monthly Gross Payroll Amount'), findsOneWidget);
       expect(find.byType(MonthlyGrossPayrollCards), findsOneWidget);
       expect(find.text('Payroll Summary'), findsOneWidget);
