@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/sapphire_admin_theme.dart';
 import 'premium_portal_sidebar.dart';
+import 'sapphire_navigation_icon.dart';
 
 class ModernAdminSidebar extends StatelessWidget {
   const ModernAdminSidebar({
@@ -76,7 +77,7 @@ class ModernAdminSidebar extends StatelessWidget {
                       : const Duration(milliseconds: 160),
                   constraints: const BoxConstraints(minHeight: 38),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     gradient: item.selected
                         ? const LinearGradient(
@@ -89,11 +90,11 @@ class ModernAdminSidebar extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      Icon(item.icon,
-                          size: 18,
-                          color: item.selected
-                              ? const Color(0xFFE3C58C)
-                              : const Color(0xFFB8CDE1)),
+                      SapphireNavigationIcon(
+                        label: item.label,
+                        fallback: item.icon,
+                        selected: item.selected,
+                      ),
                       const SizedBox(width: 9),
                       Expanded(
                         child: Text(item.label,
@@ -192,7 +193,12 @@ class ModernAdminSidebar extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                   child: TextButton.icon(
                     onPressed: onLogout,
-                    icon: const Icon(Icons.logout, size: 17),
+                    icon: const SapphireNavigationIcon(
+                      label: 'Logout',
+                      fallback: Icons.logout,
+                      selected: true,
+                      size: 24,
+                    ),
                     label: const Text('Logout'),
                     style: TextButton.styleFrom(
                       foregroundColor: const Color(0xFFE0C48C),
