@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac } from 'node:crypto';
 import { emailConfig, normalizeEmail } from './cloudflare-email.js';
 import { employeeEligibility, schemaReady, withTransaction } from './corporate-email-queue.js';
 import { addressHash, getAdminConfirmations, isAdminConfirmed } from './smtp2go-email.js';
@@ -67,7 +67,7 @@ export async function stageSecureDocuments(pool,config,{limit=100}={}) {
   }
   return count;
 }
-async function sourceDocument(db,row,config) {
+async function currentPublishedSource(db,row,config) {
   let result;
   if(row.kind==='payslip'){
     result=await db.query("SELECT to_jsonb(p) AS data,md5(to_jsonb(p)::text) AS revision,p.id::text AS source_id"+
@@ -81,8 +81,11 @@ async function sourceDocument(db,row,config) {
       " FROM public.employee_ea_forms f CROSS JOIN "+settings+" s WHERE f.employee_id=$1 AND f.tax_year::text=$2"+
       " AND f.updated_at>=GREATEST(s.installed_at,$3::timestamptz) FOR SHARE OF f",[row.employee_id,row.period,config.startAt]);
   }else return null;
-  const selected=result.rows[0];
-  return result.rowCount===1&&selected.source_id===row.source_id&&selected.revision===row.source_revision?selected.data:null;
+  return result.rowCount===1?result.rows[0]:null;
+}
+async function sourceDocument(db,row,config) {
+  const selected=await currentPublishedSource(db,row,config);
+  return selected&&selected.source_id===row.source_id&&selected.revision===row.source_revision?selected.data:null;
 }
 
 // Existing employee email must be an exact, unique registered payroll login.
@@ -116,6 +119,31 @@ async function verifiedRecipient(db,row,config,{allowChanged=false}={}){
   if(!password) return {code:'IDENTITY_MISSING_OR_AMBIGUOUS'};
   return {email,employee,password};
 }
+// Only a definitely unsent queue entry may be reviewed. Keep its unique key,
+// attempt budget and audit evidence; never create a replacement queue entry.
+async function reviewContext(db,id,config) {
+  const result=await db.query('SELECT * FROM '+queue+' WHERE id=$1 FOR UPDATE',[id]);
+  const row=result.rows[0];
+  if(!row||!['blocked','failed'].includes(row.status)||row.provider_message_id!=null||row.claim_token!=null)
+    reject('Only blocked or definitively failed unsent documents can be reviewed.',409);
+  const history=await db.query("SELECT 1 FROM "+audit+" WHERE queue_id=$1 AND action IN ('queued','unknown') LIMIT 1",[id]);
+  if(history.rowCount)reject('A previous provider outcome may have delivered. Review is not allowed.',409);
+  await db.query('SELECT employee_id FROM public.employees WHERE employee_id=$1 FOR SHARE',[row.employee_id]);
+  const source=await currentPublishedSource(db,row,config);
+  if(!source)reject('No unique, currently released and eligible published document exists.',409);
+  const recipient=await verifiedRecipient(db,row,config,{allowChanged:true});
+  if(recipient.code)reject('Resolve employee eligibility, registered login, confirmation and identity first: '+recipient.code,409);
+  // Bind the review to the same queue, old and new sources and current destination.
+  // The server-only HMAC key prevents offline guessing of identity details.
+  // A changed HR profile or confirmation destination invalidates the review.
+  const address=addressHash(row.employee_id,recipient.email);
+  const revision=createHmac('sha256',config.email.brevoApiKey).update(JSON.stringify([
+    row.id,row.status,row.source_id,row.source_revision,source.source_id,source.revision,address,
+    row.updated_at,recipient.employee
+  ])).digest('hex');
+  return {row,source,recipient,address,revision};
+}
+
 async function recoverInterrupted(pool) {
   await pool.query("WITH changed AS (UPDATE "+queue+" SET status='unknown',outcome_code='INTERRUPTED_SEND',claim_token=NULL,claimed_until=NULL,updated_at=now()"+
     " WHERE status='sending' AND claimed_until<=now() RETURNING id) INSERT INTO "+audit+"(queue_id,actor,action) SELECT id,'document-worker','unknown' FROM changed");
@@ -234,6 +262,38 @@ export function installSecureDocumentEmailApi(app,{pool,authenticate,env=process
       pool.query('SELECT id,kind,employee_id,period,status,outcome_code,attempts,created_at,updated_at FROM '+queue+' ORDER BY created_at DESC,id LIMIT 300')
     ]);
     return {...response,counts:Object.fromEntries(counts.rows.map(r=>[r.status,r.count])),rows:rows.rows};
+  }));
+  app.post(base+'/review',authenticate,run(async(req,user,config)=>{
+    const {id}=req.body??{};
+    if(!validUuid(id))reject('Select one document.');
+    if(!config.enabled||!await documentSchemaReady(pool))reject('Document sending is disabled.',409);
+    return withTransaction(pool,async db=>{
+      const {row,source,recipient,revision}=await reviewContext(db,id,config);
+      // This is a private administrator preview, not an email attachment.
+      const bytes=row.kind==='ea'?await renderEaPdf(source.data,recipient.password.value,{adminPreview:true}):
+        await renderPayslipPdf(recipient.employee,source.data,row.period+'-01',recipient.password.value,{adminPreview:true});
+      return {revision,employee_id:row.employee_id,kind:row.kind,period:row.period,
+        recipient:recipient.email,source_changed:row.source_id!==source.source_id||row.source_revision!==source.revision,
+        preview_pdf:bytes.toString('base64')};
+    });
+  }));
+  app.post(base+'/review-retry',authenticate,run(async(req,user,config)=>{
+    const {id,revision,confirmed}=req.body??{};
+    if(!validUuid(id)||typeof revision!=='string'||!/^[0-9a-f]{64}$/.test(revision)||confirmed!==true)
+      reject('Review the current published PDF and explicitly confirm one retry.');
+    if(!config.enabled||!await documentSchemaReady(pool))reject('Document sending is disabled.',409);
+    await withTransaction(pool,async db=>{
+      const reviewed=await reviewContext(db,id,config);
+      if(revision!==reviewed.revision)reject('The reviewed source or recipient changed. Open a fresh review.',409);
+      const {row,source,address}=reviewed;
+      // Preserve the earlier source binding even when the payroll row was replaced.
+      await db.query("INSERT INTO "+audit+"(queue_id,actor,action) VALUES($1,$2,$3)",
+        [id,user,'reviewed_source:'+row.source_id+':'+row.source_revision+'->'+source.source_id+':'+source.revision]);
+      await db.query("UPDATE "+queue+" SET source_id=$2,source_revision=$3,address_hash=$4,status='pending',available_at=now(),outcome_code=NULL,updated_at=now() WHERE id=$1",
+        [id,source.source_id,source.revision,address]);
+      await db.query("INSERT INTO "+audit+"(queue_id,actor,action) VALUES($1,$2,'manual_review_retry')",[id,user]);
+    });
+    return {status:'pending'};
   }));
   app.post(base+'/retry',authenticate,run(async(req,user,config)=>{
     const {id,confirmed}=req.body??{};

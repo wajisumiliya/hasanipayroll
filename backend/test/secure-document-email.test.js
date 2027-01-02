@@ -163,6 +163,48 @@ test('isolated publication delivery skips drafts, future releases, historical an
     assert.equal((await fetch(api+'/status',{headers:{authorization:'employee'}})).status,403);
     assert.equal((await fetch(api+'/status',{headers:{authorization:'admin'}})).status,200);
     assert.equal((await fetch(api+'/retry',{method:'POST',headers:{authorization:'admin','Content-Type':'application/json'},body:JSON.stringify({id:rows.find(r=>r.status==='queued').id,confirmed:true})})).status,409);
+    // Review the exact currently published source after the old row was replaced.
+    const blocked=rows.find(r=>r.employee_id==='FIX_E1'&&r.period==='2027-03');
+    const post=(path,body,role='admin')=>fetch(api+path,{method:'POST',
+      headers:{authorization:role,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    assert.equal((await post('/review',{id:blocked.id},'employee')).status,403);
+    assert.equal((await post('/review',{id:rows.find(r=>r.status==='queued').id})).status,409);
+    assert.equal((await post('/review',{id:rows.find(r=>r.status==='unknown').id})).status,409);
+    assert.equal((await post('/review',{id:rows.find(r=>r.employee_id==='FIX_E2').id})).status,409);
+    assert.equal((await post('/retry',{id:blocked.id,confirmed:true})).status,409);
+    await pool.query("UPDATE public.payroll SET id=gen_random_uuid() WHERE employee_id='FIX_E1' AND period='2027-03-01'");
+    const first=await post('/review',{id:blocked.id});
+    assert.equal(first.status,200);
+    const review=await first.json();
+    assert.equal(review.source_changed,true);
+    assert.equal(review.recipient,'fixture@example.test');
+    assert.match(Buffer.from(review.preview_pdf,'base64').toString('latin1'),/^%PDF-/);
+    assert.doesNotMatch(Buffer.from(review.preview_pdf,'base64').toString('latin1'),/\/Encrypt\b/);
+    assert.equal(review.password,undefined);
+    assert.equal((await post('/review-retry',{id:blocked.id,revision:review.revision,confirmed:false})).status,400);
+    await pool.query("UPDATE public.payroll SET basic_salary=1200 WHERE employee_id='FIX_E1' AND period='2027-03-01'");
+    assert.equal((await post('/review-retry',{id:blocked.id,revision:review.revision,confirmed:true})).status,409);
+    const freshResponse=await post('/review',{id:blocked.id});
+    assert.equal(freshResponse.status,200);
+    const fresh=await freshResponse.json();
+    assert.notEqual(fresh.revision,review.revision);
+    assert.equal((await post('/review-retry',{id:blocked.id,revision:fresh.revision,confirmed:true})).status,200);
+    assert.equal((await post('/review-retry',{id:blocked.id,revision:fresh.revision,confirmed:true})).status,409);
+    const rebound=(await pool.query('SELECT * FROM app_private.secure_document_email_queue WHERE id=$1',[blocked.id])).rows[0];
+    assert.notEqual(rebound.source_id,blocked.source_id);
+    assert.notEqual(rebound.source_revision,blocked.source_revision);
+    assert.equal(rebound.attempts,blocked.attempts);
+    assert.equal(rebound.status,'pending');
+    const history=(await pool.query("SELECT actor,action FROM app_private.secure_document_email_audit WHERE queue_id=$1",[blocked.id])).rows;
+    assert.ok(history.some(r=>r.actor==='FIX_ADMIN'&&r.action.includes('reviewed_source:'+blocked.source_id+':'+blocked.source_revision)));
+    assert.ok(history.some(r=>r.action==='manual_review_retry'));
+    await drainSecureDocuments(pool,config,{fetcher});
+    assert.equal(seen.length,3);
+    assert.equal(seen[2].attachment[0].name,'Payslip_2027-03.pdf');
+    await inspectEncrypted(Buffer.from(seen[2].attachment[0].content,'base64'),documentPassword(employee).value,['Fixture Employee','1200.00']);
+    assert.equal(await drainSecureDocuments(pool,config,{fetcher}),0);
+    assert.equal((await post('/review',{id:blocked.id})).status,409);
+
   }finally{
     if(server)await new Promise(resolve=>server.close(resolve));
     if(pool)await pool.end();

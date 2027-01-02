@@ -37,3 +37,7 @@ PDFKit provides AES-256 revision 6 document-open encryption (PDF 1.7 extension l
 7. Emergency stop: `DOCUMENT_EMAIL_ENABLED=false`. In-flight network submissions may already have been accepted. Keep queue/audit, reconcile provider activity, and never blindly replay an unknown send.
 
 This PR does not change the Render environment, apply the database migration, send real emails or modify existing payroll records.
+
+
+## V2.1 — Administrator review of an updated source
+A blocked or definitively failed unsent record may be opened with **Review & retry**. Full administrators receive a private, no-store PDF preview of the current uniquely published and released source. The preview is intentionally not open-password encrypted so the existing in-app PDF viewer can render it; it is never sent to Brevo, and the normal email renderer remains encrypted. The preview controls disable printing and sharing but are not DRM. The confirmation binds the original queue, exact current source revision, recipient and HR profile; changes before confirmation require a new review. Existing recipient, pilot scope, source cutoff, account and identity checks remain. Only the same queue row is updated, with the old and new source references retained in the existing audit table; attempts and rolling quota are not reset. Queued, unknown and in-flight outcomes cannot be reviewed or resent. No migration, provider change, bulk activation or payroll modification is required.

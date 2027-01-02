@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 
 import '../services/neon_api.dart';
 
@@ -37,40 +40,77 @@ class _SecureDocumentEmailReportState extends State<SecureDocumentEmailReport> {
     }
   }
 
-  Future<void> _retry(Map<String, dynamic> row) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Retry this document?'),
-        content: Text(
-          '${row['employee_id']} · ${row['kind']} · ${row['period']}\n\n'
-          'The current payroll login, administrator confirmation, identity '
-          'and original published document will be checked again.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Confirm retry'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() => _loading = true);
+  Future<void> _review(Map<String, dynamic> row) async {
+    setState(() {
+      _loading = true;
+      _message = '';
+    });
     try {
-      await NeonApi.jsonRequest('$_base/retry', body: {
+      final result = await NeonApi.jsonRequest('$_base/review', body: {
         'id': row['id'],
+      });
+      final bytes = base64Decode(result['preview_pdf'] as String);
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(result['source_changed'] == true
+              ? 'Review updated published document'
+              : 'Review published document'),
+          content: SizedBox(
+            width: 760,
+            height: 520,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${result['employee_id']} · ${result['period']}',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                Text('Recipient: ${result['recipient']}'),
+                const Text(
+                  'Private administrator preview. Compare with the approved '
+                  'payroll record. The emailed PDF will require the '
+                  'registered identity password.',
+                ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: PdfPreview(
+                    build: (_) async => bytes,
+                    allowPrinting: false,
+                    allowSharing: false,
+                    canChangePageFormat: false,
+                    canChangeOrientation: false,
+                    canDebug: false,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Approve reviewed PDF and retry'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      await NeonApi.jsonRequest('$_base/review-retry', body: {
+        'id': row['id'],
+        'revision': result['revision'],
         'confirmed': true,
       });
-      if (mounted) setState(() => _message = 'Document queued for review.');
+      if (mounted) setState(() => _message = 'Reviewed document queued.');
     } catch (error) {
       if (mounted) setState(() => _message = error.toString());
+    } finally {
+      if (mounted) await _refresh();
     }
-    if (mounted) await _refresh();
   }
 
   @override
@@ -167,8 +207,8 @@ class _SecureDocumentEmailReportState extends State<SecureDocumentEmailReport> {
               ),
               trailing: enabled && ['blocked', 'failed'].contains(row['status'])
                   ? TextButton(
-                      onPressed: _loading ? null : () => _retry(row),
-                      child: const Text('Retry'),
+                      onPressed: _loading ? null : () => _review(row),
+                      child: const Text('Review & retry'),
                     )
                   : null,
             ),

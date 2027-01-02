@@ -94,11 +94,12 @@ function field(doc, x, y, width, value, { size = 7, bold = false, right = false,
   doc.text(text, x, y, { width, align: right ? 'right' : 'left', lineBreak: false });
 }
 
-function encryptedPdf(password, size, draw) {
+function encryptedPdf(password, size, draw, adminPreview = false) {
   if (!password || !passportPattern.test(password)) throw new Error('IDENTITY_REQUIRED');
-  const doc = new PDFDocument({ size, margin: 0, pdfVersion: '1.7ext8', userPassword: password,
-    ownerPassword: randomBytes(32).toString('hex'), permissions: { printing: 'highResolution', contentAccessibility: true },
-    info: { Title: 'Confidential payroll document', Author: 'Hasani Edar Sdn Bhd' } });
+  const doc = new PDFDocument({ size, margin: 0, pdfVersion: '1.7ext8',
+    ...(adminPreview ? {} : { userPassword: password, ownerPassword: randomBytes(32).toString('hex'),
+      permissions: { printing: 'highResolution', contentAccessibility: true } }),
+    info: { Title: adminPreview ? 'Private administrator preview' : 'Confidential payroll document', Author: 'Hasani Edar Sdn Bhd' } });
   return new Promise((resolve, reject) => {
     const chunks = [];
     doc.on('data', chunk => chunks.push(chunk));
@@ -111,7 +112,7 @@ function monthLabel(period) {
   if (!/^\d{4}-(0[1-9]|1[0-2])-01$/.test(period)) throw new Error('INVALID_PERIOD');
   return new Intl.DateTimeFormat('en-MY', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(period+'T00:00:00Z'));
 }
-export function renderPayslipPdf(employee, payroll, period, password) {
+export function renderPayslipPdf(employee, payroll, period, password, {adminPreview=false}={}) {
   const totals = payslipAmounts(payroll);
   return encryptedPdf(password, [419.53, 269.29], doc => {
     const left = 14, right = 405;
@@ -150,9 +151,9 @@ export function renderPayslipPdf(employee, payroll, period, password) {
     const unpaid=/Unpaid days: (\d+)\./.exec(payroll.remarks??'')?.[1];
     field(doc,20,y+55,378,[ot!=null?'APPROVED OT: '+ot+' HRS':'',unpaid!=null?'UNPAID DAYS: '+unpaid:''].filter(Boolean).join('  |  '),{size:6});
     field(doc,20,251,378,'COMPUTER-GENERATED PAYSLIP   |   Detailed attendance: employee portal',{size:6});
-  });
+  }, adminPreview);
 }
-export function renderEaPdf(form, password) {
+export function renderEaPdf(form, password, {adminPreview=false}={}) {
   const data = form.form_data;
   if (!data || String(data.employee_id)!==String(form.employee_id) || data.tax_year!==form.tax_year) throw new Error('EA_IDENTITY_MISMATCH');
   return encryptedPdf(password, 'A4', doc => {
@@ -176,5 +177,5 @@ export function renderEaPdf(form, password) {
     f(185,654,262,'KUMPULAN WANG SIMPANAN PEKERJA',{size:5.8});
     f(55,695,410,'Jumlah caruman pekerja (E1 + E2)',{size:6.5,bold:true});
     a(695,roundSen(val('epf_employee')+val('socso_employee'))/100);
-  });
+  }, adminPreview);
 }
