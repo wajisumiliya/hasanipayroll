@@ -53,26 +53,26 @@ class AdminAnalytics extends StatelessWidget {
           double Function(Map<String, dynamic>) value) =>
       rs.fold(0, (a, r) => a + value(r));
   Widget card(String title, String subtitle, Widget body) => Container(
-      padding: const EdgeInsets.all(16),
-      decoration: executiveSurface(),
+      padding: const EdgeInsets.all(12),
+      decoration: executiveSurface(radius: 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           ExecutiveMedallion(
               icon: title == 'Payroll Summary'
                   ? Icons.account_balance_wallet_outlined
                   : Icons.bar_chart_rounded,
-              size: 42),
-          const SizedBox(width: 12),
+              size: 30),
+          const SizedBox(width: 8),
           Expanded(
               child: Text(title,
                   style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
                       color: executiveNavy))),
         ]),
-        const SizedBox(height: 5),
-        Text(subtitle, style: const TextStyle(fontSize: 12, color: adminMuted)),
-        const SizedBox(height: 20),
+        const SizedBox(height: 3),
+        Text(subtitle, style: const TextStyle(fontSize: 11, color: adminMuted)),
+        const SizedBox(height: 10),
         body
       ]));
   Widget empty(String text) => Padding(
@@ -154,7 +154,7 @@ class AdminAnalytics extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: const TextStyle(color: adminMuted, fontSize: 12)),
-        const SizedBox(height: 5),
+        const SizedBox(height: 2),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
@@ -162,7 +162,7 @@ class AdminAnalytics extends StatelessWidget {
             money(value),
             style: TextStyle(
               color: adminInk,
-              fontSize: background == null ? 29 : 20,
+              fontSize: background == null ? 22 : 16,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -172,10 +172,10 @@ class AdminAnalytics extends StatelessWidget {
     if (background == null) return content;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: content,
     );
@@ -205,21 +205,64 @@ class AdminAnalytics extends StatelessWidget {
           ],
         );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
-        Center(child: ExecutivePayrollRing(netShare: netShare)),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 14,
-          runSpacing: 6,
-          children: [
-            legend('Net pay · $netPercent', blue),
-            legend('Deductions · $deductionPercent', amber),
-          ],
+        ExecutivePayrollRing(netShare: netShare, diameter: 76),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            children: [
+              legend('Net pay · $netPercent', blue),
+              legend('Deductions · $deductionPercent', amber),
+            ],
+          ),
         ),
       ],
     );
+  }
+
+  Widget _deductionDetails(List<Map<String, dynamic>> current) {
+    const categories = <String, String>{
+      'EPF (employee)': 'epf_employee',
+      'SOCSO (employee)': 'socso_employee',
+      'EIS (employee)': 'eis_employee',
+      'PCB': 'pcb',
+      'Late deductions': 'late_deduction',
+      'Unpaid leave': 'unpaid_deduction',
+      'Zakat': 'zakat',
+      'Advance': 'advance',
+    };
+    return LayoutBuilder(builder: (context, constraints) {
+      final twoColumns = constraints.maxWidth >= 420 &&
+          MediaQuery.textScalerOf(context).scale(12) <= 15;
+      const gap = 12.0;
+      final width = twoColumns
+          ? (constraints.maxWidth - gap) / 2
+          : constraints.maxWidth;
+      return Wrap(
+        spacing: gap,
+        runSpacing: 5,
+        children: [
+          for (final category in categories.entries)
+            SizedBox(
+              width: width,
+              child: Row(children: [
+                Expanded(
+                  child: Text(category.key,
+                      style: const TextStyle(color: adminMuted, fontSize: 11)),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  money(total(current, (r) => number(r[category.value]))),
+                  style: const TextStyle(color: adminInk, fontSize: 11),
+                ),
+              ]),
+            ),
+        ],
+      );
+    });
   }
 
   @override
@@ -274,10 +317,10 @@ class AdminAnalytics extends StatelessWidget {
                     'No saved payroll for $selectedPeriod. Showing $period.',
                     style: const TextStyle(color: adminMuted, fontSize: 12),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
                 ],
                 _summaryAmount('Gross earnings', gross),
-                const SizedBox(height: 14),
+                const SizedBox(height: 8),
                 LayoutBuilder(
                   builder: (context, constraints) {
                     final netCard = _summaryAmount(
@@ -290,11 +333,11 @@ class AdminAnalytics extends StatelessWidget {
                       deduction,
                       background: const Color(0xFFFAF1DF),
                     );
-                    if (constraints.maxWidth < 285) {
+                    if (constraints.maxWidth < 270) {
                       return Column(
                         children: [
                           netCard,
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 6),
                           deductionCard
                         ],
                       );
@@ -302,39 +345,17 @@ class AdminAnalytics extends StatelessWidget {
                     return Row(
                       children: [
                         Expanded(child: netCard),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 6),
                         Expanded(child: deductionCard),
                       ],
                     );
                   },
                 ),
-                const SizedBox(height: 15),
+                const SizedBox(height: 6),
                 _payrollSplit(net, deduction),
-                const Divider(height: 24),
-                for (final category in <String, String>{
-                  'EPF (employee)': 'epf_employee',
-                  'SOCSO (employee)': 'socso_employee',
-                  'EIS (employee)': 'eis_employee',
-                  'PCB': 'pcb',
-                  'Late deductions': 'late_deduction',
-                  'Unpaid leave': 'unpaid_deduction',
-                  'Zakat': 'zakat',
-                  'Advance': 'advance'
-                }.entries)
-                  Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(children: [
-                        Expanded(
-                            child: Text(category.key,
-                                style: const TextStyle(
-                                    color: adminMuted, fontSize: 12))),
-                        Text(
-                            money(total(
-                                current, (r) => number(r[category.value]))),
-                            style:
-                                const TextStyle(color: adminInk, fontSize: 12))
-                      ])),
-                const SizedBox(height: 12),
+                const Divider(height: 12),
+                _deductionDetails(current),
+                const SizedBox(height: 4),
                 Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
@@ -350,15 +371,21 @@ class AdminAnalytics extends StatelessWidget {
                                       money(SavedPayrollAmounts.finalNetPay(r))
                                     ])
                                 .toList()),
-                        icon: const Icon(Icons.open_in_new, size: 16),
+                        icon: const Icon(Icons.open_in_new, size: 14),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          textStyle: const TextStyle(fontSize: 12),
+                        ),
                         label: const Text('View employee breakdown')))
               ]));
     return LayoutBuilder(
         builder: (_, c) => c.maxWidth < 1000
-            ? Column(children: [trend, const SizedBox(height: 18), split])
+            ? Column(children: [trend, const SizedBox(height: 12), split])
             : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(flex: 3, child: trend),
-                const SizedBox(width: 18),
+                const SizedBox(width: 12),
                 Expanded(flex: 2, child: split)
               ]));
   }
@@ -395,7 +422,7 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
     final comparisonMonth = DateFormat('MMM yy');
     const navy = Color(0xFF092653);
     const blue = Color(0xFF1458B8);
-    const gap = 12.0;
+    const gap = 7.0;
     final months = widget.months;
     final values = widget.values;
     final selectedMonth = _selectedMonth;
@@ -408,7 +435,7 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 620
+        final columns = constraints.maxWidth >= 540
             ? 4
             : constraints.maxWidth >= 280
                 ? 2
@@ -425,7 +452,7 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
           final ink = selected ? Colors.white : adminInk;
           final muted = selected ? const Color(0xFFD7E6FF) : adminMuted;
           final accent = selected ? const Color(0xFFD7E6FF) : blue;
-          const radius = BorderRadius.all(Radius.circular(14));
+          const radius = BorderRadius.all(Radius.circular(8));
 
           return SizedBox(
             width: width,
@@ -443,29 +470,32 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
               child: InkWell(
                 onTap: () => setState(() => _selectedMonth = months[index]),
                 child: Padding(
-                  padding: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
                           Icon(Icons.calendar_today_outlined,
-                              size: 14, color: accent),
-                          const SizedBox(width: 6),
+                              size: 12, color: accent),
+                          const SizedBox(width: 4),
                           Expanded(
                             child: Text(
                               monthLabel.format(months[index]),
                               style: TextStyle(
-                                  color: ink, fontWeight: FontWeight.w700),
+                                  color: ink,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700),
                             ),
                           ),
                           if (value != null)
-                            Icon(Icons.chevron_right, size: 17, color: accent),
+                            Icon(Icons.chevron_right, size: 14, color: accent),
                         ],
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 4),
                       if (value == null)
-                        Text('No saved payroll', style: TextStyle(color: muted))
+                        Text('No saved payroll',
+                            style: TextStyle(color: muted, fontSize: 12))
                       else
                         FittedBox(
                           fit: BoxFit.scaleDown,
@@ -474,16 +504,16 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
                             currency.format(value),
                             style: TextStyle(
                               color: ink,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 4),
                       if (change != null)
                         Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
+                          spacing: 4,
+                          runSpacing: 2,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             DecoratedBox(
@@ -493,7 +523,7 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
                               ),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 5, vertical: 3),
+                                    horizontal: 4, vertical: 2),
                                 child: Text(
                                   '${change > 0 ? '+' : ''}${change.toStringAsFixed(1)}%',
                                   style: const TextStyle(
@@ -506,12 +536,12 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
                             ),
                             Text(
                               'vs ${comparisonMonth.format(months[index - 1])}',
-                              style: TextStyle(color: muted, fontSize: 11),
+                              style: TextStyle(color: muted, fontSize: 10),
                             ),
                           ],
                         )
                       else
-                        const SizedBox(height: 19),
+                        const SizedBox(height: 15),
                     ],
                   ),
                 ),
@@ -524,65 +554,80 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
+              key: const ValueKey('compact-payroll-selected-month'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFF244D81), navy, Color(0xFF07182F)],
-                ),
-                boxShadow: const [
-                  BoxShadow(
-                      color: Color(0x3310294D),
-                      blurRadius: 9,
-                      offset: Offset(0, 4)),
-                ],
-                borderRadius: BorderRadius.circular(16),
+                color: const Color(0xFFF0F5FA),
+                border: Border.all(color: const Color(0xFFD6E2EF)),
+                borderRadius: BorderRadius.circular(8),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (activeIndex >= 0)
-                    Text(monthLabel.format(months[activeIndex]),
-                        style: const TextStyle(color: Color(0xFFD7E6FF))),
-                  const SizedBox(height: 4),
-                  if (activeValue == null)
-                    const Text('No saved payroll for this month.',
-                        style: TextStyle(color: Colors.white))
-                  else
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(
+              child: LayoutBuilder(builder: (context, c) {
+                final amount = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      activeIndex < 0
+                          ? 'Latest saved payroll'
+                          : monthLabel.format(months[activeIndex]),
+                      style: const TextStyle(color: adminMuted, fontSize: 11),
+                    ),
+                    if (activeValue == null)
+                      const Text('No saved payroll for this month.',
+                          style: TextStyle(color: adminInk, fontSize: 12))
+                    else
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(
                           begin: reduceMotion ? activeValue : 0.0,
-                          end: activeValue),
-                      duration: reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 520),
-                      curve: Curves.easeOutCubic,
-                      builder: (context, value, child) => Text(
-                        currency.format(value),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 32,
-                          fontWeight: FontWeight.w800,
+                          end: activeValue,
+                        ),
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 300),
+                        builder: (context, value, child) => Text(
+                          currency.format(value),
+                          style: const TextStyle(
+                            color: navy,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
-                    ),
-                  if (activeValue != null)
-                    TextButton(
-                      onPressed: () => widget.onMonth(activeIndex),
-                      style:
-                          TextButton.styleFrom(foregroundColor: Colors.white),
-                      child: const Text('View saved employee totals'),
-                    ),
-                ],
-              ),
+                  ],
+                );
+                if (activeValue == null) return amount;
+                final action = TextButton.icon(
+                  onPressed: () => widget.onMonth(activeIndex),
+                  icon: const Icon(Icons.open_in_new, size: 13),
+                  label: const Text('View saved employee totals'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: navy,
+                    textStyle: const TextStyle(fontSize: 11),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                );
+                if (c.maxWidth < 380 ||
+                    MediaQuery.textScalerOf(context).scale(12) > 15) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [amount, action],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: amount),
+                    action,
+                  ],
+                );
+              }),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 9),
             ExecutiveGrossChart(
               months: months,
               values: values,
               activeIndex: activeIndex,
+              compact: true,
               onSelect: (index) =>
                   setState(() => _selectedMonth = months[index]),
             ),
@@ -594,11 +639,6 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
                 for (var index = 0; index < months.length; index++)
                   buildMonth(index, width),
               ],
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Select a month to compare gross payroll.',
-              style: TextStyle(color: adminMuted, fontSize: 11),
             ),
           ],
         );

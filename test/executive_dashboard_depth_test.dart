@@ -41,6 +41,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('compact chart retains exact scale and missing-month semantics',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ExecutiveGrossChart(
+          months: [
+            DateTime(2026, 11),
+            DateTime(2026, 12),
+            DateTime(2027, 1),
+          ],
+          values: const [414434.75, 2290.0, null],
+          activeIndex: 1,
+          compact: true,
+          onSelect: (_) {},
+        ),
+      ),
+    ));
+    final big = tester
+        .getSize(find.byKey(const ValueKey('executive-gross-bar-0')))
+        .height;
+    final small = tester
+        .getSize(find.byKey(const ValueKey('executive-gross-bar-1')))
+        .height;
+    expect(big, lessThan(100));
+    expect(small / big, closeTo(2290 / 414434.75, .001));
+    expect(find.byKey(const ValueKey('executive-gross-bar-2')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('payroll ring handles exact endpoint and normal shares',
       (tester) async {
     for (final share in [0.0, .87, 1.0]) {
