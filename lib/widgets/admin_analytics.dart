@@ -53,7 +53,7 @@ class AdminAnalytics extends StatelessWidget {
           double Function(Map<String, dynamic>) value) =>
       rs.fold(0, (a, r) => a + value(r));
   Widget card(String title, String subtitle, Widget body) => Container(
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(16),
       decoration: executiveSurface(),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -88,7 +88,7 @@ class AdminAnalytics extends StatelessWidget {
                   child: DataTable(
                       showCheckboxColumn: false,
                       headingRowColor:
-                          const WidgetStatePropertyAll(Color(0xFFF8F5EF)),
+                          const WidgetStatePropertyAll(Color(0xFFF4F7FB)),
                       headingTextStyle: const TextStyle(
                           color: adminMuted,
                           fontWeight: FontWeight.w600,
@@ -443,7 +443,7 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
               child: InkWell(
                 onTap: () => setState(() => _selectedMonth = months[index]),
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
 
 import '../services/app_service.dart';
+import '../theme/sapphire_admin_theme.dart';
 import '../services/ea_form_pdf_service.dart';
 import '../services/notification_service.dart';
 import '../services/neon_api.dart';
@@ -364,6 +365,14 @@ class _EaFormsPageState extends State<EaFormsPage> {
                 ? 'Generate private EA drafts, review PDFs, then publish to employees.'
                 : 'EA forms published by payroll administration will appear here.'),
             const SizedBox(height: 18),
+            if (widget.isAdmin) ...[
+              const SapphireWorkflowGuide(steps: [
+                (Icons.file_copy_outlined, 'Generate private drafts'),
+                (Icons.picture_as_pdf_outlined, 'Review EA PDFs'),
+                (Icons.publish_outlined, 'Publish to employees'),
+              ]),
+              const SizedBox(height: 12),
+            ],
             Wrap(spacing: 12, runSpacing: 12, children: [
               SizedBox(
                 width: 170,

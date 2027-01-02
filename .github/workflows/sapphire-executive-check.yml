@@ -1,0 +1,26 @@
+name: Sapphire executive validation
+on:
+  push:
+    branches: ['codex/sapphire-executive-admin-2027']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.47.0'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - name: Format changes
+        run: |
+          dart format lib/theme/sapphire_admin_theme.dart lib/screens/admin_dashboard.dart lib/widgets/modern_admin_navigation.dart lib/widgets/executive_dashboard_depth.dart lib/widgets/modern_admin_overview.dart lib/widgets/employee_payslip_directory.dart lib/screens/ea_forms_page.dart lib/widgets/salary_report_page.dart lib/widgets/payroll_overview_table.dart lib/widgets/admin_analytics.dart test/sapphire_admin_theme_test.dart
+          echo "SAPPHIRE_FORMAT_PATCH_START"
+          git diff -- lib/theme/sapphire_admin_theme.dart lib/screens/admin_dashboard.dart lib/widgets/modern_admin_navigation.dart lib/widgets/executive_dashboard_depth.dart lib/widgets/modern_admin_overview.dart lib/widgets/employee_payslip_directory.dart lib/screens/ea_forms_page.dart lib/widgets/salary_report_page.dart lib/widgets/payroll_overview_table.dart lib/widgets/admin_analytics.dart test/sapphire_admin_theme_test.dart
+          echo "SAPPHIRE_FORMAT_PATCH_END"
+      - run: flutter analyze --no-fatal-warnings --no-fatal-infos
+      - run: flutter test test/sapphire_admin_theme_test.dart test/modern_admin_overview_test.dart test/executive_dashboard_depth_test.dart test/admin_activity_cards_test.dart test/employee_payslip_directory_test.dart test/payroll_overview_table_test.dart test/salary_report_page_test.dart

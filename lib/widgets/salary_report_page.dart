@@ -290,7 +290,7 @@ class _SalaryReportPageState extends State<SalaryReportPage> {
                                               child: DataTable(
                                                 border: TableBorder.all(
                                                     color: const Color(
-                                                        0xFFCBD5E1)),
+                                                        0xFFE1E7EF)),
                                                 columnSpacing: 12,
                                                 horizontalMargin: 12,
                                                 dataTextStyle: const TextStyle(
@@ -329,7 +329,9 @@ class _SalaryReportPageState extends State<SalaryReportPage> {
                                                                   as List)
                                                               .length;
                                                       i++)
-                                                    DataRow(cells: [
+                                                    DataRow(
+                                                      color: WidgetStatePropertyAll(i.isEven ? Colors.white : const Color(0xFFF4F7FB)),
+                                                      cells: [
                                                       DataCell(
                                                           Text('${i + 1}')),
                                                       DataCell(Text(
@@ -358,7 +360,9 @@ class _SalaryReportPageState extends State<SalaryReportPage> {
                                                                   FontWeight
                                                                       .bold))),
                                                     ]),
-                                                  DataRow(cells: [
+                                                  DataRow(
+                                                    color: const WidgetStatePropertyAll(Color(0xFFE1EBF7)),
+                                                    cells: [
                                                     const DataCell(Text(
                                                         'GRAND TOTAL',
                                                         style: TextStyle(

@@ -9,12 +9,13 @@ import '../services/payroll_calculation_service.dart';
 import 'admin_activity_cards.dart';
 import 'admin_workflow_shortcuts.dart';
 import 'executive_dashboard_depth.dart';
+import '../theme/sapphire_admin_theme.dart';
 
-const adminInk = Color(0xFF20242C);
-const adminGold = Color(0xFF987033);
-const adminCanvas = Color(0xFFF5F1E8);
-const adminBorder = Color(0xFFE7DED0);
-const adminMuted = Color(0xFF746B60);
+const adminInk = SapphireAdmin.ink;
+const adminGold = Color(0xFF97713B);
+const adminCanvas = SapphireAdmin.canvas;
+const adminBorder = SapphireAdmin.line;
+const adminMuted = SapphireAdmin.muted;
 
 /// Pure live-data projection shared by desktop and mobile.
 class AdminOverviewMetrics {
@@ -1238,7 +1239,7 @@ class _ReferencePayrollDashboard extends StatelessWidget {
   static const red = Color(0xFFFF4D58);
   static const purple = Color(0xFF7C42F5);
   static const orange = Color(0xFFFFA31A);
-  static const canvas = Color(0xFFF5F2EB);
+  static const canvas = SapphireAdmin.canvas;
   static const line = Color(0xFFDDE7F3);
   static const muted = Color(0xFF58708F);
 
@@ -1415,6 +1416,8 @@ class _ReferencePayrollDashboard extends StatelessWidget {
                     children: [
                       _header(context),
                       const SizedBox(height: 12),
+                      _periodHero(context),
+                      const SizedBox(height: 12),
                       _kpis(context, metrics),
                       const SizedBox(height: 12),
                       AdminWorkflowShortcuts(onNavigate: view.onNavigate),
@@ -1452,21 +1455,6 @@ class _ReferencePayrollDashboard extends StatelessWidget {
             runSpacing: 8,
             alignment: WrapAlignment.end,
             children: [
-              if (!compact)
-                SizedBox(
-                    width: 290,
-                    height: 42,
-                    child: TextField(
-                        decoration: InputDecoration(
-                            hintText:
-                                'Search employees, payroll, or anything...',
-                            hintStyle: const TextStyle(fontSize: 11),
-                            prefixIcon: const Icon(Icons.search, size: 18),
-                            filled: true,
-                            fillColor: Colors.white,
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: const BorderSide(color: line))))),
               _periodButton(context),
               _branchButton(),
               IconButton(
@@ -1514,6 +1502,67 @@ class _ReferencePayrollDashboard extends StatelessWidget {
               ],
             ]);
       });
+
+  Widget _periodHero(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF285784), Color(0xFF102C4E), SapphireAdmin.navy],
+          ),
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: const [
+            BoxShadow(
+                color: Color(0x24132D4A), blurRadius: 10, offset: Offset(0, 4)),
+          ],
+        ),
+        child: LayoutBuilder(builder: (context, constraints) {
+          final summary = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                DateFormat('MMMM yyyy').format(view.month).toUpperCase(),
+                style: const TextStyle(
+                    color: Color(0xFFE3C58C),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.4),
+              ),
+              const SizedBox(height: 6),
+              Text(view.money(view.gross),
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 29,
+                      fontWeight: FontWeight.w800)),
+              const SizedBox(height: 3),
+              Text(
+                'Gross payroll · ${_periodPayroll().length} saved records',
+                style: const TextStyle(color: Color(0xFFCDDCEC), fontSize: 12),
+              ),
+            ],
+          );
+          final action = FilledButton.icon(
+            onPressed: () => view.onNavigate(2),
+            icon: const Icon(Icons.arrow_upward_rounded, size: 17),
+            label: const Text('Manage payroll'),
+            style: FilledButton.styleFrom(
+              backgroundColor: SapphireAdmin.gold,
+              foregroundColor: SapphireAdmin.navy,
+            ),
+          );
+          if (constraints.maxWidth < 430) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [summary, const SizedBox(height: 12), action],
+            );
+          }
+          return Row(
+            children: [Expanded(child: summary), action],
+          );
+        }),
+      );
 
   Widget _periodButton(BuildContext context) => OutlinedButton.icon(
         onPressed: () => view.choosePeriod(context),
@@ -1656,14 +1705,14 @@ class _ReferencePayrollDashboard extends StatelessWidget {
       )
     ];
     return LayoutBuilder(builder: (_, c) {
-      final cols = c.maxWidth >= 1720
+      final cols = c.maxWidth >= 1280
           ? 6
           : c.maxWidth >= 900
               ? 3
               : c.maxWidth >= 540
                   ? 2
                   : 1;
-      const gap = 14.0;
+      const gap = 10.0;
       final width = (c.maxWidth - (cols - 1) * gap - .01) / cols;
       return Wrap(
         spacing: gap,
@@ -1680,13 +1729,13 @@ class _ReferencePayrollDashboard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(16),
                   child: Ink(
                     decoration: executiveSurface(accent: v.$5),
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(12),
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 98),
+                      constraints: const BoxConstraints(minHeight: 80),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          ExecutiveMedallion(icon: v.$4, color: v.$5),
+                          ExecutiveMedallion(icon: v.$4, color: v.$5, size: 34),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -1711,8 +1760,8 @@ class _ReferencePayrollDashboard extends StatelessWidget {
                                     child: Text(v.$2,
                                         style: const TextStyle(
                                             color: navy,
-                                            fontSize: 28,
-                                            fontWeight: FontWeight.w900)),
+                                            fontSize: 24,
+                                            fontWeight: FontWeight.w800)),
                                   ),
                                 ),
                                 const SizedBox(height: 6),

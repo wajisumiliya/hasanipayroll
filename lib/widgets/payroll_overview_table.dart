@@ -23,7 +23,10 @@ class PayrollOverviewTable extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         child: DataTable(
           showCheckboxColumn: false,
-          columnSpacing: 24,
+          columnSpacing: 22,
+          headingRowColor: const WidgetStatePropertyAll(Color(0xFFE8EFF7)),
+          dataRowMinHeight: 44,
+          dataRowMaxHeight: 56,
           columns: [
             for (final title in [
               'Employee ID',

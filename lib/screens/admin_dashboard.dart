@@ -34,6 +34,8 @@ import '../models/payroll.dart';
 import '../services/app_service.dart';
 import '../services/neon_api.dart';
 import '../theme/daily_portal_theme.dart';
+import '../theme/sapphire_admin_theme.dart';
+import '../widgets/modern_admin_navigation.dart';
 import '../services/ot_request_pdf_service.dart';
 import '../services/attendance_payroll_service.dart';
 import '../services/payroll_calculation_service.dart';
@@ -168,6 +170,7 @@ class _AdminDashboardState extends State<AdminDashboard>
 
   ThemeData _adminThemeData(BuildContext context) {
     final base = Theme.of(context);
+    if (!widget.superAdmin) return SapphireAdmin.theme(base);
     const scheme = ColorScheme.light(
       primary: _midnight,
       onPrimary: Colors.white,
@@ -1158,15 +1161,8 @@ class _AdminDashboardState extends State<AdminDashboard>
   // ===========================================================================
 
   Widget _desktopLayout() {
-    final theme = _portalTheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: theme.background,
-        ),
-      ),
+    return ColoredBox(
+      color: SapphireAdmin.canvas,
       child: Row(
         children: [
           _sidebar(),
@@ -1285,12 +1281,9 @@ class _AdminDashboardState extends State<AdminDashboard>
             changePage(page);
           },
         );
-    return PremiumPortalSidebar(
-      referenceDashboardStyle: !_attendanceOnly,
-      portalLabel: 'Payroll Portal',
-      profileName: _adminScopeName,
-      profileDetail: _adminScopeLabel,
-      profileIcon: Icons.admin_panel_settings_outlined,
+    return ModernAdminSidebar(
+      name: _adminScopeName,
+      detail: _adminScopeLabel,
       items: _attendanceOnly
           ? [
               item('Attendance', Icons.event_available_rounded, 3),
@@ -1577,16 +1570,19 @@ class _AdminDashboardState extends State<AdminDashboard>
 
   Widget _topBar() {
     return Container(
-        height: 72,
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+        height: 60,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: const BoxDecoration(
             color: Colors.white,
             border: Border(bottom: BorderSide(color: adminBorder))),
         child: Row(children: [
-          Text(_pageTitle(),
-              style: const TextStyle(
-                  color: adminInk, fontWeight: FontWeight.w700, fontSize: 19)),
-          const Spacer(),
+          Expanded(
+            child: Text('Payroll / ${_pageTitle()}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: adminInk, fontWeight: FontWeight.w600, fontSize: 15)),
+          ),
           IconButton(
               tooltip: 'Send notification',
               onPressed: _showNotificationComposer,
@@ -1601,7 +1597,7 @@ class _AdminDashboardState extends State<AdminDashboard>
           const SizedBox(width: 16),
           const CircleAvatar(
               radius: 17,
-              backgroundColor: Color(0xFFF1E7D3),
+              backgroundColor: Color(0xFFE4ECF7),
               child: Icon(Icons.person_outline, color: adminInk, size: 20)),
           const SizedBox(width: 9),
           Text(_adminScopeName,
@@ -2584,16 +2580,12 @@ class _AdminDashboardState extends State<AdminDashboard>
         }) {
           return Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: accent.withValues(alpha: .25)),
-            ),
+            decoration: executiveSurface(radius: 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(children: [
-                  Icon(icon, color: accent),
+                  ExecutiveMedallion(icon: icon, color: accent, size: 34),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(title,
@@ -2622,14 +2614,37 @@ class _AdminDashboardState extends State<AdminDashboard>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('${event['name']}',
-                            style: const TextStyle(
-                              color: adminInk,
-                              fontWeight: FontWeight.w800,
-                            )),
-                        const SizedBox(height: 2),
-                        Text('${event['employee_id']}',
-                            style: const TextStyle(color: adminMuted)),
+                        Row(children: [
+                          Container(
+                            width: 40,
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(color: SapphireAdmin.line),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(DateFormat('dd').format(event['date'] as DateTime),
+                                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                                Text(DateFormat('MMM').format(event['date'] as DateTime),
+                                    style: const TextStyle(fontSize: 10, color: adminMuted)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${event['name']}',
+                                  style: const TextStyle(color: adminInk, fontWeight: FontWeight.w800)),
+                              Text('${event['employee_id']}',
+                                  style: const TextStyle(color: adminMuted)),
+                            ],
+                          )),
+                        ]),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 10,
@@ -5872,7 +5887,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                                     ? 'Complete'
                                     : 'Missing ${missingMonthRanges(missing)}',
                             style: TextStyle(
-                              fontSize: 8.5,
+                              fontSize: 10,
                               color: notDue
                                   ? const Color(0xFF6F7785)
                                   : complete
@@ -6032,7 +6047,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                                 color: Color(0xFF172D50)))),
                   ]);
                   final addButton =
-                      Row(mainAxisSize: MainAxisSize.min, children: [
+                      Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                     IconButton(
                       tooltip: 'Missing employee dates',
                       onPressed: _showMissingEmployeeDates,
@@ -6066,7 +6081,12 @@ class _AdminDashboardState extends State<AdminDashboard>
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(children: [Expanded(child: title), addButton]),
+                        if (constraints.maxWidth < 530) ...[
+                          title,
+                          const SizedBox(height: 10),
+                          addButton,
+                        ] else
+                          Row(children: [Expanded(child: title), addButton]),
                         const SizedBox(height: 12),
                         statusFilters,
                       ],
@@ -6227,7 +6247,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                                   leading: EmployeePhoto(
                                     name: name,
                                     photoUrl: employee['photo_url']?.toString(),
-                                    radius: 17,
+                                    radius: 21,
                                   ),
                                   title: Row(
                                     children: [
@@ -11244,11 +11264,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .72),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFD9DDE6)),
-                  ),
+                  decoration: executiveSurface(radius: 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -11272,28 +11288,49 @@ class _AdminDashboardState extends State<AdminDashboard>
                           child: Center(child: Text('No branches found.')),
                         )
                       else
-                        _responsiveBranchButtonRow(
-                          spacing: 8,
-                          buttons: branches.map((branch) {
-                            final id =
-                                (branch['id'] ?? branch['branch_id'] ?? '')
-                                    .toString();
-                            final name =
-                                (branch['name'] ?? branch['branch_name'] ?? id)
-                                    .toString();
-                            return _employeeBranchFilterButton(
-                              label: name,
-                              selected: false,
-                              onTap: () {
-                                if (id.isEmpty) return;
-                                setState(() {
-                                  selectedAttendanceBranchId = id;
-                                  _attendanceSubmissionFilter = 'submitted';
-                                });
-                              },
-                            );
-                          }).toList(),
-                        ),
+                        LayoutBuilder(builder: (context, constraints) {
+                          final columns = constraints.maxWidth >= 900
+                              ? 3
+                              : constraints.maxWidth >= 430
+                                  ? 2
+                                  : 1;
+                          const gap = 10.0;
+                          final width = (constraints.maxWidth - (columns - 1) * gap - .01) / columns;
+                          return Wrap(
+                            spacing: gap,
+                            runSpacing: gap,
+                            children: branches.map((branch) {
+                              final id = (branch['id'] ?? branch['branch_id'] ?? '').toString();
+                              final name = (branch['name'] ?? branch['branch_name'] ?? id).toString();
+                              return SizedBox(
+                                width: width,
+                                child: Material(
+                                  color: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    side: const BorderSide(color: SapphireAdmin.line),
+                                  ),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: id.isEmpty ? null : () => setState(() {
+                                      selectedAttendanceBranchId = id;
+                                      _attendanceSubmissionFilter = 'submitted';
+                                    }),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: Row(children: [
+                                        const ExecutiveMedallion(icon: Icons.store_outlined, size: 32, color: SapphireAdmin.primary),
+                                        const SizedBox(width: 10),
+                                        Expanded(child: Text(name, style: const TextStyle(fontWeight: FontWeight.w700))),
+                                        const Icon(Icons.chevron_right, size: 18, color: SapphireAdmin.muted),
+                                      ]),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          );
+                        }),
                     ],
                   ),
                 ),
@@ -17440,25 +17477,7 @@ class _AdminDashboardState extends State<AdminDashboard>
             AllowanceComparisonDialog(initialMonth: selectedPayrollMonth),
       );
 
-  Widget _payrollPage() => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (service.currentUser?.isReviewer != true)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton.tonalIcon(
-                  key: const ValueKey('payroll-allowance-comparison'),
-                  onPressed: _openAllowanceComparison,
-                  icon: const Icon(Icons.compare_arrows_outlined),
-                  label: const Text('Allowance Comparison'),
-                ),
-              ),
-            ),
-          Expanded(child: _payrollContent()),
-        ],
-      );
+  Widget _payrollPage() => _payrollContent();
 
   Widget _payrollContent() {
     return FutureBuilder<List<dynamic>>(
@@ -17794,10 +17813,16 @@ class _AdminDashboardState extends State<AdminDashboard>
                     color: Colors.black54,
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
+                const SapphireWorkflowGuide(steps: [
+                  (Icons.person_search_outlined, 'Select employees'),
+                  (Icons.fact_check_outlined, 'Review payroll'),
+                  (Icons.publish_outlined, 'Publish payslips'),
+                ]),
+                const SizedBox(height: 12),
                 Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     FilledButton.icon(
                       onPressed: _showGenerateAttendancePayrollDialog,
@@ -17830,6 +17855,13 @@ class _AdminDashboardState extends State<AdminDashboard>
                         ),
                         icon: const Icon(Icons.notifications_paused_outlined),
                         label: const Text('Push Delivery Report'),
+                      ),
+                    if (service.currentUser?.isReviewer != true)
+                      OutlinedButton.icon(
+                        key: const ValueKey('payroll-allowance-comparison'),
+                        onPressed: _openAllowanceComparison,
+                        icon: const Icon(Icons.compare_arrows_outlined),
+                        label: const Text('Allowance Comparison'),
                       ),
                     _payrollActionMenu(
                         'Allowances & Bonus', Icons.card_giftcard_outlined, [
@@ -18150,26 +18182,10 @@ class _AdminDashboardState extends State<AdminDashboard>
   ) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E5EB)),
-      ),
+      decoration: executiveSurface(radius: 10),
       child: Row(
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: .12),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(
-              icon,
-              color: color,
-              size: 23,
-            ),
-          ),
+          ExecutiveMedallion(icon: icon, color: color, size: 38),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
