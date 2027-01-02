@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign} from 'node:crypto';
+import {createSecurityLab} from '../src/attendance-v92-security.js';
+import {eventEnvelope} from '../src/attendance-v90-event-envelope.js';
+test('isolated device lifecycle',()=>{
+ let now=1000;const lab=createSecurityLab(()=>now);
+ const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+ const id='LAB-01';let {token}=lab.register(id,1,publicKey);
+ assert.throws(()=>lab.register('LAB-02',1,publicKey));
+ lab.bind(id,'TEST-001','RIGHT_THUMB',0);
+ assert.throws(()=>lab.bind(id,'TEST-001','RIGHT_THUMB',1));
+ const e={eventId:'e1',readerId:id,branchId:'TEST-BRANCH-01',employeeId:'TEST-001',thumb:'RIGHT_THUMB',action:'MAIN IN',capturedAt:'2026-12-28T00:00:00.000Z'};
+ const proof=x=>sign('sha256',Buffer.from(JSON.stringify(['HASANI-V92-LAB',id,0,eventEnvelope(x).digest])),privateKey).toString('base64');
+ assert.throws(()=>lab.accept(id,token,e,0,'bad'));
+ const ack=lab.accept(id,token,e,0,proof(e));assert.equal(ack.payrollCommitted,false);
+ assert.deepEqual(lab.accept(id,token,e,0,proof(e)),ack);
+ const changed={...e,action:'MAIN OUT'};assert.throws(()=>lab.accept(id,token,changed,0,proof(changed)));
+ lab.health(id,token,'VERIFIED',1);assert.equal(lab.dashboard()[0].state,'RECENT_REPORT');
+ now+=60001;assert.equal(lab.dashboard()[0].state,'OFFLINE_OR_UNKNOWN');
+ const old=token;token=lab.renew(id,token).token;assert.throws(()=>lab.health(id,old,'VERIFIED',0));
+ lab.revoke(id);assert.throws(()=>lab.accept(id,token,e,0,proof(e)));
+ assert.equal(lab.dashboard()[0].state,'REVOKED');assert.ok(lab.audit().some(a=>a.type==='BIND'));
+});

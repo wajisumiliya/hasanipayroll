@@ -1,0 +1,20 @@
+import {mkdirSync,existsSync,readFileSync,openSync,closeSync,unlinkSync,statSync} from 'node:fs';
+import {resolve,join} from 'node:path';
+import {openLabJournal} from '../src/attendance-v93-journal.js';
+import {createV100HQ} from '../src/attendance-v100-hq.js';
+const [dirArg,host,keyPath,certPath]=process.argv.slice(2);
+if(!dirArg||!host||!keyPath||!certPath)throw Error('Usage: node backend/scripts/attendance-v100-lab.mjs LAB-DATA PRIVATE-IP TLS-KEY TLS-CERT');
+const directory=resolve(dirArg);
+mkdirSync(directory,{recursive:true,mode:0o700});
+if(!statSync(directory).isDirectory())throw Error('Invalid lab data directory');
+const lock=join(directory,'.v100-writer.lock'),fd=openSync(lock,'wx',0o600);
+closeSync(fd);process.on('exit',()=>{try{unlinkSync(lock);}catch{}});
+const journal=openLabJournal(directory);
+if(!existsSync(join(directory,'v93-commands.json')))journal.initialize();else journal.load();
+const hq=createV100HQ(journal,{key:readFileSync(keyPath),cert:readFileSync(certPath)},{host});
+let stopping=false;
+function stop(code=0){if(stopping)return;stopping=true;hq.sync.close();hq.admin.close();setTimeout(()=>process.exit(code),500).unref();}
+for(const server of [hq.sync,hq.admin])server.on('error',()=>{console.error('Lab listener failed. Check address and ports.');stop(1);});
+process.on('SIGINT',()=>stop());process.on('SIGTERM',()=>stop());
+hq.listen();
+console.log('LOCAL ADMIN: '+hq.origin+' | PRIVATE LAB SYNC: '+hq.endpoint+' | SYNTHETIC ONLY');

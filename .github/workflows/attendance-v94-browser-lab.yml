@@ -1,0 +1,33 @@
+name: V9.4 Lab Browser Acceptance
+on:
+  pull_request:
+  push:
+    branches: [attendance-v90-multi-employee]
+    paths:
+      - 'backend/src/attendance-v9*.js'
+      - 'backend/src/attendance-v100-*.js'
+      - 'backend/scripts/attendance-v100-*.mjs'
+      - 'backend/scripts/attendance-v94-*.mjs'
+      - '.github/workflows/attendance-v94-browser-lab.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.event_name == 'push' || github.head_ref == 'attendance-v90-multi-employee'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated browser test dependency
+        working-directory: backend
+        run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2
+      - name: Install Chromium
+        working-directory: backend
+        run: npx playwright install --with-deps chromium
+      - name: Run synthetic browser acceptance
+        run: node backend/scripts/attendance-v94-browser-acceptance.mjs
+      - name: Run V10 enterprise dashboard acceptance
+        run: node backend/scripts/attendance-v100-browser-acceptance.mjs

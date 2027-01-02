@@ -44,6 +44,17 @@ final class EnterpriseLabQueue {
         }
         Event e=new Event(label,millis,action);events.add(e);return e;
     }
+    long remainingBreakMillis(int employee,long now){
+        if(employee<0||employee>1||now<=0)throw new IllegalArgumentException("Invalid synthetic receipt");
+        LocalDate day=Instant.ofEpochMilli(now).atZone(MYT).toLocalDate();
+        long start=0,used=0;
+        for(Event e:events){
+            if(e.label/2!=employee||e.millis>now||!Instant.ofEpochMilli(e.millis).atZone(MYT).toLocalDate().equals(day))continue;
+            if(e.action.endsWith(" START"))start=e.millis;
+            else if(e.action.endsWith(" END")&&start>0){used+=e.millis-start;start=0;}
+        }
+        return Math.max(0,5400000L-used);
+    }
     byte[] encode()throws IOException{
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         try(DataOutputStream out=new DataOutputStream(bytes)){out.writeInt(0x48374153);out.writeInt(events.size());for(Event e:events){out.writeByte(e.label);out.writeLong(e.millis);out.writeUTF(e.action);}}

@@ -88,6 +88,7 @@ public final class AdminActivity extends Activity {
     Button methods=button("PIN / NFC / Face readiness tests",0xff293f57,GOLD);gap(selectedPanel,methods,8);methods.setOnClickListener(v->{if(!busy&&session!=null)startActivity(new android.content.Intent(this,MethodsActivity.class));});
     register=button("Register Android fingerprint • HED2073",TEAL,BG);gap(selectedPanel,register,10);
     register.setOnClickListener(v->{
+      if(externalSetup){showV90EnrollmentPreview();return;}
       if(!canRegisterPilot())return;
       new AlertDialog.Builder(this).setTitle("Register HED2073 • Android sensor")
         .setMessage("Confirm only HED2073's biometrics are enrolled on this personal Android device. Android verifies an enrolled biometric; it cannot identify a specific finger. No external fingerprint reader is required. Existing payroll attendance will not be changed.")
@@ -238,9 +239,27 @@ public final class AdminActivity extends Activity {
     if(!visible)return;
     dualEnrollmentGuide.setVisibility(externalSetup?View.VISIBLE:View.GONE);
     selectedInfo.setText(selectedEmployee.name+"\n"+selectedEmployee.id+" • "+selectedBranch.name+"\n"+(externalSetup?"Central registration candidate • fingerprint / face pending • PIN/NFC acceptance only":"Built-in Android biometric sensor • HED2073 only"));
-    register.setText(externalSetup?"Dual-thumb enrollment unavailable — SDK required":"Register Android fingerprint • HED2073");
-    enable(register,canRegisterPilot());
+    register.setText(externalSetup?"V9.0 dual-thumb enrollment preview":"Register Android fingerprint • HED2073");
+    enable(register,externalSetup?canPreviewV90():canRegisterPilot());
     enable(pilot,canRegisterPilot());pilot.setVisibility(!externalSetup&&canRegisterPilot()?View.VISIBLE:View.GONE);
+  }
+  private boolean canPreviewV90(){
+    return !busy&&session!=null&&externalSetup&&selectedBranch!=null&&selectedEmployee!=null&&
+      EnrollmentPolicy.eligibleEmployee(selectedBranch.active,selectedBranch.id,selectedEmployee.active,selectedEmployee.id,selectedEmployee.branch);
+  }
+  private void showV90EnrollmentPreview(){
+    if(!canPreviewV90())return;
+    LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
+    content.setPadding(dp(20),dp(12),dp(20),dp(12));
+    gap(content,txt("V9.0 • Enrollment preview only",18,GOLD,true),4);
+    gap(content,txt(selectedEmployee.name+" • "+selectedEmployee.id+"\\n"+selectedBranch.name,16,INK,true),10);
+    gap(content,txt("1. RIGHT THUMB — MAIN IN / OUT\\nNot enrolled",15,INK,true),16);
+    gap(content,txt("2. LEFT THUMB — BREAK IN / OUT\\nNot enrolled",15,INK,true),16);
+    gap(content,txt("3. Verify both fingerprints\\nHardware verification pending",15,MUTED,false),16);
+    gap(content,txt("4. Activate enrollment\\nDisabled — production authorization required",15,GOLD,true),16);
+    gap(content,txt("Preview only. No fingerprint template, employee binding or payroll record is written.",13,MUTED,false),12);
+    content.setBackgroundColor(BG);
+    new AlertDialog.Builder(this).setTitle("Dual-thumb registration studio").setView(content).setPositiveButton("Close",null).show();
   }
   private java.security.KeyStore keyStore() throws Exception {
     java.security.KeyStore k=java.security.KeyStore.getInstance("AndroidKeyStore");k.load(null);return k;
