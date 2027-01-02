@@ -97,6 +97,15 @@ export function accountMatches(account,employeeId,recipient) {
   const email=normalizeEmail(account.email);
   return (login===to||email===to)&&(!login||login===to)&&(!String(account.email??'').trim()||email===to);
 }
+// A person may have additional distinct payroll logins. Only accounts that
+// actually claim the intended address participate in destination ownership.
+// Count inactive and cross-employee claims too: ambiguity always fails closed.
+export function hasUniqueRegisteredAccount(accounts,employeeId,recipient) {
+  const to=normalizeEmail(recipient);
+  if(!to||!Array.isArray(accounts))return false;
+  const claims=accounts.filter(account=>normalizeEmail(account?.username)===to||normalizeEmail(account?.email)===to);
+  return claims.length===1&&accountMatches(claims[0],employeeId,to);
+}
 async function verifiedRecipient(db,row,config,{allowChanged=false}={}){
   const current=(await employeeEligibility(db,[row.employee_id]))[0];
   const email=normalizeEmail(current?.email);
@@ -109,7 +118,7 @@ async function verifiedRecipient(db,row,config,{allowChanged=false}={}){
     "SELECT username,email,employee_id,role,is_active FROM public.app_user"+
     " WHERE UPPER(TRIM(employee_id))=UPPER(TRIM($1)) OR LOWER(TRIM(username))=$2 OR LOWER(TRIM(email))=$2 FOR SHARE",
     [row.employee_id,email]);
-  if(accounts.rowCount!==1||!accountMatches(accounts.rows[0],row.employee_id,email)) return {code:'REGISTERED_LOGIN_MISMATCH'};
+  if(!hasUniqueRegisteredAccount(accounts.rows,row.employee_id,email)) return {code:'REGISTERED_LOGIN_MISMATCH'};
   const confirmations=await getAdminConfirmations(db,[row.employee_id]);
   if(!isAdminConfirmed(confirmations.get(row.employee_id),row.employee_id,email))return {code:'ADDRESS_NOT_CONFIRMED'};
   const result=await db.query('SELECT to_jsonb(e) AS employee FROM public.employees e WHERE employee_id=$1',[row.employee_id]);

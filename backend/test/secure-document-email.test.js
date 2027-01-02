@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { dropFixtureDatabase } from './fixtures/database-cleanup.js';
 import { documentPassword, payslipAmounts, renderEaPdf, renderPayslipPdf } from '../src/secure-document-pdf.js';
-import { secureDocumentConfig, accountMatches, documentSchemaReady, stageSecureDocuments, drainSecureDocuments, installSecureDocumentEmailApi } from '../src/secure-document-email.js';
+import { secureDocumentConfig, accountMatches, hasUniqueRegisteredAccount, documentSchemaReady, stageSecureDocuments, drainSecureDocuments, installSecureDocumentEmailApi } from '../src/secure-document-email.js';
 import { renderSecureDocumentEmail } from '../src/corporate-email-templates.js';
 import { addressHash } from '../src/smtp2go-email.js';
 
@@ -17,6 +17,22 @@ const ea={employee_id:'FIX_E1',tax_year:2026,form_data:{employee_id:'FIX_E1',tax
 const env={EMAIL_PROVIDER:'brevo',EMAIL_ENABLED:'true',EMAIL_TEST_MODE:'false',BREVO_API_KEY:'fixture-key',
   DOCUMENT_EMAIL_ENABLED:'true',DOCUMENT_EMAIL_START_AT:'2027-01-01T00:00:00Z',
   DOCUMENT_EMAIL_PILOT_EMPLOYEE_ID:'FIX_E1',DOCUMENT_EMAIL_PILOT_RECIPIENT:'fixture@example.test'};
+
+test('registered destination has exactly one owner even with additional distinct employee accounts',()=>{
+  const primary={employee_id:'FIX_E1',username:'fixture@example.test',email:'fixture@example.test',role:'employee',is_active:true};
+  const alias={...primary,username:'alias@example.test',email:'alias@example.test'};
+  const duplicate={...primary,username:'alias@example.test'};
+  assert.equal(hasUniqueRegisteredAccount([primary,alias],'FIX_E1','fixture@example.test'),true);
+  assert.equal(hasUniqueRegisteredAccount([alias,primary],'FIX_E1','FIXTURE@EXAMPLE.TEST'),true);
+  assert.equal(hasUniqueRegisteredAccount([alias],'FIX_E1','fixture@example.test'),false);
+  assert.equal(hasUniqueRegisteredAccount([primary,duplicate],'FIX_E1','fixture@example.test'),false);
+  assert.equal(hasUniqueRegisteredAccount([primary,{...duplicate,employee_id:'FIX_E2'}],'FIX_E1','fixture@example.test'),false);
+  assert.equal(hasUniqueRegisteredAccount([primary,{...duplicate,is_active:false}],'FIX_E1','fixture@example.test'),false);
+  assert.equal(hasUniqueRegisteredAccount([{...primary,is_active:false},alias],'FIX_E1','fixture@example.test'),false);
+  assert.equal(hasUniqueRegisteredAccount([{...primary,employee_id:'FIX_E2'}],'FIX_E1','fixture@example.test'),false);
+  assert.equal(hasUniqueRegisteredAccount([{...primary,email:'alias@example.test'}],'FIX_E1','fixture@example.test'),false);
+  assert.equal(hasUniqueRegisteredAccount([{...primary,role:'admin'}],'FIX_E1','fixture@example.test'),false);
+});
 
 test('delivery activation is fail-closed and identity uses registered IC or passport',()=>{
   assert.equal(secureDocumentConfig({}).enabled,false);
@@ -95,7 +111,7 @@ test('isolated publication delivery skips drafts, future releases, historical an
       "CREATE TABLE public.employee_ea_forms(employee_id text,tax_year int,form_data jsonb,updated_at timestamptz DEFAULT now(),PRIMARY KEY(employee_id,tax_year));"+
       "CREATE TABLE app_private.employee_ea_form_drafts(employee_id text,tax_year int,form_data jsonb);"+
       "INSERT INTO public.employees VALUES('FIX_E1','Fixture Employee',NULL,true,'fixture@example.test','900101-01-0001'),('FIX_E2','Other Employee',NULL,true,'other@example.test','AB12345');"+
-      "INSERT INTO public.app_user VALUES('fixture@example.test','fixture@example.test','FIX_E1','employee',true),('other@example.test','other@example.test','FIX_E2','employee',true)");
+      "INSERT INTO public.app_user VALUES('fixture@example.test','fixture@example.test','FIX_E1','employee',true),('alias@example.test','alias@example.test','FIX_E1','employee',true),('other@example.test','other@example.test','FIX_E2','employee',true)");
     const oldMig=await readFile(new URL('../migrations/20261230_corporate_email_v1.sql',import.meta.url),'utf8');
     const newMig=await readFile(new URL('../migrations/20270102_secure_document_email.sql',import.meta.url),'utf8');
     await pool.query(oldMig);await pool.query(newMig);await pool.query(newMig);
@@ -173,6 +189,13 @@ test('isolated publication delivery skips drafts, future releases, historical an
     assert.equal((await post('/review',{id:rows.find(r=>r.employee_id==='FIX_E2').id})).status,409);
     assert.equal((await post('/retry',{id:blocked.id,confirmed:true})).status,409);
     await pool.query("UPDATE public.payroll SET id=gen_random_uuid() WHERE employee_id='FIX_E1' AND period='2027-03-01'");
+    // A different login for this same employee is safe, but a second claim
+    // on the destination must block both same-employee and cross-employee review.
+    await pool.query("INSERT INTO public.app_user VALUES('conflict@example.test','fixture@example.test','FIX_E2','employee',true)");
+    assert.equal((await post('/review',{id:blocked.id})).status,409);
+    await pool.query("UPDATE public.app_user SET employee_id='FIX_E1' WHERE username='conflict@example.test'");
+    assert.equal((await post('/review',{id:blocked.id})).status,409);
+    await pool.query("DELETE FROM public.app_user WHERE username='conflict@example.test'");
     const first=await post('/review',{id:blocked.id});
     assert.equal(first.status,200);
     const review=await first.json();
