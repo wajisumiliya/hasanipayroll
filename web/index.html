@@ -30,6 +30,11 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="icons/hbpayroll-192.png?v=5"/>
 
+  <!-- Fetch the existing lightweight brand and artwork while Flutter starts.
+       Relative URLs work for both the root and /payroll/ builds. -->
+  <link rel="preload" as="image" href="assets/assets/hasani_books_logo_card.jpg" crossorigin="anonymous">
+  <link rel="preload" as="image" href="assets/assets/login_sapphire_2027.webp" crossorigin="anonymous">
+
   <title>Hb Payroll</title>
   <link rel="manifest" href="manifest.json?v=5">
   <style>
