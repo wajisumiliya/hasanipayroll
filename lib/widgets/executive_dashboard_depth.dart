@@ -3,22 +3,22 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-const executiveNavy = Color(0xFF10294D);
-const executiveGold = Color(0xFFB78839);
+const executiveNavy = Color(0xFF173E67);
+const executiveGold = Color(0xFFC8A66A);
 
-/// Shared dimensional treatment for the overview only.
+/// Shared dimensional treatment for Sapphire payroll surfaces.
 BoxDecoration executiveSurface({double radius = 16, Color? accent}) =>
     BoxDecoration(
       gradient: const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Colors.white, Color(0xFFF1EFEB)],
+        colors: [Colors.white, Color(0xFFF7FAFD)],
       ),
-      border: Border.all(color: const Color(0xFFDAD6CD)),
+      border: Border.all(color: const Color(0xFFDCE5EE)),
       borderRadius: BorderRadius.circular(radius),
       boxShadow: [
         const BoxShadow(
-            color: Color(0x20302A20), blurRadius: 13, offset: Offset(0, 5)),
+            color: Color(0x14132D4A), blurRadius: 9, offset: Offset(0, 3)),
         const BoxShadow(
             color: Color(0x12FFFFFF), blurRadius: 2, offset: Offset(0, -1)),
         if (accent != null)
@@ -49,15 +49,15 @@ class ExecutiveMedallion extends StatelessWidget {
             end: Alignment.bottomRight,
             colors: [
               Color.lerp(color, Colors.white, .82)!,
-              Color.lerp(color, Colors.white, .52)!,
-              color,
+              Color.lerp(color, Colors.white, .69)!,
+              Color.lerp(color, Colors.white, .38)!,
             ],
           ),
           borderRadius: BorderRadius.circular(size * .24),
           border: Border.all(color: color.withValues(alpha: .45)),
           boxShadow: [
             BoxShadow(
-                color: color.withValues(alpha: .33),
+                color: color.withValues(alpha: .16),
                 blurRadius: 5,
                 offset: const Offset(0, 3)),
           ],

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/payroll.dart';
 import 'employee_photo.dart';
+import 'executive_dashboard_depth.dart';
 import 'employee_directory_pagination.dart';
 
 class EmployeePayslipDirectory extends StatefulWidget {
@@ -191,24 +192,10 @@ class _EmployeePayslipDirectoryState extends State<EmployeePayslipDirectory> {
             Container(
                 width: (box.maxWidth - 10 * (columns - 1)) / columns,
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: [
-                      Colors.white,
-                      metric.$4.withValues(alpha: .09)
-                    ]),
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(color: line),
-                    boxShadow: const [
-                      BoxShadow(
-                          color: Color(0x08000000),
-                          blurRadius: 5,
-                          offset: Offset(0, 2))
-                    ]),
+                decoration: executiveSurface(radius: 10),
                 child: Row(children: [
-                  CircleAvatar(
-                      radius: 19,
-                      backgroundColor: metric.$4.withValues(alpha: .1),
-                      child: Icon(metric.$3, color: metric.$4, size: 22)),
+                  ExecutiveMedallion(
+                      icon: metric.$3, color: metric.$4, size: 34),
                   const SizedBox(width: 10),
                   Expanded(
                       child: Column(

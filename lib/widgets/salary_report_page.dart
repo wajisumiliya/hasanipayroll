@@ -290,7 +290,7 @@ class _SalaryReportPageState extends State<SalaryReportPage> {
                                               child: DataTable(
                                                 border: TableBorder.all(
                                                     color: const Color(
-                                                        0xFFCBD5E1)),
+                                                        0xFFE1E7EF)),
                                                 columnSpacing: 12,
                                                 horizontalMargin: 12,
                                                 dataTextStyle: const TextStyle(
@@ -329,62 +329,79 @@ class _SalaryReportPageState extends State<SalaryReportPage> {
                                                                   as List)
                                                               .length;
                                                       i++)
-                                                    DataRow(cells: [
-                                                      DataCell(
-                                                          Text('${i + 1}')),
-                                                      DataCell(Text(
-                                                          '${branch['rows'][i]['employee_id']}')),
-                                                      DataCell(SizedBox(
-                                                          width: 180,
-                                                          child: Text(
-                                                              '${branch['rows'][i]['name']}'))),
-                                                      for (var month = 0;
-                                                          month <
-                                                              (branch['rows'][i]
+                                                    DataRow(
+                                                        color:
+                                                            WidgetStatePropertyAll(i
+                                                                    .isEven
+                                                                ? Colors.white
+                                                                : const Color(
+                                                                    0xFFF4F7FB)),
+                                                        cells: [
+                                                          DataCell(
+                                                              Text('${i + 1}')),
+                                                          DataCell(Text(
+                                                              '${branch['rows'][i]['employee_id']}')),
+                                                          DataCell(SizedBox(
+                                                              width: 180,
+                                                              child: Text(
+                                                                  '${branch['rows'][i]['name']}'))),
+                                                          for (var month = 0;
+                                                              month <
+                                                                  (branch['rows'][i]
+                                                                              [
+                                                                              'values']
+                                                                          as List)
+                                                                      .length;
+                                                              month++)
+                                                            DataCell(Text(
+                                                                '${money(branch['rows'][i]['values'][month])}${(branch['rows'][i]['temporary_months'] as List? ?? []).contains(months[month]['key']) ? ' *' : ''}')),
+                                                          DataCell(Text(
+                                                              money(annual(
+                                                                  branch['rows']
+                                                                              [
+                                                                              i]
                                                                           [
                                                                           'values']
-                                                                      as List)
-                                                                  .length;
-                                                          month++)
+                                                                      as List)),
+                                                              style: const TextStyle(
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .bold))),
+                                                        ]),
+                                                  DataRow(
+                                                      color:
+                                                          const WidgetStatePropertyAll(
+                                                              Color(
+                                                                  0xFFE1EBF7)),
+                                                      cells: [
+                                                        const DataCell(Text(
+                                                            'GRAND TOTAL',
+                                                            style: TextStyle(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .bold))),
+                                                        const DataCell(
+                                                            Text('')),
+                                                        const DataCell(
+                                                            Text('')),
+                                                        for (final value
+                                                            in branch['totals']
+                                                                as List)
+                                                          DataCell(Text(
+                                                              money(value),
+                                                              style: const TextStyle(
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .bold))),
                                                         DataCell(Text(
-                                                            '${money(branch['rows'][i]['values'][month])}${(branch['rows'][i]['temporary_months'] as List? ?? []).contains(months[month]['key']) ? ' *' : ''}')),
-                                                      DataCell(Text(
-                                                          money(annual(
-                                                              branch['rows'][i]
-                                                                      ['values']
-                                                                  as List)),
-                                                          style: const TextStyle(
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .bold))),
-                                                    ]),
-                                                  DataRow(cells: [
-                                                    const DataCell(Text(
-                                                        'GRAND TOTAL',
-                                                        style: TextStyle(
-                                                            fontWeight:
-                                                                FontWeight
-                                                                    .bold))),
-                                                    const DataCell(Text('')),
-                                                    const DataCell(Text('')),
-                                                    for (final value
-                                                        in branch['totals']
-                                                            as List)
-                                                      DataCell(Text(
-                                                          money(value),
-                                                          style: const TextStyle(
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .bold))),
-                                                    DataCell(Text(
-                                                        money(annual(
-                                                            branch['totals']
-                                                                as List)),
-                                                        style: const TextStyle(
-                                                            fontWeight:
-                                                                FontWeight
-                                                                    .bold))),
-                                                  ])
+                                                            money(annual(
+                                                                branch['totals']
+                                                                    as List)),
+                                                            style: const TextStyle(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .bold))),
+                                                      ])
                                                 ],
                                               )),
                                         ],
