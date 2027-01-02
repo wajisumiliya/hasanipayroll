@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'sapphire_navigation_icon.dart';
+
 class PremiumPortalSidebarItem {
   const PremiumPortalSidebarItem({
     required this.label,
@@ -100,7 +102,12 @@ class PremiumPortalSidebar extends StatelessWidget {
                     height: _compactNavigation ? 40 : 46,
                     child: OutlinedButton.icon(
                       onPressed: onLogout,
-                      icon: const Icon(Icons.logout_rounded, size: 19),
+                      icon: const SapphireNavigationIcon(
+                        label: 'Logout',
+                        fallback: Icons.logout_rounded,
+                        selected: true,
+                        size: 24,
+                      ),
                       label: const Text('Logout',
                           style: TextStyle(fontWeight: FontWeight.w800)),
                       style: OutlinedButton.styleFrom(
@@ -168,61 +175,24 @@ class PremiumPortalSidebar extends StatelessWidget {
               gradient: item.selected
                   ? (_compactNavigation
                       ? const LinearGradient(
-                          colors: [Color(0xFF2382F7), Color(0xFF075DCE)])
+                          colors: [Color(0xFF285784), Color(0xFF16395D)])
                       : const LinearGradient(colors: [_gold, _goldDark]))
                   : null,
               borderRadius: BorderRadius.circular(12),
+              border: item.selected && _compactNavigation
+                  ? Border.all(color: const Color(0xFFB99C66))
+                  : null,
               boxShadow: item.selected && !mountainStyle
                   ? const [BoxShadow(color: Color(0x35F5C451), blurRadius: 14)]
                   : null,
             ),
             child: Row(children: [
-              SizedBox(
-                  width: _compactNavigation ? 22 : 32,
-                  height: _compactNavigation ? 22 : 32,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      gradient: _compactNavigation
-                          ? null
-                          : item.selected
-                              ? const LinearGradient(
-                                  colors: [
-                                    Color(0xFFFFF4B8),
-                                    Color(0xFFFFD85A)
-                                  ],
-                                )
-                              : const LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    Color(0xFF28B6FF),
-                                    Color(0xFF0754D8)
-                                  ],
-                                ),
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(
-                        color: item.selected
-                            ? const Color(0x66FFFFFF)
-                            : const Color(0x554EDBFF),
-                      ),
-                      boxShadow: mountainStyle
-                          ? []
-                          : [
-                              BoxShadow(
-                                color: item.selected
-                                    ? const Color(0x55F5C451)
-                                    : const Color(0x660A78FF),
-                                blurRadius: item.selected ? 8 : 11,
-                                spreadRadius: item.selected ? 0 : 1,
-                              ),
-                            ],
-                    ),
-                    child: Icon(
-                      item.icon,
-                      color: Colors.white,
-                      size: _compactNavigation ? 18 : 20,
-                    ),
-                  )),
+              SapphireNavigationIcon(
+                label: item.label,
+                fallback: item.icon,
+                selected: item.selected,
+                size: _compactNavigation ? 30 : 34,
+              ),
               const SizedBox(width: 11),
               Expanded(
                 child: Text(item.label,
