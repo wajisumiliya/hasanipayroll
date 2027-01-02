@@ -18,6 +18,7 @@ class SapphireNavigationIcon extends StatelessWidget {
 
   static const _assets = <String, String>{
     'Overview': 'overview',
+    'Dashboard': 'overview',
     'Employees': 'employees',
     'Celebrations': 'celebrations',
     'Attendance': 'attendance',
@@ -33,6 +34,15 @@ class SapphireNavigationIcon extends StatelessWidget {
     'Status View': 'status_view',
     'Attendance Late': 'attendance_late',
     'Logout': 'logout',
+    'OT Request': 'overtime_request',
+    'OT Requests': 'overtime_request',
+    'Leave': 'leave_request',
+    'Leave Requests': 'leave_request',
+    'Daily Report': 'daily_report',
+    'Payslip': 'employee_payslips',
+    'Payslips': 'employee_payslips',
+    'Bank Information': 'bank_information',
+    'Change Password': 'branch_passwords',
   };
 
   static String? assetFor(String label) {
