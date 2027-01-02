@@ -1,10 +1,52 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hasani_payroll_portal/theme/sapphire_admin_theme.dart';
 import 'package:hasani_payroll_portal/widgets/modern_admin_navigation.dart';
 import 'package:hasani_payroll_portal/widgets/premium_portal_sidebar.dart';
+import 'package:hasani_payroll_portal/widgets/sapphire_navigation_icon.dart';
 
 void main() {
+  testWidgets('Sapphire 3D icons are bundled for every admin navigation label',
+      (tester) async {
+    const labels = [
+      'Overview',
+      'Employees',
+      'Celebrations',
+      'Attendance',
+      'Payroll',
+      'Salary Report',
+      'Employee Payslips',
+      'EA Forms',
+      'Edit Payroll',
+      'RHB Layout',
+      'Reports',
+      'Settings',
+      'Branch Passwords',
+      'Status View',
+      'Attendance Late',
+      'Logout',
+    ];
+    final bundle = <String>{};
+    for (final label in labels) {
+      final asset = SapphireNavigationIcon.assetFor(label)!;
+      expect(bundle.add(asset), isTrue);
+      final data = await tester.runAsync(() => rootBundle.load(asset));
+      expect(data!.lengthInBytes, greaterThan(0));
+    }
+    expect(SapphireNavigationIcon.assetFor('Future route'), isNull);
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: SapphireNavigationIcon(
+          label: 'Future route',
+          fallback: Icons.help_outline,
+        ),
+      ),
+    ));
+    expect(find.byIcon(Icons.help_outline), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Sapphire navigation preserves provided routes and callbacks',
       (tester) async {
     final routes = <String>[];
