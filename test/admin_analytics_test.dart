@@ -66,11 +66,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       if (width == 1440) {
-        expect(tester.getSize(find.byType(AdminAnalytics)).height,
-            lessThan(480));
         expect(
-          tester.getSize(find.byKey(
-              const ValueKey('compact-payroll-selected-month'))).height,
+            tester.getSize(find.byType(AdminAnalytics)).height, lessThan(480));
+        expect(
+          tester
+              .getSize(
+                  find.byKey(const ValueKey('compact-payroll-selected-month')))
+              .height,
           lessThan(80),
         );
       }

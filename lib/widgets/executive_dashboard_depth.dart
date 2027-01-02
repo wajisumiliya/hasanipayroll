@@ -104,14 +104,16 @@ class ExecutiveGrossChart extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Gross payroll (RM) · zero baseline',
-                  style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: executiveNavy)),
-              SizedBox(height: compact ? 4 : 10),
+              if (!compact) ...[
+                const Text('Gross payroll (RM) · zero baseline',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: executiveNavy)),
+                const SizedBox(height: 10),
+              ],
               SizedBox(
-                height: compact ? 136 : 204,
+                height: compact ? 130 : 204,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -201,7 +203,8 @@ class ExecutiveGrossChart extends StatelessWidget {
                         : SizedBox(
                             key: ValueKey('executive-gross-bar-$i'),
                             height: height,
-                            width: math.min(compact ? 28.0 : 42.0, bounds.maxWidth * .65),
+                            width: math.min(
+                                compact ? 28.0 : 42.0, bounds.maxWidth * .65),
                             child: CustomPaint(
                               painter: _ColumnFacePainter(
                                   selected ? executiveGold : executiveNavy),

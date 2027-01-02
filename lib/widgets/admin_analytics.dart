@@ -238,9 +238,8 @@ class AdminAnalytics extends StatelessWidget {
       final twoColumns = constraints.maxWidth >= 420 &&
           MediaQuery.textScalerOf(context).scale(12) <= 15;
       const gap = 12.0;
-      final width = twoColumns
-          ? (constraints.maxWidth - gap) / 2
-          : constraints.maxWidth;
+      final width =
+          twoColumns ? (constraints.maxWidth - gap) / 2 : constraints.maxWidth;
       return Wrap(
         spacing: gap,
         runSpacing: 5,
@@ -422,7 +421,7 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
     final comparisonMonth = DateFormat('MMM yy');
     const navy = Color(0xFF092653);
     const blue = Color(0xFF1458B8);
-    const gap = 7.0;
+    const gap = 6.0;
     final months = widget.months;
     final values = widget.values;
     final selectedMonth = _selectedMonth;
@@ -470,7 +469,8 @@ class _MonthlyGrossPayrollCardsState extends State<MonthlyGrossPayrollCards> {
               child: InkWell(
                 onTap: () => setState(() => _selectedMonth = months[index]),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
