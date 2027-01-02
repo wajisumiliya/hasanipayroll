@@ -41,8 +41,8 @@ abstract final class SapphireAdmin {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.all(Radius.circular(14)),
           ),
-          titleTextStyle: TextStyle(
-              color: ink, fontSize: 20, fontWeight: FontWeight.w700),
+          titleTextStyle:
+              TextStyle(color: ink, fontSize: 20, fontWeight: FontWeight.w700),
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
@@ -87,8 +87,8 @@ abstract final class SapphireAdmin {
         ),
         dataTableTheme: const DataTableThemeData(
           headingRowColor: WidgetStatePropertyAll(Color(0xFFE8EFF7)),
-          headingTextStyle: TextStyle(
-              color: ink, fontSize: 12, fontWeight: FontWeight.w700),
+          headingTextStyle:
+              TextStyle(color: ink, fontSize: 12, fontWeight: FontWeight.w700),
           dataTextStyle: TextStyle(color: ink, fontSize: 13),
           dividerThickness: .7,
           headingRowHeight: 44,

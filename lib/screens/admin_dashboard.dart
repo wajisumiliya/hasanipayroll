@@ -1581,7 +1581,9 @@ class _AdminDashboardState extends State<AdminDashboard>
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                    color: adminInk, fontWeight: FontWeight.w600, fontSize: 15)),
+                    color: adminInk,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15)),
           ),
           IconButton(
               tooltip: 'Send notification',
@@ -2627,19 +2629,29 @@ class _AdminDashboardState extends State<AdminDashboard>
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text(DateFormat('dd').format(event['date'] as DateTime),
-                                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                                Text(DateFormat('MMM').format(event['date'] as DateTime),
-                                    style: const TextStyle(fontSize: 10, color: adminMuted)),
+                                Text(
+                                    DateFormat('dd')
+                                        .format(event['date'] as DateTime),
+                                    style: const TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800)),
+                                Text(
+                                    DateFormat('MMM')
+                                        .format(event['date'] as DateTime),
+                                    style: const TextStyle(
+                                        fontSize: 10, color: adminMuted)),
                               ],
                             ),
                           ),
                           const SizedBox(width: 10),
-                          Expanded(child: Column(
+                          Expanded(
+                              child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text('${event['name']}',
-                                  style: const TextStyle(color: adminInk, fontWeight: FontWeight.w800)),
+                                  style: const TextStyle(
+                                      color: adminInk,
+                                      fontWeight: FontWeight.w800)),
                               Text('${event['employee_id']}',
                                   style: const TextStyle(color: adminMuted)),
                             ],
@@ -6046,37 +6058,38 @@ class _AdminDashboardState extends State<AdminDashboard>
                                 fontWeight: FontWeight.w800,
                                 color: Color(0xFF172D50)))),
                   ]);
-                  final addButton =
-                      Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    IconButton(
-                      tooltip: 'Missing employee dates',
-                      onPressed: _showMissingEmployeeDates,
-                      icon: const Icon(Icons.event_note_outlined),
-                    ),
-                    IconButton(
-                      tooltip: 'Vacation Follow-up',
-                      onPressed: _showVacationReview,
-                      icon: const Icon(Icons.event_busy_outlined),
-                    ),
-                    IconButton(
-                        tooltip: 'Refresh employees',
-                        icon: const Icon(Icons.refresh, size: 19),
-                        onPressed: () => setState(() {
-                              _employeeRowsAt = null;
-                              _adminEmployeesFuture = null;
-                            })),
-                    const SizedBox(width: 6),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF073AA3),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8))),
-                      onPressed: _showAddEmployee,
-                      icon: const Icon(Icons.person_add),
-                      label: const Text('Add Employee'),
-                    ),
-                  ]);
+                  final addButton = Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        IconButton(
+                          tooltip: 'Missing employee dates',
+                          onPressed: _showMissingEmployeeDates,
+                          icon: const Icon(Icons.event_note_outlined),
+                        ),
+                        IconButton(
+                          tooltip: 'Vacation Follow-up',
+                          onPressed: _showVacationReview,
+                          icon: const Icon(Icons.event_busy_outlined),
+                        ),
+                        IconButton(
+                            tooltip: 'Refresh employees',
+                            icon: const Icon(Icons.refresh, size: 19),
+                            onPressed: () => setState(() {
+                                  _employeeRowsAt = null;
+                                  _adminEmployeesFuture = null;
+                                })),
+                        const SizedBox(width: 6),
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF073AA3),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8))),
+                          onPressed: _showAddEmployee,
+                          icon: const Icon(Icons.person_add),
+                          label: const Text('Add Employee'),
+                        ),
+                      ]);
                   if (constraints.maxWidth < 980) {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -11295,34 +11308,55 @@ class _AdminDashboardState extends State<AdminDashboard>
                                   ? 2
                                   : 1;
                           const gap = 10.0;
-                          final width = (constraints.maxWidth - (columns - 1) * gap - .01) / columns;
+                          final width = (constraints.maxWidth -
+                                  (columns - 1) * gap -
+                                  .01) /
+                              columns;
                           return Wrap(
                             spacing: gap,
                             runSpacing: gap,
                             children: branches.map((branch) {
-                              final id = (branch['id'] ?? branch['branch_id'] ?? '').toString();
-                              final name = (branch['name'] ?? branch['branch_name'] ?? id).toString();
+                              final id =
+                                  (branch['id'] ?? branch['branch_id'] ?? '')
+                                      .toString();
+                              final name = (branch['name'] ??
+                                      branch['branch_name'] ??
+                                      id)
+                                  .toString();
                               return SizedBox(
                                 width: width,
                                 child: Material(
                                   color: Colors.white,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(10),
-                                    side: const BorderSide(color: SapphireAdmin.line),
+                                    side: const BorderSide(
+                                        color: SapphireAdmin.line),
                                   ),
                                   child: InkWell(
                                     borderRadius: BorderRadius.circular(10),
-                                    onTap: id.isEmpty ? null : () => setState(() {
-                                      selectedAttendanceBranchId = id;
-                                      _attendanceSubmissionFilter = 'submitted';
-                                    }),
+                                    onTap: id.isEmpty
+                                        ? null
+                                        : () => setState(() {
+                                              selectedAttendanceBranchId = id;
+                                              _attendanceSubmissionFilter =
+                                                  'submitted';
+                                            }),
                                     child: Padding(
                                       padding: const EdgeInsets.all(12),
                                       child: Row(children: [
-                                        const ExecutiveMedallion(icon: Icons.store_outlined, size: 32, color: SapphireAdmin.primary),
+                                        const ExecutiveMedallion(
+                                            icon: Icons.store_outlined,
+                                            size: 32,
+                                            color: SapphireAdmin.primary),
                                         const SizedBox(width: 10),
-                                        Expanded(child: Text(name, style: const TextStyle(fontWeight: FontWeight.w700))),
-                                        const Icon(Icons.chevron_right, size: 18, color: SapphireAdmin.muted),
+                                        Expanded(
+                                            child: Text(name,
+                                                style: const TextStyle(
+                                                    fontWeight:
+                                                        FontWeight.w700))),
+                                        const Icon(Icons.chevron_right,
+                                            size: 18,
+                                            color: SapphireAdmin.muted),
                                       ]),
                                     ),
                                   ),
